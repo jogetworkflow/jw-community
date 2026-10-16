@@ -275,42 +275,42 @@ public class UserNotificationAuditTrail extends DefaultAuditTrailPlugin implemen
                                         AppUtil.emailAttachment(props, wfAssignment, auditTrail.getAppDef(), email);
 
                                         try {
-                                            LogUtil.info(UserNotificationAuditTrail.class.getName(), "Sending email from=" + email.getFromAddress().toString() + " to=" + emailToOutput + "cc=" + cc + ", bcc=" + bcc + ", subject=" + email.getSubject());
+                                            LogUtil.info(UserNotificationAuditTrail.class.getName(), "UserNotificationAuditTrail: Sending email from=" + email.getFromAddress().toString() + " to=" + emailToOutput + "cc=" + cc + ", bcc=" + bcc + ", subject=" + email.getSubject());
                                             email.send();
-                                            LogUtil.info(UserNotificationAuditTrail.class.getName(), "Sending email completed for subject=" + email.getSubject());
+                                            LogUtil.info(UserNotificationAuditTrail.class.getName(), "UserNotificationAuditTrail: Sending email completed for subject=" + email.getSubject());
                                         } catch (EmailException ex) {
-                                            LogUtil.error(UserNotificationAuditTrail.class.getName(), ex, "Error sending email");
+                                            LogUtil.error(UserNotificationAuditTrail.class.getName(), ex, "UserNotificationAuditTrail: Sending email for activityId=" + (wfAssignment != null ? wfAssignment.getActivityId() : "") + " with subject=" + email.getSubject() + ", failed");
                                             while (retry < retryCount) {
                                                 retry++;
                                                 try {
-                                                    LogUtil.info(UserNotificationAuditTrail.class.getName(), "Sending email attempt " + retry + " after " + (retryInterval/1000) + " seconds");
+                                                    LogUtil.info(UserNotificationAuditTrail.class.getName(), "UserNotificationAuditTrail: Sending email attempt " + retry + " after " + (retryInterval/1000) + " seconds");
                                                     Thread.sleep(retryInterval);
                                                 } catch (Exception e) {}
 
                                                 try {
-                                                    LogUtil.info(UserNotificationAuditTrail.class.getName(), "Sending email attempt " + retry + ": Sending email from=" + email.getFromAddress().toString() + ", to=" + emailToOutput + "cc=" + cc + ", bcc=" + bcc + ", subject=" + email.getSubject());
+                                                    LogUtil.info(UserNotificationAuditTrail.class.getName(), "UserNotificationAuditTrail: Sending email attempt " + retry + ": Sending email from=" + email.getFromAddress().toString() + ", to=" + emailToOutput + "cc=" + cc + ", bcc=" + bcc + ", subject=" + email.getSubject());
                                                     email.sendMimeMessage();
-                                                    LogUtil.info(UserNotificationAuditTrail.class.getName(), "Sending email attempt " + retry + " completed for subject=" + email.getSubject());
+                                                    LogUtil.info(UserNotificationAuditTrail.class.getName(), "UserNotificationAuditTrail: Sending email attempt " + retry + " completed for subject=" + email.getSubject());
                                                     break;
                                                 } catch (EmailException ex2) {
-                                                    LogUtil.error(UserNotificationAuditTrail.class.getName(), ex, "Sending email attempt " + retry + " failure.");
+                                                    LogUtil.error(UserNotificationAuditTrail.class.getName(), ex2, "UserNotificationAuditTrail: Sending email attempt " + retry + ": Failure sending email for activityId=" + (wfAssignment != null ? wfAssignment.getActivityId() : "") + " with subject=" + email.getSubject() + ".");
                                                 }
                                             }
                                         }
                                     }
-                                    
+
                                     if (!"true".equals(props.get("disablePush"))) {
                                         for (String u : pushUsername) {
                                             PushServiceUtil.sendUserPushNotification(u, formattedSubject, formattedMessage, link, "", "", true);
                                         }
                                     }
                                 } else {
-                                    LogUtil.debug(UserNotificationAuditTrail.class.getName(), "Fail to retrieve assignment for " + username);
+                                    LogUtil.debug(UserNotificationAuditTrail.class.getName(), "UserNotificationAuditTrail: Fail to retrieve assignment for " + username);
                                 }
                             }
                         }
                     } catch (Exception e) {
-                        LogUtil.error(UserNotificationAuditTrail.class.getName(), e, "Error executing plugin");
+                        LogUtil.error(UserNotificationAuditTrail.class.getName(), e, "UserNotificationAuditTrail: Error executing plugin, users=" + users + ", activityId=" + activityInstanceId);
                     }
                 }
             }).start();
