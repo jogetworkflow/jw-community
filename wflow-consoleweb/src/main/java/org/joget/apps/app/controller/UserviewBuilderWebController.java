@@ -91,9 +91,17 @@ public class UserviewBuilderWebController {
         if (userview == null) {
             return "error404";
         }
-        
+
+        // Normalize deprecated theme for display only
+        // Does not persist the change to the DB unless explicitly saved
+        String rawJson = userview.getJson();
+        String normalizedRawJson = userviewService.normalizeDeprecatedTheme(rawJson);
+        if (!normalizedRawJson.equals(rawJson)) {
+            userview.setJson(normalizedRawJson);
+        }
+
         userview = userviewService.combinedUserviewDefinition(userview);
-        
+
         String userviewJson = null;
         if (json != null && !json.trim().isEmpty()) {
             try {
@@ -101,12 +109,12 @@ public class UserviewBuilderWebController {
                 new JSONObject(json);
 
                 // read custom JSON from request
-                userviewJson = json;
+                userviewJson = userviewService.normalizeDeprecatedTheme(json);
             } catch (JSONException ex) {
                 userviewJson = "{}";
             }
         } else {
-            // get JSON from form definition
+            // get JSON from form definition (already normalized above)
             userviewJson = userview.getJson();
         }
 
@@ -634,6 +642,8 @@ public class UserviewBuilderWebController {
             return;
         }
         String userviewJson = userview.getJson();
+        // Normalize deprecated theme so the Settings panel shows a valid selection instead of blank
+        userviewJson = userviewService.normalizeDeprecatedTheme(userviewJson);
         writer.write(PropertyUtil.propertiesJsonLoadProcessing(userviewJson));
     }
     

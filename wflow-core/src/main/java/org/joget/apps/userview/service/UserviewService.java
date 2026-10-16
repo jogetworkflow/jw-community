@@ -994,13 +994,60 @@ public class UserviewService {
     //Seperate the classname to get theme classname and theme builder ID
     public static String[] getBuilderTheme(String className) {
         int lastIndex = className.lastIndexOf('.');
-        
+
         if (lastIndex != -1) {
             String beforeLastDot = className.substring(0, lastIndex);     // Before the last dot
             String afterLastDot = className.substring(lastIndex + 1);     // After the last dot
             return new String[]{beforeLastDot, afterLastDot};
         }
-        
+
         return new String[]{className, ""};
+    }
+
+    /**
+     * If the stored theme class does not exist in the plugin manager,
+     * replace it with the platform default theme so the UI Builder
+     * settings panel shows a valid selection instead of a blank field.
+     */
+    public String normalizeDeprecatedTheme(String json) {
+        try {
+            JSONObject userviewObj = new JSONObject(json);
+            JSONObject settingObj = userviewObj.getJSONObject("setting");
+            JSONObject settingProperties = settingObj.getJSONObject("properties");
+
+            if (settingProperties.has("theme")) {
+                JSONObject themeObj = settingProperties.getJSONObject("theme");
+                String themeClassName = themeObj.optString("className", "");
+
+                // Skip Theme Builder entries — they use a composite className and have their own resolution path
+                if (!isThemeBuilder(themeClassName) && !themeClassName.isEmpty()) {
+                    if (pluginManager.getPlugin(themeClassName) == null) {
+                        // Theme class not found — replace with the platform default (mirrors getTheme() fallback logic)
+                        String defaultThemeClassName = ResourceBundleUtil.getMessage("generator.userview.theme");
+                        if (pluginManager.getPlugin(defaultThemeClassName) == null) {
+                            defaultThemeClassName = new Dx8TrimedaTheme().getClassName();
+                        }
+                        // Retrieve the default properties the same way getTheme() does
+                        String defaultThemePropertiesKey = "generator.userview.theme." + defaultThemeClassName + ".properties";
+                        String defaultThemeProperties = ResourceBundleUtil.getMessage(defaultThemePropertiesKey);
+                        if (defaultThemeProperties == null || defaultThemeProperties.isEmpty()) {
+                            defaultThemeProperties = ResourceBundleUtil.getMessage("generator.userview.theme.default.properties");
+                        }
+                        if (defaultThemeProperties == null) {
+                            defaultThemeProperties = "";
+                        }
+                        themeObj.put("className", defaultThemeClassName);
+                        themeObj.put("properties", new JSONObject("{" + defaultThemeProperties + "}"));
+                        settingProperties.put("theme", themeObj);
+                        settingObj.put("properties", settingProperties);
+                        userviewObj.put("setting", settingObj);
+                        return userviewObj.toString(0);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LogUtil.debug(UserviewService.class.getName(), "normalizeDeprecatedTheme error.");
+        }
+        return json;
     }
 }
