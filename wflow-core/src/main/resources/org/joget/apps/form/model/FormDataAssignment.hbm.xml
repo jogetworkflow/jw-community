@@ -8,6 +8,7 @@
         <property column="ActivityProcessDefName" name="ActivityProcessDefName" type="string"/>
         <property column="ActivityProcessId" name="ActivityProcessId" type="string"/>
         <property column="IsValid" name="IsValid" type="boolean"/>
+        <property name="ActivityState" type="string" formula="(SELECT st.Name FROM SHKActivities act JOIN SHKActivityStates st ON st.oid = act.State WHERE act.Id = ActivityId)"/>
         
         <many-to-one entity-name="WorkflowProcessLink" not-found="ignore" insert="false" fetch="join" lazy="no-proxy" update="false" name="link" column="ActivityProcessId"/>
     </class>

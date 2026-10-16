@@ -320,6 +320,11 @@ public class FormRowDataListBinder extends DataListBinderDefault implements Data
         return getDataTotalRowCount(datalist, properties, filterQueryObjects);
     }
     
+    @Override
+    protected String getInboxActivityStateCondition() {
+        return "ass.ActivityState LIKE ? AND ass.ActivityState <> ?";
+    }
+
     /**
      * Generate where clause based on inbox setting
      * @param filterQueryObjects
