@@ -2,6 +2,9 @@
 html, body {
     overscroll-behavior: none;
 }
+html:has(> body.embeded), body.embeded {
+    overscroll-behavior: auto;
+}
 b,
 strong {
   font-weight: 700;
