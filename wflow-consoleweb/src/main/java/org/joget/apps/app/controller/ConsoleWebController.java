@@ -6510,6 +6510,7 @@ public class ConsoleWebController {
         message = ResourceBundleUtil.getMessage("push.messagesSent") + ": " + result;
         JSONObject jsonObject = new JSONObject();
         jsonObject.put("message", message);
+        jsonObject.put("status", result > 0);
         jsonObject.write(response.getWriter());
     }
 
