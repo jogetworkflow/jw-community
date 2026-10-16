@@ -14,6 +14,7 @@ import org.joget.plugin.base.ExtDefaultPlugin;
 import org.joget.plugin.base.PluginManager;
 import org.joget.plugin.property.model.PropertyEditable;
 import org.joget.plugin.property.service.PropertyUtil;
+import org.joget.workflow.model.service.WorkflowUserManager;
 import org.joget.workflow.util.WorkflowUtil;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
@@ -135,13 +136,26 @@ public abstract class MfaAuthenticator extends ExtDefaultPlugin implements Prope
         User user = dm.getUserByUsername(username);
 
         // Login user
+        WorkflowUserManager wum = (WorkflowUserManager) AppUtil.getApplicationContext().getBean("workflowUserManager");
         boolean loginSuccess = UserAuthenticationService.getInstance().loginUser(user);
-
         // Post login processing
         if (loginSuccess) {
             UserSecurity userSecurity = DirectoryUtil.getUserSecurity();
             if (userSecurity != null) {
-                userSecurity.loginPostProcessing(user, null, true);
+                // Run post login processing as anonymous, to replicate previous behaviour.
+                // loginUser above populates BOTH the SecurityContext and the thread user, so
+                // the thread has to be pinned to the ROLE_ANONYMOUS sentinel -- clearing it, or
+                // setting a null User, only removes the ThreadLocal override and lets
+                // getCurrentUser() fall through to the SecurityContext that was just
+                // authenticated. UserSecurity.loginPostProcessing would then see the current
+                // user as the user logging in, treat it as a profile update, and skip the
+                // login info alert. #1503
+                wum.setCurrentThreadUser(WorkflowUserManager.ROLE_ANONYMOUS);
+                try {
+                    userSecurity.loginPostProcessing(user, null, true);
+                } finally {
+                    wum.setCurrentThreadUser(user);
+                }
             }
         }
 

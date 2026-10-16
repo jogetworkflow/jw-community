@@ -74,4 +74,16 @@ public interface MfaManager {
      * @return the message shown to the user
      */
     String getMfaLoginMessage();
+
+    /**
+     * Holds any pending one-shot system alerts until MFA completes, so they are shown on the page
+     * the user lands on rather than being consumed by the login page that hosts the MFA prompt.
+     * Called when a login is interrupted for MFA. The held alerts are re-queued by the
+     * implementation when {@link #login} next succeeds for the same user, and are discarded if a
+     * different user completes MFA on the same session.
+     *
+     * @param request  the current request
+     * @param username the user the alerts belong to
+     */
+    void deferSystemAlerts(HttpServletRequest request, String username);
 }

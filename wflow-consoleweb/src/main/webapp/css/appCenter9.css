@@ -2013,6 +2013,9 @@ body#home div.appListNav > i.disabled{
     body#home header.navbar{
         position: relative;
     }
+    body .systemAlert {
+        margin-top: 0;
+    }
     body#home #content.page_content {
         padding-top: 0px !important;
         margin-top: 0px !important;

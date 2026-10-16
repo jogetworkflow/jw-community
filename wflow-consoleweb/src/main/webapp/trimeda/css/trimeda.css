@@ -4,10 +4,14 @@ html, body {
 }
 
 body .systemAlert {
-    margin-top: var(--header-height);
     border-radius: 16px;
-    margin-bottom: 8px;
-    margin-right: 16px;
+    margin: var(--header-height) 16px 8px 0;
+    top: 0; /* overwrite userview8 style in Trimeda */
+}
+
+body.horizontal_menu .systemAlert {
+    margin-left: 16px;
+    max-width: 1920px;
 }
 
 body.rtl .systemAlert {
@@ -19,16 +23,16 @@ body:has(.systemAlert):not(.embeded, .horizontal_menu) #content.page_content {
     margin-top:0px !important;
 }
 
+@media screen and (min-width: 1921px) {
+    body.horizontal_menu .systemAlert {
+        margin: 0 auto 8px;
+    }
+}
+
 @media (max-width: 1280px) {
     body .systemAlert,
     body.rtl .systemAlert {
         margin-left: 16px;
-        margin-right: 16px;
-    }
-}
-@media (max-width: 766px) {
-    body .systemAlert {
-        margin-top: 0px;
     }
 }
 
@@ -587,11 +591,7 @@ body.rtl #sidebar .nav > li > ul > li:not(:last-child){
 }
 
 /* Horizontal Menu Below */
-@media screen and (max-width: 768px) { 
-    body.horizontal_menu #content.page_content {
-        margin-top: var(--header-height);
-    }
-
+@media screen and (max-width: 768px) {
     body.rtl.horizontal_menu .hi-trigger {
         margin-right: 0;
     }
@@ -821,6 +821,7 @@ body.rtl #sidebar .nav > li > ul > li:not(:last-child){
     body.horizontal_menu #sidebar {
         height: var(--sidebar-horizontal-height);
         max-height: var(--sidebar-horizontal-height);
+        margin-bottom: var(--sidebar-menu-container-padding);
     }
 
     body.quickEditModeActive.horizontal_menu.compact-mode #sidebar #category-container {
@@ -946,7 +947,7 @@ body.rtl #sidebar .nav > li > ul > li:not(:last-child){
     }
 }
 
-@media screen and (min-width: 1920px) {
+@media screen and (min-width: 1921px) {
     body:not(.horizontal_menu) header.navbar .navbar-inner {
         width: calc(1920px - calc(276 / 1440 * 100vw));
     }
@@ -2918,7 +2919,7 @@ body.rtl *:is(.form-cell > label.label.withIcon > i,
 
 .label-top.form-cell > label.label.withIcon > i,
 .label-top.subform-cell > label.label.withIcon > i,
-.label-top .form-cell:not(.label-left) > label.label.withIcon > i, 
+.label-top .form-cell:not(.label-left) > label.label.withIcon > i,
 .label-top .subform-cell:not(.label-left) > label.label.withIcon > i {
     top: calc(100% + var(--form-label-spacing))
 }
