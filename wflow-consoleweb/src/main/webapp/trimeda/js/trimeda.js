@@ -71,6 +71,7 @@ $(document).ready(function() {
                 });
             }
             $(".inbox-notification .loading").hide();
+            $(window).trigger("inbox_loaded");
             $(".inbox-notification").off("inbox_notification_updated").on("inbox_notification_updated", function(e) {
                 loadInboxData();
             });
