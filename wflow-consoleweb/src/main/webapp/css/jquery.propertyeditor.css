@@ -637,16 +637,15 @@ body.rtl .property-input > .hashFieldAction:has(.fa-share) {
     display: block !important;
 }
 
-.property-view .property-input:has(.file-picker-actions) .assist_icon {
-    right:50%;
+.property-editor-container:not(.editor-panel-mode) .property-input > .file-picker-actions > .assist_icon.input-left-control {
+    top: -15px;
+    right: 45px;
+    left: unset;
 }
-body.rtl .property-input:has(.file-picker-actions) .assist_icon {
-    right:unset;
-    left:45px !important;
-}
-body.rtl.property-view .property-input:has(.file-picker-actions) .assist_icon {
-    right:unset;
-    left:50% !important;
+body.rtl .property-editor-container:not(.editor-panel-mode) .property-input > .file-picker-actions > .assist_icon.input-left-control {
+    top: -8px;
+    left: 45px;
+    right: auto;
     padding-left: 0;
 }
 .property-gridinputelement{
@@ -2078,12 +2077,6 @@ body .ui-dialog .button_form.editor-panel-mode #main-body-header {
     body.rtl.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
         right: 75.5% !important;
     }
-    .property-view .property-input:has(.file-picker-actions) .assist_icon {
-        right: 51%;
-    }
-    body.rtl.property-view .property-input:has(.file-picker-actions) .assist_icon {
-        left: 51% !important;
-    }
 }
 /* tablet styles */
 @media screen and (max-width: 1024px) {
@@ -2140,12 +2133,6 @@ body .ui-dialog .button_form.editor-panel-mode #main-body-header {
     }
     body.rtl.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
         right: 75% !important;
-    }
-    .property-view .property-input:has(.file-picker-actions) .assist_icon {
-        right: 43%;
-    }
-    body.rtl.property-view .property-input:has(.file-picker-actions) .assist_icon {
-        left: 43% !important;
     }
 }
 /* mobile styles */
