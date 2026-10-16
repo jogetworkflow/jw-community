@@ -46,7 +46,6 @@
             };
             
             var initField = function(element) {
-                $(element).off("change").off("blur").off("focusout")
                 var controls = $(element).next('.numeric_field_controls');
                 
                 $(controls).find('a').off('click').on("click", function(){
@@ -69,9 +68,12 @@
                     
                     var output = incrementDecrementValue($(element).val(), incrDecrValue);
                     
-                    var formatted = FormUtil.numberFormat(output, o);
-
-                    $(element).val(formatted).trigger("change");
+                    if ($(element).data('numberFormattingBound')) {
+                        // numberFormatting's value interceptor formats and fires "change";
+                        $(element).val(output);
+                    } else {
+                        $(element).val(FormUtil.numberFormat(output, o)).trigger("change");
+                    }
                 });
             };
             
