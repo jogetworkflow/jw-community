@@ -25,7 +25,7 @@ div:has(.grid) label.label {
     min-width: 100%;
 }
 
-.grid table td {
+.grid:where(:not(.adgrid)) table td {
     vertical-align: top;
     padding-top: var(--jgt-grid-tableBodyPaddingTop);
     padding-bottom: var(--jgt-grid-tableBodyPaddingBottom);
@@ -33,8 +33,8 @@ div:has(.grid) label.label {
     font-size: var(--jgt-grid-tableBodyFontSize);
 }
 
-.grid table th,
-.grid table td {
+.grid:where(:not(.adgrid)) table th,
+.grid:where(:not(.adgrid)) table td {
     border-top: 1px var(--jgt-grid-lineType) var(--jgt-grid-colorBorder) !important;
     border-bottom: 1px var(--jgt-grid-lineType) var(--jgt-grid-colorBorder);
     margin: 0px;
