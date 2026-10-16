@@ -16,6 +16,7 @@ import org.joget.workflow.util.WorkflowUtil;
 public abstract class DataListBinderDefault extends ExtDefaultPlugin implements DataListBinder {
 
     public static final String USERVIEW_KEY_SYNTAX = "#userviewKey#";
+    public static final String INBOX_ACTIVITY_STATE = "open.%";
     private DataList datalist;
     protected DataListInboxSetting inboxSetting;
     protected String driver;
@@ -159,8 +160,15 @@ public abstract class DataListBinderDefault extends ExtDefaultPlugin implements 
                     values.add(inboxSetting.getUsername());
                 }
             }
-            
-            if (getDriver().equals("org.postgresql.Driver")) {
+
+            //only list assignments of open activities, same as the assignments the inbox can act on
+            String activityStateCond = getInboxActivityStateCondition();
+            if (activityStateCond != null && !activityStateCond.isEmpty()) {
+                conds += " AND " + activityStateCond;
+                values.add(INBOX_ACTIVITY_STATE);
+            }
+
+            if ("org.postgresql.Driver".equals(getDriver())) {
                 conds += " AND ass.IsValid IS TRUE";
             } else {
                 conds += " AND ass.IsValid = 1";
@@ -173,7 +181,18 @@ public abstract class DataListBinderDefault extends ExtDefaultPlugin implements 
         }
         return null;
     }
-    
+
+    /**
+     * Condition to only match the assignments of an open activity, using "ass" as the alias of
+     * the assignment table and one parameter for the state. An assignment can still be valid
+     * after its activity is closed, which listed a record the inbox has no action for.
+     * Returns null by default, to add no condition.
+     * @return
+     */
+    protected String getInboxActivityStateCondition() {
+        return null;
+    }
+
     protected String getDriver() {
         if (driver == null) {
             try {
