@@ -87,9 +87,7 @@
     <c:when test="${properties.view eq 'processStarted'}">
         <p>
             <c:choose>
-                <c:when test="${!empty properties.messageShowAfterComplete}">
-                    ${properties.messageShowAfterComplete}
-                </c:when>
+                <c:when test="${!empty properties.messageShowAfterComplete}"><span style="white-space: pre-line;">${properties.messageShowAfterComplete}</span></c:when>
                 <c:otherwise>
                     <fmt:message key="client.app.run.process.label.start.success" />
                 </c:otherwise>
@@ -99,9 +97,7 @@
     <c:when test="${properties.view eq 'assignmentUpdated'}">
         <p>
             <c:choose>
-                <c:when test="${!empty properties.messageShowAfterComplete}">
-                    ${properties.messageShowAfterComplete}
-                </c:when>
+                <c:when test="${!empty properties.messageShowAfterComplete}"><span style="white-space: pre-line;">${properties.messageShowAfterComplete}</span></c:when>
                 <c:otherwise>
                     <fmt:message key="client.app.run.process.label.assignment.updated" />
                 </c:otherwise>
