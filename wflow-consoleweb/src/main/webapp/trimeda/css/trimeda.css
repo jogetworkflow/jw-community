@@ -2485,9 +2485,7 @@ body.rtl .accordion .card-header::after {
 }
 
 .boxy-wrapper .title-bar {
-    border-bottom: none !important;
-    padding: 0px !important;
-    height: 40px !important;
+    border-bottom: 1px solid #e9ecef !important;
 }
 
 .boxy-wrapper .title-bar:has(.memWarningTitle) {
