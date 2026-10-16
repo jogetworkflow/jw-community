@@ -10082,6 +10082,7 @@ PropertyEditor.Type.HtmlEditor.prototype = {
             skin: themeSkin,
             content_css: contentCss,
             promotion: false,
+            onboarding: false,
             setup: function(editor) {
                 editor.off('focus.tinymce');
                 editor.on('focus.tinymce', function(e) {

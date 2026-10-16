@@ -100,6 +100,15 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
     <filter>
+        <filter-name>TinyMceRedirectFilter</filter-name>
+        <filter-class>org.joget.apps.app.web.TinyMceRedirectFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>TinyMceRedirectFilter</filter-name>
+        <url-pattern>/js/tiny_mce/*</url-pattern>
+        <url-pattern>/js/tiny_mce_local/*</url-pattern>
+    </filter-mapping>
+    <filter>
         <filter-name>PluginWebFilterChainProxy</filter-name>
         <filter-class>org.joget.apps.app.web.PluginWebFilterChainProxy</filter-class>
         <async-supported>true</async-supported>

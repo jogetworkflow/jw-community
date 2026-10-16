@@ -6234,6 +6234,7 @@ window._CustomBuilder.Builder = {
                                         toolbar: toolbar,
                                         menubar: false,
                                         promotion: false,
+                                        onboarding: false,
                                         init_instance_callback: function(editor) {
                                             editor.focus();
 

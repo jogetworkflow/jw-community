@@ -569,6 +569,115 @@ public class AppUtil implements ApplicationContextAware {
     }
     
     /**
+     * Version channels offered as options in System Settings.
+     * The default below is what an unconfigured instance gets.
+     */
+    public static final String[] TINYMCE_CLOUD_CHANNELS = new String[]{"7", "8"};
+    
+    /**
+     * Version channel used when none is configured.
+     */
+    public static final String TINYMCE_CLOUD_CHANNEL_DEFAULT = "7";
+    
+    private static final Pattern TINYMCE_CLOUD_VALUE = Pattern.compile("[a-zA-Z0-9.-]+");
+    
+    /**
+     * Gets the configured Tiny Cloud api key, or null when it is not set or not key shaped.
+     * The key is not a secret, Tiny validates it against the domains registered by the
+     * customer, so it is stored and displayed as plain text.
+     * @return 
+     */
+    public static String getTinymceCloudApiKey() {
+        String apiKey = WorkflowUtil.getSystemSetupValue("tinymceCloudApiKey");
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            return null;
+        }
+        apiKey = apiKey.trim();
+        
+        //the value ends up in a script src, never emit one that is not key shaped
+        if (!TINYMCE_CLOUD_VALUE.matcher(apiKey).matches()) {
+            LogUtil.warn(AppUtil.class.getName(), "Invalid TinyMCE Cloud api key configured, falling back to the bundled TinyMCE.");
+            return null;
+        }
+        return apiKey;
+    }
+    
+    /**
+     * Gets the configured Tiny Cloud version channel, defaulted when not set or not valid.
+     * @return 
+     */
+    public static String getTinymceCloudChannel() {
+        String channel = WorkflowUtil.getSystemSetupValue("tinymceCloudChannel");
+        if (channel == null || channel.trim().isEmpty()) {
+            return TINYMCE_CLOUD_CHANNEL_DEFAULT;
+        }
+        channel = channel.trim();
+        
+        if (!TINYMCE_CLOUD_VALUE.matcher(channel).matches()) {
+            LogUtil.warn(AppUtil.class.getName(), "Invalid TinyMCE Cloud version channel configured, using " + TINYMCE_CLOUD_CHANNEL_DEFAULT + ".");
+            return TINYMCE_CLOUD_CHANNEL_DEFAULT;
+        }
+        return channel;
+    }
+    
+    /**
+     * Prefix of the bundled TinyMCE folder, relative to the context path. Everything TinyMCE
+     * fetches after the main script, its theme, model, icons, skins and plugins, sits under here.
+     */
+    public static final String TINYMCE_LOCAL_PREFIX = "/js/tiny_mce/js/tinymce/";
+
+    /**
+     * Token that changes whenever the configured Tiny Cloud does. Pages put it on the url they
+     * ask for so that the browser treats a reconfigured editor as a different file. Without it a
+     * browser holding the answer to the old configuration never asks again, and a key corrected
+     * in System Settings goes on being ignored.
+     * @return
+     */
+    public static String getTinymceCacheToken() {
+        String apiKey = getTinymceCloudApiKey();
+        if (apiKey == null) {
+            return "bundled";
+        }
+        return Integer.toHexString((apiKey + "|" + getTinymceCloudChannel()).hashCode());
+    }
+
+    /**
+     * Prefix a page asks for when it wants the bundled copy explicitly, so that a client side
+     * fallback can reach it without being redirected straight back to the cloud it just failed on.
+     * The marker sits in the folder rather than in a query string because TinyMCE derives the
+     * folder of every asset it loads later from the url of the main script, keeping whatever comes
+     * before the last slash and dropping everything after it.
+     */
+    public static final String TINYMCE_BYPASS_PREFIX = "/js/tiny_mce_local/js/tinymce/";
+
+    /**
+     * Tiny Cloud CDN asset url.
+     */
+    public static final String TINYMCE_CLOUD_ASSET_URL = "https://cdn.tiny.cloud/1/%s/tinymce/%s/%s";
+
+    private static final Pattern TINYMCE_ASSET_PATH = Pattern.compile("[A-Za-z0-9._/-]+");
+
+    /**
+     * Gets the Tiny Cloud url for an asset under the TinyMCE folder, or null when Tiny Cloud is
+     * not configured or the path is not one worth putting in a redirect.
+     * @param relativePath asset path relative to the TinyMCE folder, e.g. "plugins/lists/plugin.min.js"
+     * @return
+     */
+    public static String getTinymceCloudAssetUrl(String relativePath) {
+        String apiKey = getTinymceCloudApiKey();
+        if (apiKey == null) {
+            return null;
+        }
+
+        //the path is interpolated into a Location header, refuse anything that could escape it
+        if (relativePath == null || relativePath.isEmpty() || relativePath.contains("..")
+                || !TINYMCE_ASSET_PATH.matcher(relativePath).matches()) {
+            return null;
+        }
+        return String.format(TINYMCE_CLOUD_ASSET_URL, apiKey, getTinymceCloudChannel(), relativePath);
+    }
+    
+    /**
      * Read firstDayifWeek from locale
      * @return fdow
      */

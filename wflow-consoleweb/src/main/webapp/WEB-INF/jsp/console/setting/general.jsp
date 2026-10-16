@@ -7,6 +7,8 @@
 <c:set var="isVirtualHostEnabled" value="<%= HostManager.isVirtualHostEnabled() %>"/>
 <c:set var="isNonceSupported" value="<%= SecurityUtil.getNonceGenerator() != null %>"/>
 <c:set var="isEnterprise" value="<%= AppUtil.isEnterprise() %>"/>
+<c:set var="tinymceChannels" value="<%= AppUtil.TINYMCE_CLOUD_CHANNELS %>"/>
+<c:set var="tinymceChannelDefault" value="<%= AppUtil.TINYMCE_CLOUD_CHANNEL_DEFAULT %>"/>
 
 <commons:header />
 <style>
@@ -531,6 +533,35 @@
                 <div class="main-body-row" data-header="saSettings">
                     <span class="row-content">
                         <div class="form-row">
+                            <label for="tinymceCloudApiKey"><fmt:message key="console.setting.general.label.tinymceCloudApiKey"/></label>
+                            <span class="form-input">
+                                <input id="tinymceCloudApiKey" type="text" name="tinymceCloudApiKey" value="<c:out value="${settingMap['tinymceCloudApiKey']}"/>"/>
+                                <i><fmt:message key="console.setting.general.label.tinymceCloudApiKey.desc"/></i>
+                            </span>
+                        </div>
+                    </span>
+                </div>
+                <div class="main-body-row" data-header="saSettings">
+                    <span class="row-content">
+                        <div class="form-row">
+                            <label for="tinymceCloudChannelSelect"><fmt:message key="console.setting.general.label.tinymceCloudChannel"/></label>
+                            <span class="form-input">
+                                <select id="tinymceCloudChannelSelect">
+                                    <c:forEach var="tinymceChannel" items="${tinymceChannels}">
+                                        <option value="${tinymceChannel}"><fmt:message key="console.setting.general.label.tinymceCloudChannel.version"/> ${tinymceChannel}<c:if test="${tinymceChannel eq tinymceChannelDefault}"> <fmt:message key="console.setting.general.label.tinymceCloudChannel.recommended"/></c:if></option>
+                                    </c:forEach>
+                                    <option value="_other"><fmt:message key="console.setting.general.label.tinymceCloudChannel.other"/></option>
+                                </select>
+                                <input id="tinymceCloudChannelOther" type="text" style="display:none; margin-top:10px;"/>
+                                <input id="tinymceCloudChannel" type="hidden" name="tinymceCloudChannel" value="<c:out value="${settingMap['tinymceCloudChannel']}"/>"/>
+                                <i><fmt:message key="console.setting.general.label.tinymceCloudChannel.desc"/></i>
+                            </span>
+                        </div>
+                    </span>
+                </div>
+                <div class="main-body-row" data-header="saSettings">
+                    <span class="row-content">
+                        <div class="form-row">
                             <label for="deleteProcessOnCompletion"><fmt:message key="console.setting.general.label.processCompletionDataHandling"/></label>
                             <span class="form-input">
                                 <select id="deleteProcessOnCompletion" name="deleteProcessOnCompletion">
@@ -950,6 +981,46 @@
             }
         });
     }
+</script>
+
+<script>
+    //TinyMCE Cloud version, the dropdown and the "other" textbox both feed one hidden field
+    $(function() {
+        var $select = $("#tinymceCloudChannelSelect");
+        var $other = $("#tinymceCloudChannelOther");
+        var $hidden = $("#tinymceCloudChannel");
+
+        var sync = function() {
+            if ($select.val() === "_other") {
+                $other.css("display", "block");
+                $hidden.val($other.val());
+            } else {
+                $other.css("display", "none");
+                $hidden.val($select.val());
+            }
+        };
+
+        var saved = $hidden.val();
+        var isKnown = false;
+        $select.find("option").each(function() {
+            if (this.value === saved) {
+                isKnown = true;
+            }
+        });
+
+        if (saved === "") {
+            $select.val("${tinymceChannelDefault}");
+        } else if (isKnown) {
+            $select.val(saved);
+        } else {
+            $select.val("_other");
+            $other.val(saved);
+        }
+
+        $select.on("change", sync);
+        $other.on("keyup change", sync);
+        sync();
+    });
 </script>
 
 <script>

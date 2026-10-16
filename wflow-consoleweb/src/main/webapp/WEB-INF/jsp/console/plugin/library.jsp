@@ -7,12 +7,39 @@
     pageContext.setAttribute("rightToLeft", rightToLeft);
     String theme = AppUtil.getSystemTheme();
     pageContext.setAttribute("theme", theme);
+    pageContext.setAttribute("tinymceCacheToken", AppUtil.getTinymceCacheToken());
 %>
 
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/JSON.js"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/JSONError.js"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/storage/jquery.html5storage.min.js"></script>
-<script type="text/javascript" src="${pageContext.request.contextPath}/js/tiny_mce/js/tinymce/tinymce.min.js"></script>
+<script type="text/javascript" src="${pageContext.request.contextPath}/js/tiny_mce/js/tinymce/tinymce.min.js?v=${tinymceCacheToken}"></script>
+<script type="text/javascript">
+    if (!window.tinymce || /invalid-api-key|invalid-origin|no-origin/.test(tinymce.baseURL)) {
+<c:if test="${builderCode ne 'app'}">
+        var tinymceCloudFallbackMsg;
+        if (!window.tinymce) {
+            tinymceCloudFallbackMsg = '<fmt:message key="console.tinymce.cloudFallback.unreachable"/>';
+        } else if (/invalid-api-key/.test(tinymce.baseURL)) {
+            tinymceCloudFallbackMsg = '<fmt:message key="console.tinymce.cloudFallback.invalidKey"/>';
+        } else if (/no-origin/.test(tinymce.baseURL)) {
+            tinymceCloudFallbackMsg = '<fmt:message key="console.tinymce.cloudFallback.noOrigin"/>';
+        } else {
+            tinymceCloudFallbackMsg = '<fmt:message key="console.tinymce.cloudFallback.invalidDomain"/>';
+        }
+</c:if>
+        try { delete window.tinymce; delete window.tinyMCE; } catch (e) { window.tinymce = window.tinyMCE = undefined; }
+        var tinymceCloudTags = document.querySelectorAll('script[src*="/js/tiny_mce/js/tinymce/tinymce.min.js"]');
+        for (var i = 0; i < tinymceCloudTags.length; i++) { tinymceCloudTags[i].parentNode.removeChild(tinymceCloudTags[i]); }
+        document.write('<scr' + 'ipt src="${pageContext.request.contextPath}/js/tiny_mce_local/js/tinymce/tinymce.min.js"><\/scr' + 'ipt>');
+<c:if test="${builderCode ne 'app'}">
+        $(function() {
+            var b = window.CustomBuilder || (window.parent && window.parent.CustomBuilder);
+            if (b && b.showMessage) { b.showMessage(tinymceCloudFallbackMsg, "danger"); }
+        });
+</c:if>
+    }
+</script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/ace/ace.js"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/sweetAlert2/resources/sweetalert2.min.js"></script>
 <script type="text/javascript" src="${pageContext.request.contextPath}/js/dropzone/dropzone.js"></script>

@@ -1,6 +1,8 @@
 <%@page contentType="text/html" pageEncoding="UTF-8"%>
 <%@ include file="/WEB-INF/jsp/includes/taglibs.jsp" %>
 <%@ page import="org.joget.commons.util.SecurityUtil"%>
+<%@ page import="org.joget.apps.app.service.AppUtil"%>
+<% pageContext.setAttribute("tinymceCacheToken", AppUtil.getTinymceCacheToken()); %>
 
 <!DOCTYPE html>
 <html lang="en">
@@ -19,7 +21,15 @@
         <script src="${pageContext.request.contextPath}/wro/common.js"></script>
         <script type="text/javascript" src="${pageContext.request.contextPath}/js/sweetAlert2/resources/sweetalert2.min.js" ></script>
         <script src="${pageContext.request.contextPath}/wro/jds.min.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/js/tiny_mce/js/tinymce/tinymce.min.js"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/tiny_mce/js/tinymce/tinymce.min.js?v=${tinymceCacheToken}"></script>
+        <script type="text/javascript">
+            if (!window.tinymce || /invalid-api-key|invalid-origin|no-origin/.test(tinymce.baseURL)) {
+                try { delete window.tinymce; delete window.tinyMCE; } catch (e) { window.tinymce = window.tinyMCE = undefined; }
+                var tinymceCloudTags = document.querySelectorAll('script[src*="/js/tiny_mce/js/tinymce/tinymce.min.js"]');
+                for (var i = 0; i < tinymceCloudTags.length; i++) { tinymceCloudTags[i].parentNode.removeChild(tinymceCloudTags[i]); }
+                document.write('<scr' + 'ipt src="${pageContext.request.contextPath}/js/tiny_mce_local/js/tinymce/tinymce.min.js"><\/scr' + 'ipt>');
+            }
+        </script>
         <style>
             html, body
             {
