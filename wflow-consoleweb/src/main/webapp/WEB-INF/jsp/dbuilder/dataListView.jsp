@@ -376,9 +376,17 @@
         $('#filters_${dataListId} > .mobile_search_trigger').off("click").on("click", function(){
             $("#filters_${dataListId}").toggleClass("show");
         });
-        $("#dataList_${dataList.id} .exportlinks").prepend("<span class='exportlabel'><fmt:message key='form.form.message.exportMessage'/></span>");
-        $("#dataList_${dataList.id} .exportlinks").insertAfter("#dataList_${dataList.id} .pagebanner");
-        $(".exportlinks a").attr("target", "_blank"); //download in new page so that it won't block access
+        $("#dataList_${dataList.id} .exportlinks").each(function() {
+            var $exportLinks = $(this);
+            if ($exportLinks.data("exportLinksInitialized")) {
+                return;
+            }
+            $exportLinks.data("exportLinksInitialized", true);
+            var $pagebanner = $exportLinks.closest(".dataList").find(".pagebanner").first();
+            $exportLinks.prepend("<span class='exportlabel'><fmt:message key='form.form.message.exportMessage'/></span>");
+            $exportLinks.insertAfter($pagebanner);
+            $exportLinks.find("a").attr("target", "_blank"); //download in new page so that it won't block access
+        });
 
         //button 'click' handler
         $("form[name='form_${dataListId}'] button").off("click");
