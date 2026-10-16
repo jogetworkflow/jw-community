@@ -1778,6 +1778,7 @@ body#home .dataList#dataList_applist .appIcon .column_2 {
     margin-top: auto;
     margin-bottom: auto !important;
     line-height: 24px !important;
+    overflow-wrap: anywhere;
 }
 
 body#home #dataList_applist .card-icon:hover .card-actions a.rowAction_0 {
