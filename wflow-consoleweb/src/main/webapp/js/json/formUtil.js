@@ -111,13 +111,16 @@ FormUtil = {
         var gridDataObject = field.data("gridDataObject");
         if (gridDataObject !== null && gridDataObject !== undefined) {
             var cellId = cellFieldId.split(".")[1];
-            
+
             for (var i in gridDataObject) {
                 var value = gridDataObject[i][cellId];
-                values.push(value);
+                values.push(value !== undefined ? value : "");
             }
         } else {
+            //each grid-row must contribute exactly one entry, even when the cell has no value,
+            //so that the returned array stays index-aligned with FormUtil.getGridCells() and the actual rows
             field.find("tr.grid-row").each(function() {
+                var value = "";
                 if ($(this).find("textarea[id$=_jsonrow]").length > 0) {
                     var cellId = cellFieldId.split(".")[1];
 
@@ -126,15 +129,16 @@ FormUtil = {
                     var dataObj = $.parseJSON(data);
 
                     if (dataObj[cellId] !== undefined) {
-                        values.push(dataObj[cellId]);
+                        value = dataObj[cellId];
                     }
                 } else {
                     var cellId = cellFieldId.replace(/\./g, '_');
                     var cell = $(this).find("[name=" + cellId + "], [name$=_" + cellId + "]");
                     if (cell.length > 0) {
-                        values.push(cell.text());
+                        value = cell.text();
                     }
                 }
+                values.push(value);
             });
         }
         
