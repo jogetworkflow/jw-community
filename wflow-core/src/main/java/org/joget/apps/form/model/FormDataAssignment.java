@@ -9,6 +9,7 @@ public class FormDataAssignment {
     private String ActivityProcessDefName;
     private String ActivityProcessId;
     private Boolean IsValid;
+    private String ActivityState;
     private WorkflowProcessLink link;
 
     public long getId() {
@@ -57,6 +58,14 @@ public class FormDataAssignment {
 
     public void setIsValid(Boolean IsValid) {
         this.IsValid = IsValid;
+    }
+
+    public String getActivityState() {
+        return ActivityState;
+    }
+
+    public void setActivityState(String ActivityState) {
+        this.ActivityState = ActivityState;
     }
 
     public WorkflowProcessLink getLink() {
