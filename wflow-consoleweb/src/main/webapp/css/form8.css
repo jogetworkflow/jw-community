@@ -1307,6 +1307,13 @@ body.rtl .calculationField_value {
     border: 1px solid #ced4da;
     border-radius: 2px;
     padding: 5px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.grid.adgrid .editor-cell .chosen-container{
+    width: 300px !important;
+    max-width: 100%;
 }
 .grid.adgrid .editor-cell .hasDatepicker + a{
     right: 8px;
