@@ -380,12 +380,12 @@ input.form-check-input[persistablereadonly] {
     min-height: 31px;
 }
 .form-container [class*=form-cell-value]{
-    padding: 6px 10px 0 1px;
+    padding: 8px 10px 0 1px;
     float: left;
     width: 70%;
 }
 body.rtl .form-container [class*=form-cell-value] {
-    padding: 6px 0px 10px 1px;   
+    padding: 8px 0px 10px 1px;   
 }
 .form-cell-value > label,
 .subform-cell-value > label{

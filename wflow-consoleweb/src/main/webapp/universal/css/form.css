@@ -567,7 +567,7 @@ body .filter-cell .form-button{
 body .form-container [class*=form-cell-value] > span,
 body .form-container [class*=form-cell-value] > .readonly_label,
 body .form-container label.label + span:not(.form-cell-value):not(.subform-cell-value) {
-    padding: 6px 10px 0 1px;
+    padding: 8px 10px 0 1px;
     display: inline-block;
     font-weight: normal;
     max-width: 100%;
@@ -584,7 +584,7 @@ body .form-container .readonly label.label + span:not(.form-cell-value):not(.sub
 body.rtl .form-container [class*=form-cell-value] > span,
 body.rtl .form-container [class*=form-cell-value] > .readonly_label,
 body.rtl .form-container label.label + span:not(.form-cell-value):not(.subform-cell-value) {
-    padding: 6px 1px 0 10px;
+    padding: 8px 1px 0 10px;
 }
 body.rtl .form-container label.label + span:not(.form-cell-value):not(.subform-cell-value) {
     padding: 6px 1px 7px 10px;
@@ -917,7 +917,8 @@ body.rtl .multiPagedForm.wizard .page-nav-panel .nav_item.current:after, body .m
 }
 
 .form-cell-value label, .subform-cell-value label{
-    outline:0px;
+    outline: 0px;
+    margin-bottom: 5px;
 }
 
 @media (min-width: 767px){

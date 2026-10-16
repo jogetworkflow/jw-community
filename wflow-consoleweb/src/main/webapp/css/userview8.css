@@ -1622,7 +1622,7 @@ form.form .btn {
     color:red;
 }
 body .form-container [class*=form-cell-value]{
-    padding: 6px 10px 0 1px;
+    padding: 8px 10px 0 1px;
 }
 /* dashboard */
 #content .main-body-content.Dashboard {
