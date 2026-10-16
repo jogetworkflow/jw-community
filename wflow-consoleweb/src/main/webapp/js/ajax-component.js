@@ -1003,6 +1003,23 @@ AjaxComponent = {
     },
     
     /*
+     * Reverse JavaScript string-literal escaping
+     */
+    unescapeJs: function(str) {
+        if (str === null || str === undefined || str === "") {
+            return str;
+        }
+        return str.replace(/\\(u[0-9a-fA-F]{4}|[\s\S])/g, function(m, esc) {
+            switch (esc.charAt(0)) {
+                case 'n': return '\n';
+                case 'r': return '\r';
+                case 'u': return String.fromCharCode(parseInt(esc.substr(1), 16)); //non-ascii char
+                default:  return esc;
+            }
+        });
+    },
+
+    /*
      * Extract out the alert message, redirect URL, target window & close popup flag from HTML
      */
     getMsgAndRedirectUrl: function(content) {
@@ -1023,6 +1040,7 @@ AjaxComponent = {
             if (regex.test(part[1])) {
                 msg = part[1].match(regex)[0];
                 msg = msg.substring(1, msg.length - 1);
+                msg = AjaxComponent.unescapeJs(msg);
             }
         }
         if (content.indexOf(".location") === -1) { //if there is no redirection

@@ -23,6 +23,7 @@
 }
 .dialog-swal-popup .swal2-html-container{
     font-size: 1.05rem;
+    white-space: pre-line;
 }
 .dialog-swal-popup .swal2-html-container ul{
     text-align: left !important;
