@@ -21,3 +21,66 @@ body.rtl .ql-header .ql-picker-label {
 svg {
     vertical-align: baseline;
 }
+.ql-toolbar .ql-picker.ql-header {
+    width: 7em;
+}
+.ql-toolbar .ql-picker.ql-font {
+    width: 8em;
+}
+.ql-toolbar .ql-picker.ql-size {
+    width: 7em;
+}
+.ql-toolbar .ql-picker.ql-header > .ql-picker-label,
+.ql-toolbar .ql-picker.ql-font > .ql-picker-label,
+.ql-toolbar .ql-picker.ql-size > .ql-picker-label {
+    padding-right: 20px;
+    overflow: hidden;
+}
+.ql-toolbar .ql-picker.ql-header > .ql-picker-label::before,
+.ql-toolbar .ql-picker.ql-font > .ql-picker-label::before,
+.ql-toolbar .ql-picker.ql-size > .ql-picker-label::before {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ql-container.ql-bubble:not(.ql-disabled) a::before,
+.ql-container.ql-bubble:not(.ql-disabled) a::after {
+    display: none !important;
+}
+.ql-link-preview {
+    position: fixed;
+    z-index: 10000;
+    display: none;
+    padding: 5px 15px;
+    border-radius: 15px;
+    background-color: #444;
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.4;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+.ql-link-preview .ql-link-preview-text {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ql-link-preview .ql-link-preview-arrow {
+    position: absolute;
+    width: 0;
+    height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+}
+.ql-link-preview.above .ql-link-preview-arrow {
+    bottom: -6px;
+    border-top: 6px solid #444;
+}
+.ql-link-preview.below .ql-link-preview-arrow {
+    top: -6px;
+    border-bottom: 6px solid #444;
+}

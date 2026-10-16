@@ -76,6 +76,15 @@ body.dark-mode .ui-datepicker .ui-datepicker-title select {
     border: 1px solid var(--theme-border-color);
 }
 
+body.dark-mode .ql-editor.ql-blank::before {
+    color: var(--theme-field-font-color);
+}
+body.dark-mode .ql-container.ql-bubble {
+    background-color: transparent !important;
+    color: var(--theme-font-color) !important;
+    border: 1px solid var(--theme-border-color) !important;
+}
+
 body.dark-mode .form-section-title,
 body.dark-mode .subform-section-title {
     border-bottom: 1px solid var(--theme-border-color);
