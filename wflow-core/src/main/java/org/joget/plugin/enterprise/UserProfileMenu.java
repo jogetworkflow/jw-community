@@ -226,6 +226,7 @@ public class UserProfileMenu extends UserviewMenu {
     private void submitForm() {
         ApplicationContext ac = AppUtil.getApplicationContext();
         WorkflowUserManager workflowUserManager = (WorkflowUserManager) ac.getBean("workflowUserManager");
+        SessionInvalidationService sessionInvalidationService = (SessionInvalidationService) ac.getBean("sessionInvalidationService");
         UserDao userDao = (UserDao) ac.getBean("userDao");
         User userObject = userDao.getUser(workflowUserManager.getCurrentUsername());
         User currentUser = null;
@@ -237,7 +238,7 @@ public class UserProfileMenu extends UserviewMenu {
             return;
         }
         
-        ExtDirectoryManager directoryManager = (ExtDirectoryManager) AppUtil.getApplicationContext().getBean("directoryManager");
+        ExtDirectoryManager directoryManager = (ExtDirectoryManager) ac.getBean("directoryManager");
            
         Collection<String> errors = new ArrayList<String>();
         Collection<String> passwordErrors = new ArrayList<String>();
@@ -336,6 +337,7 @@ public class UserProfileMenu extends UserviewMenu {
                         currentUser.setPassword(StringUtil.md5Base16(getRequestParameterString("password")));
                     }
                     currentUser.setConfirmPassword(getRequestParameterString("password"));
+                    sessionInvalidationService.onPasswordChanged(currentUser.getUsername(), WorkflowUtil.getHttpServletRequest());
                 }
             }
 

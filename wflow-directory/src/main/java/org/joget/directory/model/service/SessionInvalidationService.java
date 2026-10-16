@@ -1,15 +1,18 @@
 package org.joget.directory.model.service;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.util.Collection;
 import java.util.UUID;
+
 import org.joget.commons.util.LogUtil;
 import org.joget.directory.dao.UserMetaDataDao;
 import org.joget.directory.model.UserMetaData;
+import org.joget.workflow.model.service.WorkflowUserManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 @Service
 public class SessionInvalidationService {
@@ -86,8 +89,9 @@ public class SessionInvalidationService {
 
             // 2. Check Concurrent Session Control
             if (valid) {
-                boolean enableConcurrentSessionControl = "true"
-                        .equals(DirectoryUtil.getUserSecurity().getProperties().get("enableConcurrentSessionControl"));
+                UserSecurity userSecurity = DirectoryUtil.getUserSecurity();
+                boolean enableConcurrentSessionControl = userSecurity != null && "true"
+                        .equals(userSecurity.getProperties().get("enableConcurrentSessionControl"));
                 if (enableConcurrentSessionControl) {
                     String sessionId = (String) session
                             .getAttribute(SessionInvalidationService.KEY_CURRENT_SESSION_ID);
@@ -104,6 +108,20 @@ public class SessionInvalidationService {
         }
 
         return valid;
+    }
+
+    /**
+     * Invalidates all other sessions of a user after a credential change, and
+     * re-stamps the supplied session.
+     */
+    public void onPasswordChanged(String username, HttpServletRequest request) {
+        incrementUserSecurityVersion(username);
+        if (request != null) {
+            WorkflowUserManager wum = (WorkflowUserManager) DirectoryUtil.getApplicationContext().getBean("workflowUserManager");
+            if (wum != null && username.equals(wum.getCurrentUsername())) {
+                setupUserSession(request, username);
+            }
+        }
     }
 
     @Transactional(readOnly = true)

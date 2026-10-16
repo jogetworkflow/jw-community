@@ -113,6 +113,8 @@ public class ConsoleWebController {
     @Autowired
     WorkflowUserManager workflowUserManager;
     @Autowired
+    SessionInvalidationService sessionInvalidationService;
+    @Autowired
     PluginManager pluginManager;
     @Autowired
     @Qualifier("main")
@@ -1148,6 +1150,7 @@ public class ConsoleWebController {
                     u.setEmail(user.getEmail());
                     if (user.getPassword() != null && !user.getPassword().trim().isEmpty()) {
                         u.setConfirmPassword(user.getPassword());
+                        sessionInvalidationService.onPasswordChanged(u.getUsername(), WorkflowUtil.getHttpServletRequest());
                         if (us != null) {
                             passwordReset = true;
                             u.setPassword(us.encryptPassword(user.getUsername(), user.getPassword()));
@@ -1226,6 +1229,11 @@ public class ConsoleWebController {
                         us.updateUserPostProcessing(u);
                         if (passwordReset) {
                             us.passwordResetPostProcessing(u);
+                            HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+                            //Make sure not to log out the current user
+                            if (request != null && user.getUsername().equals(workflowUserManager.getCurrentUsername())) {
+                                sessionInvalidationService.setupUserSession(request, user.getUsername());
+                            }
                         }
                     }
                 }
@@ -1698,6 +1706,8 @@ public class ConsoleWebController {
                         currentUser.setPassword(StringUtil.md5Base16(user.getPassword()));
                     }
                     currentUser.setConfirmPassword(user.getPassword());
+
+                    sessionInvalidationService.onPasswordChanged(currentUser.getUsername(), request);
                 }
                 userDao.updateUser(currentUser);
 
