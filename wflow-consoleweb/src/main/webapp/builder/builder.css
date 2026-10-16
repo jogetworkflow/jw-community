@@ -754,7 +754,7 @@ body.right-panel-resizing #right-panel-resize-block{
     width: 100%;
     position: relative; 
 }
-.drag-elements-sidepane ul > li.header + li.header{
+.drag-elements-sidepane ul > li.header:not(.page_components_palette) + li.header {
     border-top: 1px solid #eee;
 }
 .drag-elements-sidepane ul > li.header label {
