@@ -985,6 +985,7 @@ window._CustomBuilder = {
         
         jQuery.hotkeys.options.filterInputAcceptingElements = false;
         jQuery.hotkeys.options.filterTextInputs = false;
+        jQuery.hotkeys.options.filterContentEditable = false;
         
         $(container).find("[data-cbuilder-action]").each(function () {
             var on = "click";
@@ -1004,11 +1005,18 @@ window._CustomBuilder = {
                 if ($("#quick-nav-bar").hasClass("active")) {
                    $("#closeQuickNav").trigger("click");
                 }
-                
+
                 var isShortcut = event.type === "keydown";
-                var isPasteShortcut;
+                var isPasteShortcut, isCopyShortcut, isUndoRedoShortcut;
                 if (event.data !== undefined && event.data.keys !== undefined) {
                     isPasteShortcut = event.data.keys === "ctrl+v";
+                    isCopyShortcut = event.data.keys === "ctrl+c";
+                    isUndoRedoShortcut = event.data.keys === "ctrl+z" || event.data.keys === "ctrl+shift+z";
+                }
+
+                if (isShortcut && (isUndoRedoShortcut || isCopyShortcut) && CustomBuilder.Builder &&
+                        CustomBuilder.Builder.isTextEditingSurface(event.target)) {
+                    return; //let native/CodeMirror/TinyMCE handling proceed
                 }
                 if ($(target).is(":visible") && (!$(target).hasClass("disabled") || isShortcut && isPasteShortcut)) {
                     var result = action.call(this, event);
@@ -4210,9 +4218,19 @@ window._CustomBuilder = {
                         var id = $(target).closest(".ace_editor").attr("id");
                         var codeeditor = ace.edit(id);
                         codeeditor.insert(clipText); //editor.insert replaces the current selection
-                    } else if ($(target).hasClass("code-editor")) {
-                        var codeeditor = $(target).find(".CodeMirror")[0].CodeMirror;
-                        codeeditor.getDoc().replaceSelection(clipText); //replaces the current selection
+                    } else if ($(target).closest(".code-editor").length > 0) {
+                        var codeeditor = $(target).closest(".code-editor")[0].CodeMirror;
+                        if (codeeditor) {
+                            codeeditor.dispatch(codeeditor.state.replaceSelection(clipText));
+                        }
+                    } else if (CustomBuilder.Builder && CustomBuilder.Builder.isInlineEditing(event.target)
+                            && event.target && event.target.ownerDocument === window.FrameDocument) {
+                        // inline TinyMCE editing on the canvas - execCommand must run on the
+                        // document that actually owns the focused element (the canvas iframe's
+                        // document), not the top-level document builder.js itself runs in.
+                        // isInlineEditing() also matches top-document toolbar/dialog chrome, so
+                        // require the target to actually belong to the canvas iframe document.
+                        event.target.ownerDocument.execCommand("insertText", false, clipText);
                     } else if (selStart !== null) {
                         var val = $(target).val();
                         $(target).val(val.slice(0, selStart) + clipText + val.slice(selEnd)); //replace selected range
@@ -4221,6 +4239,9 @@ window._CustomBuilder = {
                         $(target).trigger("input").trigger("change");
                     }
                 }
+            }).catch(function(err) {
+                console.log(err);
+                CustomBuilder.Builder.pasteNode();
             });
         } catch (err) {
             CustomBuilder.Builder.pasteNode();
@@ -6316,7 +6337,7 @@ window._CustomBuilder.Builder = {
             $(field).addClass("syncPropValue");
 
             if ($(field).hasClass('property-type-codeeditor')) {
-                value = $(field).find('.cm6-container')[0].CodeMirror.setValue(content);
+                $(field).find('.cm6-container')[0].CodeMirror.setValue(content);
             } else if ($(field).hasClass('property-type-htmleditor')) {
                 tinymce.get($(field).find('textarea').attr('id')).setContent(content);
             } else {
@@ -6877,7 +6898,18 @@ window._CustomBuilder.Builder = {
                 || $(target).closest('.tox-dialog').length > 0 // the event target is form dialog box for html editor
                 || $(target).closest('.tox-tbtn').length > 0; // the event target is additional toolbar menu for rich text
     },
-    
+
+    /*
+     * True only for the actual editable surfaces (CodeMirror, Ace, inline TinyMCE body) where
+     * native undo/redo/typing state matters - unlike isInlineEditing(), this excludes
+     * top-document TinyMCE toolbar/dialog chrome
+     */
+    isTextEditingSurface : function(target) {
+        return $(target).closest('.code-editor').length > 0
+                || $(target).closest('.ace_editor').length > 0
+                || $(target).closest('.mce-content-body[contenteditable]').length > 0;
+    },
+
     /*
      * Highlight an element parent in canvas
      */

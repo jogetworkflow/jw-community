@@ -2348,9 +2348,19 @@ PropertyEditor.Model.Page.prototype = {
             });
         }
         if ((changeFocus === undefined || changeFocus) && !UI.isMobileUserAgent()) {
-            var fields = $(page).find('.property-editor-property-container .property-editor-property .property-input').find('input:not(:hidden), select, textarea');
+            var fields = $(page).find('.property-editor-property-container .property-editor-property .property-input').find('input:not(:hidden), select:not(:hidden), textarea:not(:hidden), .code-editor:not(:hidden)');
             if (fields.length > 0) {
-                fields[0].focus();
+                if ($(fields[0]).hasClass('code-editor')) {
+                    // on initial render the CM6 instance isn't attached yet (it's created in
+                    // CodeEditor.initScripting()'s setTimeout); that path focuses it itself once
+                    // ready, and the bare .code-editor div has no tabindex so a fallback .focus()
+                    // here would be a no-op anyway
+                    if (fields[0].CodeMirror) {
+                        fields[0].CodeMirror.focus();
+                    }
+                } else {
+                    fields[0].focus();
+                }
             }
         }
     },
@@ -10148,14 +10158,25 @@ PropertyEditor.Type.CodeEditor.prototype = {
             tooltip.innerHTML = ' <i class="zmdi zmdi-info-outline"></i>';
             var label = $("#" + thisObj.id).parent().parent().find(".property-label");
             if (label.length) label.append(tooltip);
-            if (thisObj.codeeditor && typeof thisObj.codeeditor.focus === 'function') {
+            if (thisObj.codeeditor && typeof thisObj.codeeditor.focus === 'function' && thisObj.isFirstInteractiveField()) {
                 setTimeout(function () { thisObj.codeeditor.focus(); }, 200);
             }
         }, 0);
     },
-    // focus the editor when the page is shown
+    // true only when this code editor is the first interactive/input field within its page,
+    // so selecting an element doesn't steal focus into an editor further down the panel
+    isFirstInteractiveField: function () {
+        var el = document.getElementById(this.id);
+        if (!el) return false;
+        var container = $(el).closest('.property-page-show, .property-editor-pages');
+        if (container.length === 0) return false;
+        var fields = container.find('.property-editor-property-container .property-editor-property .property-input')
+            .find('input:not(:hidden), select:not(:hidden), textarea:not(:hidden), .code-editor:not(:hidden)');
+        return fields.length > 0 && fields[0] === el;
+    },
+    // focus the editor when the page is shown, but only if it's the first field in the page
     pageShown: function () {
-        if (this.codeeditor && typeof this.codeeditor.focus === 'function') {
+        if (this.codeeditor && typeof this.codeeditor.focus === 'function' && this.isFirstInteractiveField()) {
             this.codeeditor.focus();
         }
     }
