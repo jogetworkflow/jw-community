@@ -2177,6 +2177,10 @@ body[builder-theme] .property-type-sortableselect .sorted_select_control .btn {
     border: 1px solid var(--theme-border-color-1);
     margin-bottom: 5px;
 }
+body[builder-theme] .property-editor-container.narrow .property-type-sortableselect .sorted_select_control .btn {
+    border: 0;
+    box-shadow: none;
+}
 body[builder-theme] #main-action-help{
     font-size: 13px;
 }
@@ -3112,6 +3116,12 @@ body[builder-theme='dark'] .property-type-sortableselect .sorted_select_control 
     margin-bottom: 5px;
     box-shadow: none;
     background-color: var(--theme-primary-color-3);
+}
+body[builder-theme='dark'] .property-editor-container.narrow .property-type-sortableselect .sorted_select_control .btn {
+    color: var(--theme-label-color-2);
+    border: 0;
+    box-shadow: none;
+    background-color: transparent;
 }
 body[builder-theme='dark'] .editor-panel-mode .property-type-label .property-input label {
     color: var(--theme-input-color-1);

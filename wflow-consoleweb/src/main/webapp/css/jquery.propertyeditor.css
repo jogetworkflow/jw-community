@@ -781,6 +781,21 @@ td.error .chosen-container, td.error input {
     padding: 18px 5px;
 }
 
+body.rtl .property-type-sortableselect .sorted_select_control:not(.sort) .btn{
+    transform: rotate(180deg);
+}
+
+body.rtl .property-type-sortableselect .sorted_select_control {
+    float: right;
+}
+
+.property-editor-container.narrow .property-type-sortableselect .sorted_select_control {
+    width: 10%;
+    max-width: 35px;
+    padding-left: 0;
+    padding-right: 0;
+}
+
 .property-type-sortableselect .sorted_select_control.sort{
     padding: 40px 5px;
 }
@@ -789,6 +804,11 @@ td.error .chosen-container, td.error input {
     width: 38%;
     min-width: 38% !important;
     height: 130px;
+}
+
+.property-editor-container.narrow .property-input select[multiple] {
+    width: 40%;
+    min-width: 40% !important;
 }
 
 .property-type-sortableselect select.options option.selected {
@@ -800,6 +820,14 @@ td.error .chosen-container, td.error input {
     padding: 5px;
     width: 30px;
 }
+
+.property-editor-container.narrow .property-type-sortableselect .sorted_select_control .btn {
+    padding-left: 0;
+    padding-right: 0;
+    margin: 0 auto;
+    width: unset;
+}
+
 .helplink {color: gray;}
 
 .property-editor-container .ajaxLoader,
@@ -1619,7 +1647,7 @@ body.rtl .tfiowrapper a.deletepost {
 .property-editor-container.narrow input[type=number],
 .property-editor-container.narrow input[type=search],
 .property-editor-container.narrow input[type=file],
-.property-editor-container.narrow .property-input select,
+.property-editor-container.narrow .property-input select:not([multiple]),
 .property-editor-container.narrow .property-input textarea{
     max-width: 100%;
     width: 100%;
@@ -1935,6 +1963,7 @@ body.rtl .property-editor-container .pewrapper .chosen-container-single .chosen-
     height: auto;
     display: unset;
     min-height: 230px;
+    overflow: auto;
 }
 .property-editor-container select[multiple]:not([class^=ui]) option{
     padding: 5px 2px;
