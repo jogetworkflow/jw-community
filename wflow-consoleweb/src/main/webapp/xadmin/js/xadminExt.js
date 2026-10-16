@@ -138,10 +138,15 @@
         return true;
     };
     
+    JPopup.titles = {};
     JPopup.create = function (id, title, width, height) {
-        //ignore
+        //keep the title to use when the popup is shown
+        JPopup.titles[id] = title;
     };
     JPopup.show = function (id, url, params, title, width, height, action) {
+        if (title === null || title === undefined || title === "") {
+            title = JPopup.titles[id];
+        }
         if (title === null || title === undefined || title === "") {
             title = " ";
         }

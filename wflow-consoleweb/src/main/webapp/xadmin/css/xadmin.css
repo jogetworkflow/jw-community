@@ -561,6 +561,20 @@ table th, table td {
 .x-admin-sm .layui-layer-title,.x-admin-sm .layui-layer-dialog .layui-layer-content{
     font-size: 12px;
 }
+.layui-layer-title {
+    padding: 0 90px 0 20px !important;
+}
+body.rtl .layui-layer-title {
+    padding: 0 20px 0 90px !important;
+}
+body.rtl .layui-layer-setwin {
+    left: 15px;
+    right: unset;
+}
+body.rtl .layui-layer-setwin a {
+    margin-right: 10px;
+    margin-left: unset;
+}
 .x-admin-sm .layui-input,.x-admin-sm .layui-select,.x-admin-sm .layui-textarea{
     height: 30px;
 }

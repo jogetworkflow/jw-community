@@ -162,22 +162,43 @@ span.selector_element button.selector_button {
     line-height: 24px;
     vertical-align: middle;
     text-transform: capitalize;
+    padding-right: 1.5rem;
+    width: 0;
+    min-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+html body.rtl .boxy-wrapper .title-bar h2 {
+    padding-right: 0;
+    padding-left: 1.5rem;
 }
 
 .boxy-wrapper .title-bar .close {
     position: absolute;
-    top: 15px !important;
-    right: 15px !important;
+    top: 50% !important;
+    right: 1.2rem !important;
+    transform: translateY(-50%);
+    line-height: 1;
     color: rgba(0, 0, 0, 0.45);
     font-size: 20px !important;
+}
+
+html body.rtl .boxy-wrapper .title-bar a.close {
+    top: 50% !important;
+    left: 1.2rem !important;
+    right: unset !important;
 }
 
 .boxy-wrapper .title-bar:has(.memWarningTitle) .close {
     top: 20px !important;
     right: 20px !important;
+    transform: none;
 }
 
-body.rtl .boxy-wrapper .title-bar:has(.memWarningTitle) .close {
+html body.rtl .boxy-wrapper .title-bar:has(.memWarningTitle) a.close {
+    top: 20px !important;
     left: 20px !important;
     right: unset !important;
 }
