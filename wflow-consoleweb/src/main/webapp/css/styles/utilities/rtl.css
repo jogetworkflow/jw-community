@@ -195,8 +195,15 @@ body.rtl #navigation li.mm-profile.user-link small {
 
 /* Content */
 body.rtl #content .grid-stack-item-header-action {
+    right: auto;
+    left: 5px;
     margin-left: 15px;
     margin-right: unset;
+}
+
+body.rtl #content .grid-stack-item-header-refresh {
+    right: auto;
+    left: 30px;
 }
 
 /* Form */
