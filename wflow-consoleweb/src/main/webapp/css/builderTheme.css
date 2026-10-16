@@ -1852,6 +1852,15 @@ body[builder-theme] .guider_button{
     margin-right: 4px;
     box-shadow: 0 2px 0 rgba(5,145,255,.1);
 }
+
+body[builder-theme] .tox-editor-container button {
+    padding: 0px;
+}
+
+body[builder-theme] .tox .tox-mbtn {
+    padding: 0 4px;
+}
+
 body[builder-theme] #expand-all-props-btn, 
 body[builder-theme] #collapse-all-props-btn, 
 body[builder-theme] #cancel-properties-btn, 
@@ -3872,7 +3881,9 @@ body[builder-theme] .file-count {
     right: 30px;
     bottom: 10px;
 }
-
+body[builder-theme] .diagram-actions{
+    color: #fff;
+}
 body[builder-theme].rtl .file-count{
     float: left;
     right: unset;
