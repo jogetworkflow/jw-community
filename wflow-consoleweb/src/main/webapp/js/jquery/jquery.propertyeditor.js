@@ -12423,11 +12423,20 @@ PropertyAssistant = {
                 container = $(container).find(".code-editor > .cm-editor"); 
             }
             
-            $(container).append('<i class="assist_icon la la-user-astronaut" title="'+get_peditor_msg('peditor.assit')+'"></i>');
-            
-            //to prevent the icon overlap the control
+            //to prevent the icon overlap the control. The file/image picker keeps its buttons
+            //in a zero-width wrapper pinned to the input's edge, so append the icon there to
+            //keep it beside them regardless of the container's width.
+            var iconHolder = container;
+            if ($(field).hasClass("input-left-control")
+                    && $(field).next(".file-picker-actions").length > 0
+                    && !$(field).closest(".property-editor-container").hasClass("editor-panel-mode")) {
+                iconHolder = $(field).next(".file-picker-actions");
+            }
+
+            $(iconHolder).append('<i class="assist_icon la la-user-astronaut" title="'+get_peditor_msg('peditor.assit')+'"></i>');
+
             if ($(field).hasClass("input-left-control")) {
-                $(container).find(".assist_icon").addClass("input-left-control");
+                $(iconHolder).find(".assist_icon").addClass("input-left-control");
             }
             
             $(container).find(".assist_icon").off("click");
