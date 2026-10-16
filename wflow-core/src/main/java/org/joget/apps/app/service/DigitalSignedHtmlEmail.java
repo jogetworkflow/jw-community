@@ -85,10 +85,10 @@ public class DigitalSignedHtmlEmail extends HtmlEmail {
             message.setContent(signedMultipart, signedMultipart.getContentType());
             message.saveChanges();
         } catch (Exception e) {
-            LogUtil.error(DigitalSignedHtmlEmail.class.getName(), e, "");
+            LogUtil.error(DigitalSignedHtmlEmail.class.getName(), e, "Failed to sign email message, sending unsigned");
         }
     }
-    
+
     public final void readCertificateDetailsP12(String p12Path, String storePassword, String issuer, String formAddress) {
         FileInputStream input = null;
         try {

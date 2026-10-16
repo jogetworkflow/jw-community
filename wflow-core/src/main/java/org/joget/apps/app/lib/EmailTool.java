@@ -154,7 +154,7 @@ public class EmailTool extends DefaultApplicationPlugin implements PluginWebSupp
                         email.send();
                         LogUtil.info(EmailTool.class.getName(), "EmailTool: Sending email completed for subject=" + email.getSubject());
                     } catch (EmailException ex) {
-                        LogUtil.error(EmailTool.class.getName(), ex, "");
+                        LogUtil.error(EmailTool.class.getName(), ex, "EmailTool: Sending email for activityId=" + (wfAssignment != null ? wfAssignment.getActivityId() : "") + " with subject=" + email.getSubject() + ", failed");
                         
                         while (retry < emailRetryCount) {
                             retry++;
@@ -169,7 +169,7 @@ public class EmailTool extends DefaultApplicationPlugin implements PluginWebSupp
                                 LogUtil.info(EmailTool.class.getName(), "EmailTool Attempt " + retry + ": Sending email completed for subject=" + email.getSubject());
                                 break;
                             } catch (EmailException ex2) {
-                                LogUtil.error(EmailTool.class.getName(), ex, "EmailTool Attempt " + retry + " failure.");
+                                LogUtil.error(EmailTool.class.getName(), ex2, "EmailTool Attempt " + retry + ": Failure sending email for activityId=" + (wfAssignment != null ? wfAssignment.getActivityId() : "") + " with subject=" + email.getSubject() + ".");
                             }
                         }
                     }
@@ -179,7 +179,7 @@ public class EmailTool extends DefaultApplicationPlugin implements PluginWebSupp
             emailThread.start();
 
         } catch (Exception e) {
-            LogUtil.error(EmailTool.class.getName(), e, "");
+            LogUtil.error(EmailTool.class.getName(), e, "EmailTool: Failed for activityId=" + (wfAssignment != null ? wfAssignment.getActivityId() : ""));
         }
 
         return null;
