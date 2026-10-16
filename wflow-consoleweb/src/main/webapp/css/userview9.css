@@ -2193,7 +2193,13 @@ img.gravatar:not([src]) {
     position: relative;
     padding: 10px 15px;
     z-index: 7;
-    color: #333;
+    top: var(--global-headerHeight, 64px);
+}
+
+@media (min-width: 768px) {
+    body.horizontal_menu .systemAlert {
+        top: 0;
+    }
 }
 
 .systemAlertClose {

@@ -6,6 +6,14 @@
     padding: 10px 15px;
     z-index: 7;
     color: #333;
+    top: var(--global-headerHeight, 64px);
+}
+
+@media (min-width: 768px) {
+    /* horizontal menu puts header.navbar back in normal flow, so no offset is needed */
+    body.horizontal_menu .systemAlert {
+        top: 0;
+    }
 }
 
 .systemAlertClose {
