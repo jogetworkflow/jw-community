@@ -2558,6 +2558,10 @@ body.rtl .boxy-wrapper .title-bar:has(.memWarningTitle) .close{
     border-radius: 32px;
 }
 
+body.rtl .dataList .pagebanner, body.rtl .dataList .exportlinks{
+    float: right;
+}
+
 @media screen and (max-width: 768px) { 
     #content main > *:not(.category-label-header, .breadcrumb, .quickEdit, .form-errors, .login-form-container) {
         margin-top: 16px !important;
