@@ -1,12 +1,19 @@
 package org.joget.apps.app.web;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+
+import org.joget.apps.app.service.AppUtil;
+import org.joget.commons.util.ApiAccessControlUtil;
+import org.joget.commons.util.HostManager;
+import org.joget.commons.util.LogUtil;
+import org.json.JSONObject;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.context.ApplicationContext;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -16,15 +23,6 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
-import org.joget.apps.app.service.AppUtil;
-import org.joget.commons.util.HostManager;
-import org.joget.commons.util.LogUtil;
-import org.joget.commons.util.SecurityUtil;
-import org.joget.commons.util.SetupManager;
-import org.json.JSONObject;
-import org.springframework.beans.TypeMismatchException;
-import org.springframework.context.ApplicationContext;
-import org.springframework.web.bind.MissingServletRequestParameterException;
 
 public class JsonResponseFilter implements Filter {
 
@@ -107,26 +105,12 @@ public class JsonResponseFilter implements Filter {
             
             String callback = httpRequest.getParameter("callback");
             
-            SetupManager setupManager = (SetupManager)appContext.getBean("setupManager");
-            String jsonpWhitelist = setupManager.getSettingValue("jsonpWhitelist");
-            String jsonpIPWhitelist = setupManager.getSettingValue("jsonpIPWhitelist");
-            if (!("*".equals(jsonpWhitelist) || "*".equals(jsonpIPWhitelist))) {
-                String domain = SecurityUtil.getDomainName(httpRequest.getHeader("referer"));
-                String ip = AppUtil.getClientIp(httpRequest);
-                List<String> whitelist = new ArrayList<String>();
-                whitelist.add(httpRequest.getServerName());
-                if (jsonpWhitelist != null) {
-                    whitelist.addAll(Arrays.asList(jsonpWhitelist.split(";")));
-                }
-                List<String> ipWhitelist = new ArrayList<String>();
-                if (jsonpIPWhitelist != null) {
-                    ipWhitelist.addAll(Arrays.asList(jsonpIPWhitelist.split(";")));
-                }
-                if (!(SecurityUtil.isAllowedDomain(domain, whitelist) || SecurityUtil.isAllowedDomain(ip, ipWhitelist))) {
-                    LogUtil.info(JsonResponseFilter.class.getName(), "Possible CSRF attack from url("+httpRequest.getRequestURI()+") referer(" + httpRequest.getHeader("referer") + ") IP(" + ip + ")");
-                    wrappedResponse.setStatus(HttpServletResponse.SC_BAD_REQUEST, "");
-                    return;
-                }
+            String clientIp = AppUtil.getClientIp(httpRequest);
+
+            if (ApiAccessControlUtil.isRequestAllowed(httpRequest, clientIp) == false) {
+                LogUtil.info(JsonResponseFilter.class.getName(), "Possible CSRF attack from url("+httpRequest.getRequestURI()+") referer(" + httpRequest.getHeader("referer") + ") IP(" + clientIp + ")");
+                wrappedResponse.setStatus(HttpServletResponse.SC_BAD_REQUEST, "");
+                return;
             }
             
             if (callback != null && !callback.isEmpty()) {

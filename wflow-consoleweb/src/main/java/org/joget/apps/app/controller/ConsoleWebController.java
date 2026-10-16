@@ -4456,6 +4456,8 @@ public class ConsoleWebController {
         map.addAttribute("timezones", TimeZoneUtil.getList());
         map.addAttribute("localeList", localeStringList);
         map.addAttribute("settingMap", settingMap);
+        map.addAttribute("domainWhitelistRules", ApiAccessControlUtil.parseRules(settingMap.get("jsonpWhitelistRules")));
+        map.addAttribute("ipWhitelistRules", ApiAccessControlUtil.parseRules(settingMap.get("jsonpIPWhitelistRules")));
 
         // additional UserSecurity settings
         UserSecurity us = DirectoryUtil.getUserSecurity();
@@ -4523,6 +4525,8 @@ public class ConsoleWebController {
         booleanSettingsList.add("disableWebConsole");
         booleanSettingsList.add("disablePerformanceAnalyzer");
         booleanSettingsList.add("disableListRenderHtml");
+        booleanSettingsList.add("useDomainFineControl");
+        booleanSettingsList.add("useIpFineControl");
         
         boolean refreshPlugins = false;
 

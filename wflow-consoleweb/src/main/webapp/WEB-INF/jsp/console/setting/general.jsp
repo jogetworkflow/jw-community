@@ -25,6 +25,148 @@
         display: none;
     }
 
+    .main-body-row.fine-control-hidden {
+        display: none !important;
+    }
+
+    /* API whitelist rules grid, lined up with the input column (labels take 30%) */
+    .api-rules-container {
+        margin-left: 30%;
+        width: 70%;
+        max-width: 960px;
+        box-sizing: border-box;
+    }
+
+    body.rtl .api-rules-container {
+        margin-left: 0;
+        margin-right: 30%;
+    }
+
+    table.api-rules {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 0;
+        border: 1px solid var(--console-border-color);
+        border-radius: 6px;
+        background-color: var(--console-secondary-background-color);
+    }
+
+    table.api-rules caption {
+        caption-side: top;
+        text-align: start;
+        padding: 0 0 10px 0;
+        color: var(--console-default-font-color);
+    }
+
+    table.api-rules .api-rules-caption-title {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 4px;
+    }
+
+    table.api-rules .api-rules-caption-hint {
+        display: block;
+        font-size: 12px;
+        line-height: 1.5;
+        opacity: 0.7;
+    }
+
+    table.api-rules th {
+        padding: 8px 10px;
+        text-align: start;
+        font-weight: 500;
+        font-size: 13px;
+        background-color: var(--console-main-background-color);
+        border-bottom: 1px solid var(--console-border-color);
+    }
+
+    table.api-rules th:first-child {
+        border-start-start-radius: 6px;
+    }
+
+    table.api-rules th:last-child {
+        border-start-end-radius: 6px;
+    }
+
+    table.api-rules th.col-label {
+        width: 25%;
+    }
+
+    table.api-rules th.col-pattern {
+        width: 40%;
+    }
+
+    table.api-rules th.col-action {
+        width: 44px;
+    }
+
+    table.api-rules td {
+        padding: 6px 10px;
+        vertical-align: middle;
+        border-bottom: 1px solid var(--console-border-color);
+    }
+
+    table.api-rules tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    table.api-rules td input[type=text] {
+        width: 100%;
+        min-width: 0;
+    }
+
+    table.api-rules td.col-action {
+        padding-left: 0;
+        padding-right: 0;
+        text-align: center;
+    }
+
+    table.api-rules a.delete {
+        display: inline-block;
+        padding: 6px 8px;
+        border-radius: 5px;
+        cursor: pointer;
+        color: var(--console-default-font-color);
+        opacity: 0.5;
+    }
+
+    table.api-rules a.delete:hover {
+        opacity: 1;
+        color: var(--console-button-danger-bg);
+        background-color: rgba(220, 53, 69, 0.1);
+    }
+
+    .api-rules-container a.add-rule {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 5px 14px;
+        border: 1px dashed var(--console-border-color);
+        border-radius: 5px;
+        cursor: pointer;
+        text-decoration: none;
+        color: var(--console-button-primary-bg);
+    }
+
+    .api-rules-container a.add-rule:hover {
+        border-color: var(--console-button-primary-bg);
+        background-color: var(--console-button-tertiary-bg-hover);
+    }
+
+    @media screen and (max-width: 680px) {
+        .api-rules-container,
+        body.rtl .api-rules-container {
+            margin-left: 0;
+            margin-right: 0;
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table.api-rules {
+            min-width: 560px;
+        }
+    }
+
     div#content {
         min-height: 100vh;
     }
@@ -202,6 +344,16 @@
     div#generalSetup:has(div#header-container > div#system.selected) div.form-buttons {
         display: none;
     } 
+
+    input#jsonpWhitelist[disabled], input#jsonpIPWhitelist[disabled] {
+        background-color: var(--console-main-background-color);
+        border: 1px solid var(--console-border-color);
+        color: var(--console-default-font-color);
+        -webkit-text-fill-color: var(--console-default-font-color);
+        text-shadow: none;
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
 </style>
 <div id="nav">
     <div id="nav-title">
@@ -238,6 +390,9 @@
                 </div>
                 <div class="main-body-content-subheader" id="saSettings">
                     <span><fmt:message key="console.setting.general.header.saSettings"/></span>
+                </div>
+                <div class="main-body-content-subheader" id="apiAccessSettings">
+                    <span><fmt:message key="console.setting.general.header.apiAccessSettings"/></span>
                 </div>
                 <div class="main-body-content-subheader" id="smtpSettings">
                     <span><fmt:message key="console.setting.general.header.smtpSettings"/></span>
@@ -635,7 +790,26 @@
                         </div>
                     </span>
                 </div>
-                <div class="main-body-row" data-header="saSettings">
+                <div class="main-body-row" data-header="apiAccessSettings">
+                    <span class="row-content">
+                        <span class="row-title"><fmt:message key="console.setting.general.label.domainWhitelistControl"/></span>
+                    </span>
+                </div>
+                <div class="main-body-row" data-header="apiAccessSettings">
+                    <span class="row-content">
+                        <div class="form-row">
+                            <label for="useDomainFineControl"><fmt:message key="console.setting.general.label.useFineControl"/></label>
+                            <span class="form-input">
+                            <c:set var="checked"></c:set>
+                            <c:if test="${settingMap['useDomainFineControl'] == 'true'}">
+                                <c:set var="checked">checked</c:set>
+                            </c:if>
+                            <input type="checkbox" id="useDomainFineControl" name="useDomainFineControl" ${checked} />
+                            </span>
+                        </div>
+                    </span>
+                </div>      
+                <div class="main-body-row" data-header="apiAccessSettings">
                     <span class="row-content">
                         <div class="form-row">
                             <label for="jsonpWhitelist"><fmt:message key="console.setting.general.label.jsonpWhitelist"/></label>
@@ -645,13 +819,112 @@
                         </div>
                     </span>
                 </div>
-                <div class="main-body-row" data-header="saSettings">
+                <div class="main-body-row whitelistRulesRow" data-header="apiAccessSettings" id="jsonpWhitelistRulesRow">
+                    <span class="row-content">
+                        <div class="form-row">
+                            <div class="api-rules-container">
+                                <table class="api-rules" data-target="jsonpWhitelistRules">
+                                    <caption>
+                                        <span class="api-rules-caption-title"><fmt:message key="console.setting.general.label.rulesCaption"/></span>
+                                        <span class="api-rules-caption-hint"><fmt:message key="console.setting.general.label.domainRulesHint"/> <fmt:message key="console.setting.general.label.rulesPatternHint"/></span>
+                                    </caption>
+                                    <thead>
+                                        <tr>
+                                            <th class="col-label"><fmt:message key="console.setting.general.label.ruleLabel"/></th>
+                                            <th class="col-pattern"><fmt:message key="console.setting.general.label.ruleUrlPattern"/></th>
+                                            <th class="col-value"><fmt:message key="console.setting.general.label.ruleAllowedDomain"/></th>
+                                            <th class="col-action"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="template" style="display:none;">
+                                            <td><input type="text" class="rule-label"/></td>
+                                            <td><input type="text" class="rule-pattern"/></td>
+                                            <td><input type="text" class="rule-value"/></td>
+                                            <td class="col-action"><a class="delete" title="<fmt:message key="console.setting.general.label.deleteRule"/>"><i class="fas fa-trash-alt"></i></a></td>
+                                        </tr>
+                                        <c:forEach items="${domainWhitelistRules}" var="rule">
+                                            <tr class="row">
+                                                <td><input type="text" class="rule-label" value="<c:out value="${rule[0]}"/>"/></td>
+                                                <td><input type="text" class="rule-pattern" value="<c:out value="${rule[1]}"/>"/></td>
+                                                <td><input type="text" class="rule-value" value="<c:out value="${rule[2]}"/>"/></td>
+                                                <td class="col-action"><a class="delete" title="<fmt:message key="console.setting.general.label.deleteRule"/>"><i class="fas fa-trash-alt"></i></a></td>
+                                            </tr>
+                                        </c:forEach>
+                                    </tbody>
+                                </table>
+                                <a class="add-rule"><i class="fas fa-plus"></i> <fmt:message key="console.setting.general.label.addRule"/></a>
+                            </div>
+                            <input type="hidden" name="jsonpWhitelistRules" value="<c:out value="${settingMap['jsonpWhitelistRules']}"/>"/>
+                        </div>
+                    </span>
+                </div>
+                <div class="main-body-row" data-header="apiAccessSettings">
+                    <span class="row-content">
+                        <span class="row-title"><fmt:message key="console.setting.general.label.ipWhitelistControl"/></span>
+                    </span>
+                </div>
+                <div class="main-body-row" data-header="apiAccessSettings">
+                    <span class="row-content">
+                        <div class="form-row">
+                            <label for="useIpFineControl"><fmt:message key="console.setting.general.label.useFineControl"/></label>
+                            <span class="form-input">
+                            <c:set var="checked"></c:set>
+                            <c:if test="${settingMap['useIpFineControl'] == 'true'}">
+                                <c:set var="checked">checked</c:set>
+                            </c:if>
+                            <input type="checkbox" id="useIpFineControl" name="useIpFineControl" ${checked} />
+                            </span>
+                        </div>
+                    </span>
+                </div>  
+                <div class="main-body-row" data-header="apiAccessSettings">
                     <span class="row-content">
                         <div class="form-row">
                             <label for="jsonpIPWhitelist"><fmt:message key="console.setting.general.label.jsonpIPWhitelist"/></label>
                             <span class="form-input">
                                 <input id="jsonpIPWhitelist" type="text" name="jsonpIPWhitelist" value="<c:out value="${settingMap['jsonpIPWhitelist']}"/>"/>
                             </span>
+                        </div>
+                    </span>
+                </div>
+                <div class="main-body-row whitelistRulesRow" data-header="apiAccessSettings" id="jsonpIPWhitelistRulesRow">
+                    <span class="row-content">
+                        <div class="form-row">
+                            <div class="api-rules-container">
+                                <table class="api-rules" data-target="jsonpIPWhitelistRules">
+                                    <caption>
+                                        <span class="api-rules-caption-title"><fmt:message key="console.setting.general.label.rulesCaption"/></span>
+                                        <span class="api-rules-caption-hint"><fmt:message key="console.setting.general.label.ipRulesHint"/> <fmt:message key="console.setting.general.label.rulesPatternHint"/></span>
+                                    </caption>
+                                    <thead>
+                                        <tr>
+                                            <th class="col-label"><fmt:message key="console.setting.general.label.ruleLabel"/></th>
+                                            <th class="col-pattern"><fmt:message key="console.setting.general.label.ruleUrlPattern"/></th>
+                                            <th class="col-value"><fmt:message key="console.setting.general.label.ruleAllowedIp"/></th>
+                                            <th class="col-action"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="template" style="display:none;">
+                                            <td><input type="text" class="rule-label"/></td>
+                                            <td><input type="text" class="rule-pattern"/></td>
+                                            <td><input type="text" class="rule-value"/></td>
+                                            <td class="col-action"><a class="delete" title="<fmt:message key="console.setting.general.label.deleteRule"/>"><i class="fas fa-trash-alt"></i></a></td>
+                                        </tr>
+                                        <c:forEach items="${ipWhitelistRules}" var="rule">
+                                            <tr class="row">
+                                                <td><input type="text" class="rule-label" value="<c:out value="${rule[0]}"/>"/></td>
+                                                <td><input type="text" class="rule-pattern" value="<c:out value="${rule[1]}"/>"/></td>
+                                                <td><input type="text" class="rule-value" value="<c:out value="${rule[2]}"/>"/></td>
+                                                <td class="col-action"><a class="delete" title="<fmt:message key="console.setting.general.label.deleteRule"/>"><i class="fas fa-trash-alt"></i></a></td>
+                                            </tr>
+                                        </c:forEach>
+                                    </tbody>
+                                </table>
+                                <a class="add-rule"><i class="fas fa-plus"></i> <fmt:message key="console.setting.general.label.addRule"/></a>
+                            </div>
+                            <input type="hidden" name="jsonpIPWhitelistRules" value="<c:out value="${settingMap['jsonpIPWhitelistRules']}"/>"/>
                         </div>
                     </span>
                 </div>
@@ -832,6 +1105,24 @@
         ConnectionManager.post('${pageContext.request.contextPath}/web/console/setting/general/loginHash', callback, params);
     }
     $(document).ready(function() {
+        // class toggle (not show/hide) so the tab switching logic's .show() cannot re-display the rules row
+        $("#useDomainFineControl, #useIpFineControl").on("change", function(){
+            $(this).closest(".main-body-row")
+                   .nextAll(".whitelistRulesRow").first()
+                   .toggleClass("fine-control-hidden", !$(this).is(":checked"));
+            $(this).closest(".main-body-row").next().find("input[type='text']").attr('disabled', $(this).is(":checked"));
+        }).trigger("change");
+
+        $("table.api-rules").on("click", "a.delete", function(){ $(this).closest("tr").remove(); return false; });
+        $("a.add-rule").on("click", function(){
+            var table = $(this).closest(".form-row").find("table.api-rules");
+            var template = $(table).find("tr.template").html();
+            var row = $("<tr class=\"row\">"+template+"</tr>");
+            $(table).find("tbody").append(row);
+            $(row).find(".rule-label").trigger("focus");
+            return false;
+        });
+
         //masterLoginHash
         var loginHashDeliminator = '<%= org.joget.directory.model.User.LOGIN_HASH_DELIMINATOR %>';
         if($('#masterLoginPassword').val() != '' && $('#masterLoginUsername').val() != ''){
@@ -853,6 +1144,7 @@
         // Override the form submission to validate the SMTP email
         $("#generalSettings").submit(function(event) {
             event.preventDefault(); // Prevent default form submission
+            serializeRules();
             validateSMTPEmail();
             localStorage.setItem('showFormSavedMessage', 'true');
             localStorage.setItem('lastOpenedTab', $(".main-body-content-subheader.selected").attr('id'));
@@ -951,6 +1243,27 @@
             }
         })
     });
+
+    // writes each rules grid into its hidden input as CSV, one "label,urlPattern,allowedValues" line per rule
+    function serializeRules() {
+        $("table.api-rules").each(function() {
+            var lines = [];
+            $(this).find("tr.row").each(function() {
+                var pattern = ($(this).find(".rule-pattern").val() || "").trim();
+                var value = ($(this).find(".rule-value").val() || "").trim();
+                if (pattern !== "" && value !== "") {
+                    lines.push([$(this).find(".rule-label").val(), pattern, value].map(toCsvField).join(","));
+                }
+            });
+            $('input[name="' + $(this).data("target") + '"]').val(lines.join("\n"));
+        });
+    }
+
+    // quotes a CSV field that contains a comma or a double quote
+    function toCsvField(value) {
+        value = (value || "").replace(/[\r\n]+/g, " ").trim();
+        return /[",]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+    }
 
     function validateSMTPEmail() {
         var valid = true;
