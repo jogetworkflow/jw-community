@@ -1638,6 +1638,9 @@ body .form-container [class*=form-cell-value]{
     color: var(--theme-color2, #ffffff);
     padding: 10px 15px;
 }
+body.rtl #content .grid-stack-item .grid-stack-item-header h4{
+    text-align: right;
+}
 #content .grid-stack-item-header-action{
     color: var(--theme-link, var(--theme-color3, #007bff)) ;
     opacity: 0.8;
@@ -1647,6 +1650,14 @@ body .form-container [class*=form-cell-value]{
 #content .grid-stack-item-header-action:hover{
     color: var(--theme-link-active, var(--theme-color4, #0f9aee));
     opacity: 1;
+}
+body.rtl #content .grid-stack-item-header-action{
+    left: 15px;
+    right: auto;
+}
+body.rtl #content .grid-stack-item-header-refresh{
+    left: 45px;
+    right: auto;
 }
 #content .grid-stack iframe {
     padding: 0 15px;
