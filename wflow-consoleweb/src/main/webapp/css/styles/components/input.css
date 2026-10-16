@@ -114,6 +114,20 @@ textarea::placeholder,
     outline-color: var(--theme-primary, var(--theme-color3, #007bff));
 }
 
+.ql-bubble .ql-tooltip-editor input[type=text],
+.ql-bubble .ql-tooltip-editor input[type=text]:focus:not([disabled]):not([readonly]),
+.ql-bubble .ql-tooltip-editor input[type=text]:hover:not([disabled]):not([readonly]) {
+    background-color: transparent;
+    color: #fff;
+    border: none;
+    border-radius: 0;
+    height: 100%;
+    box-shadow: none;
+}
+.ql-bubble .ql-tooltip-editor input[type=text]::placeholder {
+    color: rgba(255, 255, 255, 0.6);
+}
+
 input[size] {
     width: auto !important;
 }
