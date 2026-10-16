@@ -4119,13 +4119,15 @@ window._CustomBuilder = {
      */
     pasteStyle: function() {
         try {
-            navigator.clipboard.readText().then(clipText => {
-                if (CustomBuilder.isJSONString(clipText)) {
+            navigator.clipboard.readText().catch(function(err) {
+                console.log(err);
+                return null;
+            }).then(clipText => {
+                if (clipText !== null && CustomBuilder.isJSONString(clipText)) {
                     var pastedJson = JSON.parse(clipText);
-                    var builderType = pastedJson.builderType;
 
                     // If the clipboard contains styles JSON
-                    if (pastedJson.copyData.type.includes("styles") && pastedJson.builderType === CustomBuilder.builderType) {
+                    if (CustomBuilder.isCopiedStyleJson(pastedJson) && pastedJson.builderType === CustomBuilder.builderType) {
                         if (pastedJson.copyTime && pastedJson.copyData) {
                             $.localStorage.setItem("customBuilder_" + CustomBuilder.builderType + "_style.copyTime", new Date(pastedJson.copyTime));
                             $.localStorage.setItem("customBuilder_" + CustomBuilder.builderType + "_style.copy", JSON.stringify(pastedJson.copyData));
@@ -4174,6 +4176,8 @@ window._CustomBuilder = {
 
                 // Refresh the property editor panel to show updated style values
                 self._showPropertiesPanel(node, elementObj, component);
+            }).catch(function(err) {
+                console.log(err);
             });
         } catch (err) {
             console.log(err)
@@ -4184,11 +4188,33 @@ window._CustomBuilder = {
       if (typeof str !== "string") return false;
 
       try {
-        JSON.parse(str);
-        return true;
+        var parsed = JSON.parse(str);
+        return parsed !== null && typeof parsed === "object";
       } catch (e) {
         return false;
       }
+    },
+
+    /*
+     * True only when the parsed JSON is actually a copied builder element/style payload
+     * (the shape produced by copy()/copyStyle()), not just any JSON-parseable text the
+     * user happens to have on the clipboard
+     */
+    isCopiedElementJson: function(parsed) {
+        return !!parsed && typeof parsed === "object"
+                && typeof parsed.builderType === "string"
+                && parsed.copyData !== undefined && parsed.copyData !== null && typeof parsed.copyData === "object";
+    },
+
+    /*
+     * True only when the parsed JSON is a copied builder *style* payload
+     * (the shape produced by copyStyle()), used to keep style payloads out
+     * of the element-paste path even though both shapes satisfy isCopiedElementJson
+     */
+    isCopiedStyleJson: function(parsed) {
+        return CustomBuilder.isCopiedElementJson(parsed)
+                && typeof parsed.copyData.type === "string"
+                && parsed.copyData.type.includes("styles");
     },
 
     /*
@@ -4202,9 +4228,16 @@ window._CustomBuilder = {
             selEnd = target.selectionEnd;
         }
         try {
-            navigator.clipboard.readText().then(clipText => {
-                if (CustomBuilder.isJSONString(clipText)) {
-                    var pastedJson = JSON.parse(clipText);
+            navigator.clipboard.readText().catch(function(err) {
+                console.log(err);
+                CustomBuilder.Builder.pasteNode();
+                return null;
+            }).then(clipText => {
+                if (clipText === null) {
+                    return;
+                }
+                var pastedJson = CustomBuilder.isJSONString(clipText) ? JSON.parse(clipText) : null;
+                if (pastedJson !== null && CustomBuilder.isCopiedElementJson(pastedJson) && !CustomBuilder.isCopiedStyleJson(pastedJson)) {
                     var builderType = pastedJson.builderType;
 
                     if (CustomBuilder.Builder.options.callbacks["update" + builderType + "CopyJson"] !== undefined && CustomBuilder.Builder.options.callbacks["update" + builderType + "CopyJson"] !== "") {
@@ -4214,7 +4247,9 @@ window._CustomBuilder = {
                     }
                     CustomBuilder.Builder.pasteNode();
                 } else {
-                    if ($(target).hasClass("ace_text-input") || $(target).hasClass("ace_editor")) {
+                    if (CustomBuilder.isCopiedStyleJson(pastedJson)) {
+                        CustomBuilder.pasteStyle();
+                    } else if ($(target).hasClass("ace_text-input") || $(target).hasClass("ace_editor")) {
                         var id = $(target).closest(".ace_editor").attr("id");
                         var codeeditor = ace.edit(id);
                         codeeditor.insert(clipText); //editor.insert replaces the current selection
@@ -4241,7 +4276,6 @@ window._CustomBuilder = {
                 }
             }).catch(function(err) {
                 console.log(err);
-                CustomBuilder.Builder.pasteNode();
             });
         } catch (err) {
             CustomBuilder.Builder.pasteNode();
