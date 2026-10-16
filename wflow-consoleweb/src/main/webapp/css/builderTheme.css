@@ -1344,6 +1344,12 @@ body[builder-theme] .property-editor-container input.image + .file-picker-action
 body[builder-theme].rtl .property-editor-container input.image + .file-picker-actions .clearfile{
     top:7px;
 }
+body[builder-theme] .property-editor-container:not(.editor-panel-mode) .property-input > .file-picker-actions > .assist_icon.input-left-control {
+    top: 3px;
+}
+body[builder-theme].rtl .property-editor-container:not(.editor-panel-mode) .property-input > .file-picker-actions > .assist_icon.input-left-control {
+    top: 6px;
+}
 body[builder-theme].rtl .property-editor-container input.image + .file-picker-actions .choosefile {
     top: 1px;
     left: -9px;
