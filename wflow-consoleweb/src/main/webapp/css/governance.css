@@ -46,6 +46,7 @@ tr + .category th {border-top: 1px solid var(--theme-border-color-1);}
 .moreInfo .moreInfoBtn .hide, .moreInfo.show .moreInfoBtn .show {display: none;}
 .moreInfo.show .moreInfoBtn .hide, .moreInfo.show .infoContent {display: block;}
 .moreInfo .infoContent {padding: 10px; border: 1px solid #ccc; margin-top: 5px; border-radius: 8px; background: #fefefe; display: none;}
+body[system-theme='dark'] .moreInfo .infoContent {background: #3A3A3A;}
 .moreInfo .infoContent h1, .moreInfo .infoContent h2, .moreInfo .infoContent h3, .moreInfo .infoContent h4, .moreInfo .infoContent h5, .moreInfo .infoContent h6 {margin: 0 0 10px;}
 .btn-suppress{background: #7e8c8e !important;}
 .details li.suppressed .btn-suppress {opacity: 0.8; cursor: default;}
