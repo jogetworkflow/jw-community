@@ -2318,6 +2318,9 @@ body.no-right-panel #builder-message{
     overflow: hidden;
     z-index: 9000 !important;
 }
+.boxy-wrapper:has(#memWarning) {
+    z-index: 15002 !important;
+}
 .boxy-wrapper > tbody > tr:nth-child(1),
 .boxy-wrapper > tbody > tr:nth-child(3),
 .boxy-wrapper > tbody > tr td.left,

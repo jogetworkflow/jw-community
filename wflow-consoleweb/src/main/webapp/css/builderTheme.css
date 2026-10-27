@@ -4200,6 +4200,13 @@ body table.boxy-wrapper .title-bar:has(.memWarningTitle) a.close {
     font-size: 15px;
     text-align: right;
 }
+body.rtl table.boxy-wrapper .title-bar:has(.memWarningTitle) a.close {
+    left: 15px !important;
+    right: unset !important;
+}
+body.rtl table.boxy-wrapper:has(.memWarningTitle){
+    direction: rtl;
+}
 span.memWarningTitle {
     color: var(--theme-label-color-2) !important;
 }

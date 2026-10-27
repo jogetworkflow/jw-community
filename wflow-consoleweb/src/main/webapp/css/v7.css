@@ -1114,6 +1114,12 @@ span.memWarningTitle,
 body .boxy-wrapper .title-bar:has(.memWarningTitle) a.close {
     color: var(--console-default-font-color) !important;
 }
+#memWarning .warningMessage a {
+    color: var(--console-button-primary-bg);
+}
+#memWarning .warningMessage a:hover {
+    color: var(--console-button-primary-bg-hover);
+}
 body.popupBody:not(.no-header) {
     padding-top: 48px;
 }
