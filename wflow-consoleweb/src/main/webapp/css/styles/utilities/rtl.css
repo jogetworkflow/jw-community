@@ -344,7 +344,7 @@ body.rtl .form-container [class*=form-cell-value] {
 }
 
 body.rtl .ui-html.ql-editor,
-body.rtl table:not(.ui-datepicker-calendar) * {
+body.rtl table:not(.ui-datepicker-calendar):not(.fc-col-header):not(.fc-scrollgrid) * {
     text-align: right !important;
 }
 
