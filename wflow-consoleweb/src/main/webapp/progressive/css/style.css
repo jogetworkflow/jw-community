@@ -1041,6 +1041,11 @@ body.rtl #sidebar li ul>li>a > span:first-child{
         transform: initial;
         padding: 0 20px 4px;
     }
+    body.horizontal_menu.inline_menu #header-name {
+        display: flex !important;
+        align-items: center;
+        width: calc(100vw - 320px);
+    }
     body.horizontal_menu.inline_menu #sidebar{
         width: calc( 95vw - 720px);
         display: inline-block;
@@ -1050,17 +1055,25 @@ body.rtl #sidebar li ul>li>a > span:first-child{
     body.horizontal_menu #sidebar .nav > li ul{
         overflow: visible;
     }
-    body.horizontal_menu.inline_menu .quickEditModeActive #sidebar{
+    body.horizontal_menu.inline_menu.quickEditModeActive #sidebar{
         margin-top: -1px;
     }
-    body.horizontal_menu.inline_menu .quickEditModeActive #sidebar .quickEdit {
+    body.horizontal_menu.inline_menu.quickEditModeActive #sidebar .quickEdit {
         display: block;
         position: absolute;
         z-index: 100;
     }
-    body.horizontal_menu.inline_menu .quickEditModeActive #sidebar .quickEdit a {
+    body.rtl.horizontal_menu.inline_menu.quickEditModeActive #sidebar .quickEdit{
+        left: 0;
+        right: 1px;
+    }
+    body.horizontal_menu.inline_menu.quickEditModeActive #sidebar .quickEdit a {
         padding: 0px 15px;
         display: block;
+        white-space: nowrap;
+    }
+    body.horizontal_menu.inline_menu.quickEditModeActive #category-container {
+        margin: -6px;
     }
     body.horizontal_menu.inline_menu #sidebar .mCSB_scrollTools_vertical {
         visibility: hidden;
@@ -1168,6 +1181,7 @@ body.rtl #sidebar li ul>li>a > span:first-child{
     body.horizontal_menu.inline_menu div#header-name img {
         position: relative;
         top: 0;
+        margin-bottom: 5px;
     }
 }
 @media (max-width:767.999px) {

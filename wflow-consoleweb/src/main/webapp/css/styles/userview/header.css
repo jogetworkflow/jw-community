@@ -283,6 +283,20 @@ li.user-link > a > i{
 [class*="-selection"].dropdown .dropdown-menu {
     width: 220px;
 }
+.brand-text {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    overflow: hidden;
+    display: inline-block;
+    vertical-align: top;
+}
+.brand-tooltip-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+}
 
 /* Brand tooltip */
 .brand-tooltip {
@@ -302,6 +316,7 @@ li.user-link > a > i{
     transition: opacity 0.2s;
     max-width: 280px;
     text-align: start;
+    line-height: 1.7;
 }
 
 .brand-tooltip-wrap:hover .brand-tooltip {
