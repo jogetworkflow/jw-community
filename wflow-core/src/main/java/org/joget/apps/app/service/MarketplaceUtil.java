@@ -9,19 +9,23 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletResponse;
@@ -356,6 +360,222 @@ public class MarketplaceUtil {
         return plugins;
     }
     
+    /**
+     * Group the missing plugin classes by the marketplace plugin providing them
+     *
+     * @param missingClasses the missing plugin class names, see AppUtil.findMissingPluginClasses
+     * @param usages the labels of the builders using each class, see AppUtil.findPluginUsages
+     * @return the "count" of missing plugins (marketplace plugins & unresolved classes), the "classCount", the marketplace
+     * "plugins", the "unresolved" classes which are not found in marketplace and all the missing "classes"
+     */
+    public static JSONObject getMissingPluginDetails(List<String> missingClasses, Map<String, Set<String>> usages) {
+        JSONArray data = null;
+        if (missingClasses != null && !missingClasses.isEmpty()) {
+            update();
+            JSONObject marketplaceData = cache; //keep a reference as the cache may be replaced by another thread
+            if (marketplaceData != null) {
+                data = marketplaceData.optJSONArray("data");
+            }
+        }
+        String marketPlaceUrl = ResourceBundleUtil.getMessage("appCenter.link.marketplace.url");
+        return buildMissingPluginDetails(data, missingClasses, usages, AppUtil.isEnterprise(), marketPlaceUrl, AppUtil.getBuilderLabelComparator());
+    }
+
+    /**
+     * Group the missing plugin classes by the marketplace plugins in data. When a class is provided by more than one plugin,
+     * the plugin available to the edition is chosen first, then the plugin providing more of the missing classes.
+     * The marketplace data is not modified.
+     *
+     * @param data the marketplace data, can be null when marketplace is not available
+     * @param missingClasses the missing plugin class names
+     * @param usages the labels of the builders using each class
+     * @param isEnterprise
+     * @param marketPlaceUrl
+     * @param labelComparator to sort the merged builder labels of a plugin
+     * @return
+     */
+    protected static JSONObject buildMissingPluginDetails(JSONArray data, Collection<String> missingClasses, Map<String, Set<String>> usages, final boolean isEnterprise, String marketPlaceUrl, Comparator<String> labelComparator) {
+        Set<String> classes = new TreeSet<String>();
+        if (missingClasses != null) {
+            classes.addAll(missingClasses);
+        }
+
+        //find the marketplace plugins providing each missing class
+        Map<String, List<JSONObject>> candidates = new HashMap<String, List<JSONObject>>();
+        final Map<JSONObject, Integer> coverage = new IdentityHashMap<JSONObject, Integer>();
+        if (data != null && !classes.isEmpty()) {
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject obj = data.optJSONObject(i);
+                if (obj == null || !TYPE_Plugin.equals(obj.optString("category")) || obj.optJSONArray("classes") == null) {
+                    continue;
+                }
+                JSONArray pluginClasses = obj.getJSONArray("classes");
+                for (int j = 0; j < pluginClasses.length(); j++) {
+                    String className = pluginClasses.optString(j);
+                    if (classes.contains(className)) {
+                        List<JSONObject> list = candidates.get(className);
+                        if (list == null) {
+                            list = new ArrayList<JSONObject>();
+                            candidates.put(className, list);
+                        }
+                        if (!list.contains(obj)) {
+                            list.add(obj);
+                            coverage.put(obj, coverage.getOrDefault(obj, 0) + 1);
+                        }
+                    }
+                }
+            }
+        }
+
+        final Comparator<JSONObject> nameComparator = new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject o1, JSONObject o2) {
+                int result = o1.optString("name").compareToIgnoreCase(o2.optString("name"));
+                if (result == 0) {
+                    result = o1.optString("id").compareTo(o2.optString("id"));
+                }
+                return result;
+            }
+        };
+        Comparator<JSONObject> preferenceComparator = new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject o1, JSONObject o2) {
+                int result = Boolean.compare(isAvailableToEdition(o2, isEnterprise), isAvailableToEdition(o1, isEnterprise));
+                if (result == 0) {
+                    result = Integer.compare(coverage.get(o2), coverage.get(o1));
+                }
+                if (result == 0) {
+                    result = nameComparator.compare(o1, o2);
+                }
+                return result;
+            }
+        };
+
+        //group the classes by the chosen plugin
+        Map<JSONObject, Set<String>> pluginClassesMap = new IdentityHashMap<JSONObject, Set<String>>();
+        JSONArray unresolved = new JSONArray();
+        for (String className : classes) {
+            List<JSONObject> list = candidates.get(className);
+            if (list == null) {
+                JSONObject u = new JSONObject();
+                u.put("className", className);
+                u.put("requiredFor", getRequiredFor(Collections.singleton(className), usages, labelComparator));
+                unresolved.put(u);
+            } else {
+                JSONObject chosen = Collections.min(list, preferenceComparator);
+                Set<String> pluginClasses = pluginClassesMap.get(chosen);
+                if (pluginClasses == null) {
+                    pluginClasses = new TreeSet<String>();
+                    pluginClassesMap.put(chosen, pluginClasses);
+                }
+                pluginClasses.add(className);
+            }
+        }
+
+        boolean hasUrl = marketPlaceUrl != null && !marketPlaceUrl.isEmpty();
+        List<JSONObject> sortedPlugins = new ArrayList<JSONObject>(pluginClassesMap.keySet());
+        Collections.sort(sortedPlugins, nameComparator);
+
+        JSONArray plugins = new JSONArray();
+        for (JSONObject obj : sortedPlugins) {
+            Set<String> pluginClasses = pluginClassesMap.get(obj);
+            String id = obj.optString("id");
+            String fileName = obj.optString("fileName");
+            String[] nameVersion = retrieveNameAndVersion(fileName);
+            boolean available = isAvailableToEdition(obj, isEnterprise);
+
+            JSONObject plugin = new JSONObject();
+            plugin.put("id", id);
+            plugin.put("name", obj.optString("name", id));
+            plugin.put("url", hasUrl ? marketPlaceUrl + "/jw/web/userview/mp/mpp/_/vad?id=" + URLEncoder.encode(id, StandardCharsets.UTF_8) : "");
+            plugin.put("version", (nameVersion != null) ? nameVersion[1] : obj.optString("version"));
+            plugin.put("fileName", fileName);
+            plugin.put("classes", new JSONArray(pluginClasses));
+            plugin.put("requiredFor", getRequiredFor(pluginClasses, usages, labelComparator));
+            plugin.put("downloadable", available && hasUrl);
+            plugin.put("reason", available ? "" : "edition");
+            plugins.put(plugin);
+        }
+
+        JSONObject result = new JSONObject();
+        result.put("count", plugins.length() + unresolved.length());
+        result.put("classCount", classes.size());
+        result.put("plugins", plugins);
+        result.put("unresolved", unresolved);
+        result.put("classes", new JSONArray(classes));
+        return result;
+    }
+
+    /**
+     * Merge the builder labels using the classes
+     */
+    protected static JSONArray getRequiredFor(Collection<String> classes, Map<String, Set<String>> usages, Comparator<String> labelComparator) {
+        Set<String> labels = new TreeSet<String>(labelComparator);
+        if (usages != null) {
+            for (String className : classes) {
+                Set<String> classLabels = usages.get(className);
+                if (classLabels != null) {
+                    labels.addAll(classLabels);
+                }
+            }
+        }
+        return new JSONArray(labels);
+    }
+
+    /**
+     * Check the marketplace plugin is available to the edition, same as the filtering of getList
+     */
+    protected static boolean isAvailableToEdition(JSONObject obj, boolean isEnterprise) {
+        return isEnterprise || obj.optString("edition").contains("Community Edition");
+    }
+
+    /**
+     * Retrieve the installed plugins used by the app which have a newer version in marketplace
+     *
+     * @param appDef
+     * @return the "count" and the "plugins" with current and latest version
+     */
+    public static JSONObject getPluginUpdateDetails(AppDefinition appDef) {
+        JSONArray plugins = new JSONArray();
+
+        JSONObject updatePlugins = getInstalledBundledList(appDef, null, null, true, null, null, null, null);
+        JSONArray data = updatePlugins.optJSONArray("data");
+        if (data != null) {
+            Set<String> ids = new HashSet<String>();
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject p = data.optJSONObject(i);
+                if (p == null || !ids.add(p.optString("id"))) {
+                    continue;
+                }
+                JSONObject plugin = new JSONObject();
+                plugin.put("id", p.optString("id"));
+                plugin.put("name", p.optString("label"));
+                plugin.put("url", p.optString("url"));
+                plugin.put("currentVersion", p.optString("version"));
+                plugin.put("latestVersion", p.optString("latestVersion"));
+                plugin.put("pluginClass", p.optString("pluginClass"));
+                plugin.put("fileName", p.optString("fileName"));
+                plugins.put(plugin);
+            }
+        }
+
+        JSONObject result = new JSONObject();
+        result.put("count", plugins.length());
+        result.put("plugins", plugins);
+        return result;
+    }
+
+    /**
+     * Check the marketplace data is retrieved
+     *
+     * @return
+     */
+    public static boolean isMarketplaceDataAvailable() {
+        update();
+        JSONObject marketplaceData = cache;
+        return marketplaceData != null && marketplaceData.has("data");
+    }
+
     /**
      * Based on the plugins used in AppDef, auto install/update it from marketplace
      * 
@@ -854,7 +1074,7 @@ public class MarketplaceUtil {
                         String latest = (String) bundle.get("latestVersion");
                         String current = (String) bundle.get("version");
                         
-                        if (latest == null || compareVersion(current, latest) >= 0) {
+                        if (latest == null || current == null || compareVersion(current, latest) >= 0) {
                             continue;
                         }
                     }

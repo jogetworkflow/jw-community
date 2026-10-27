@@ -3642,6 +3642,27 @@ public class ConsoleWebController {
         AppUtil.writeJson(writer, jsonObject, callback);
     }
 
+    @RequestMapping("/json/console/app/(*:appId)/(~:version)/builders/pluginStatus")
+    public void consoleBuilderPluginStatus(Writer writer, @RequestParam String appId, @RequestParam(required = false) String version) throws IOException, JSONException {
+        AppDefinition appDef = appService.getAppDefinition(appId, version);
+
+        JSONObject jsonObject = new JSONObject();
+        if (appDef != null) {
+            List<String> missingClasses = AppUtil.findMissingPluginClasses(appDef);
+            Map<String, Set<String>> usages = AppUtil.findPluginUsages(appDef, missingClasses);
+            jsonObject.put("missing", MarketplaceUtil.getMissingPluginDetails(missingClasses, usages));
+            jsonObject.put("updates", MarketplaceUtil.getPluginUpdateDetails(appDef));
+            jsonObject.put("marketplaceAvailable", MarketplaceUtil.isMarketplaceDataAvailable());
+
+            String marketPlaceUrl = ResourceBundleUtil.getMessage("appCenter.link.marketplace.url");
+            jsonObject.put("canInstall", marketPlaceUrl != null && !marketPlaceUrl.isEmpty());
+        } else {
+            jsonObject.put("error", "App not found!");
+        }
+
+        AppUtil.writeJson(writer, jsonObject, null);
+    }
+
     //Add a method to check for generated environment variables
     private List<String> findGeneratedEnvVars(AppDefinition appDef) {
         List<String> generatedIds = new ArrayList<>();

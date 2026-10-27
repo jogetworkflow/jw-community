@@ -58,7 +58,11 @@ import org.joget.apps.app.lib.CircularReferencedHashVariableException;
 import org.joget.apps.app.lib.EmailTool;
 import org.joget.apps.app.lib.HashVariableRecursionDepthException;
 import org.joget.apps.app.model.AppDefinition;
+import org.joget.apps.app.model.BuilderDefinition;
 import org.joget.apps.app.model.CreateAppOption;
+import org.joget.apps.app.model.CustomBuilder;
+import org.joget.apps.app.model.DatalistDefinition;
+import org.joget.apps.app.model.FormDefinition;
 import org.joget.apps.app.model.HashVariablePlugin;
 import org.joget.apps.app.model.Message;
 import org.joget.apps.app.model.PackageActivityForm;
@@ -67,6 +71,7 @@ import org.joget.apps.app.model.PackageDefinition;
 import org.joget.apps.app.model.PackageParticipant;
 import org.joget.apps.app.model.PluginDefaultProperties;
 import org.joget.apps.app.model.UserReplacement;
+import org.joget.apps.app.model.UserviewDefinition;
 import org.joget.apps.form.lib.DefaultFormBinder;
 import org.joget.apps.form.model.Element;
 import org.joget.apps.form.model.Form;
@@ -138,6 +143,8 @@ public class AppUtil implements ApplicationContextAware {
     private static final int STALE_PACKAGE_CACHE_RETRY_LIMIT = 5;
     private static final Pattern HASH_VARIABLE_PATTERN = Pattern.compile("\\#([^#\" ]+)\\.([^#\"]+)\\#");
     private static final Pattern NESTED_HASH_VARIABLE_PATTERN = Pattern.compile("\\{([^\\{\\}])*\\}");
+    // same "className" pattern used by findCustomPlugins
+    private static final Pattern PLUGIN_CLASS_NAME_PATTERN = Pattern.compile("([\"'])className\\1\\s*:\\s*\\1([^\"']+)\\1");
 
     /**
      * System property to turn off the default escaping of Hash Variables that are used in
@@ -2335,6 +2342,191 @@ public class AppUtil implements ApplicationContextAware {
         }
 
         return remoteAddr;
+    }
+
+    /**
+     * Find the plugin class names used in the app definition that are not installed.
+     * Same detection as findMissingPlugins, but returns the raw class names instead of marketplace links.
+     *
+     * @param appDef
+     * @return sorted list of missing plugin class names
+     */
+    public static List<String> findMissingPluginClasses(AppDefinition appDef) {
+        List<String> missingPlugins = findCustomPlugins(appDef, true, false, false);
+        Collections.sort(missingPlugins);
+        return missingPlugins;
+    }
+
+    /**
+     * Find which builders use each of the given plugin classes, e.g. to show "Required for" of the missing plugins.
+     * Scans each definition separately, covering the same sources as AppDevUtil.getConcatAppDef.
+     *
+     * @param appDef
+     * @param pluginClasses the plugin class names to look for
+     * @return map of plugin class name (in the given order) to the labels of the builders using it, sorted with
+     * getBuilderLabelComparator. A class not found in any definition is labelled "Other".
+     */
+    public static Map<String, Set<String>> findPluginUsages(AppDefinition appDef, Collection<String> pluginClasses) {
+        Map<String, Set<String>> usages = new LinkedHashMap<String, Set<String>>();
+        if (pluginClasses == null || pluginClasses.isEmpty()) {
+            return usages;
+        }
+        Comparator<String> labelComparator = getBuilderLabelComparator();
+        for (String c : pluginClasses) {
+            usages.put(c, new TreeSet<String>(labelComparator));
+        }
+
+        if (appDef == null) {
+            appDef = AppUtil.getCurrentAppDefinition();
+        }
+
+        if (appDef != null) {
+            if (appDef.getFormDefinitionList() != null) {
+                String label = getBuilderLabel("fbuilder.title", "Form Builder");
+                for (FormDefinition o : appDef.getFormDefinitionList()) {
+                    addPluginUsages(o.getJson(), label, usages);
+                }
+            }
+            if (appDef.getDatalistDefinitionList() != null) {
+                String label = getBuilderLabel("dbuilder.title", "List Builder");
+                for (DatalistDefinition o : appDef.getDatalistDefinitionList()) {
+                    addPluginUsages(o.getJson(), label, usages);
+                }
+            }
+
+            String uiLabel = getBuilderLabel("ubuilder.title", "UI Builder");
+            if (appDef.getUserviewDefinitionList() != null) {
+                for (UserviewDefinition o : appDef.getUserviewDefinitionList()) {
+                    addPluginUsages(o.getJson(), uiLabel, usages);
+                }
+            }
+
+            if (appDef.getBuilderDefinitionList() != null) {
+                Map<String, CustomBuilder> builders = null;
+                for (BuilderDefinition o : appDef.getBuilderDefinitionList()) {
+                    //UI Builder pages are stored as builder definitions
+                    if (UserviewService.TYPE.equals(o.getType())) {
+                        addPluginUsages(o.getJson(), uiLabel, usages);
+                    } else if (o.getJson() != null && o.getJson().contains("className")) {
+                        if (builders == null) {
+                            builders = CustomBuilderUtil.getBuilderList();
+                        }
+                        CustomBuilder builder = builders.get(o.getType());
+                        String label = (builder != null) ? builder.getLabel() : null;
+                        if (label == null || label.isEmpty()) {
+                            //builder plugin not installed
+                            label = getBuilderLabel("abuilder.pluginStatus.customBuilder", "Custom Builder") + " (" + o.getType() + ")";
+                        }
+                        addPluginUsages(o.getJson(), label, usages);
+                    }
+                }
+            }
+
+            try {
+                PackageDefinition packageDef = appDef.getPackageDefinition();
+                if (packageDef != null) {
+                    String label = getBuilderLabel("pbuilder.title", "Process Builder");
+                    if (packageDef.getPackageActivityPluginMap() != null) {
+                        for (PackageActivityPlugin o : packageDef.getPackageActivityPluginMap().values()) {
+                            addPluginUsage(o.getPluginName(), label, usages);
+                            addPluginUsages(o.getPluginProperties(), label, usages);
+                        }
+                    }
+                    if (packageDef.getPackageParticipantMap() != null) {
+                        for (PackageParticipant o : packageDef.getPackageParticipantMap().values()) {
+                            if (PackageParticipant.TYPE_PLUGIN.equals(o.getType())) {
+                                addPluginUsage(o.getValue(), label, usages);
+                            } else {
+                                addPluginUsages(o.getValue(), label, usages);
+                            }
+                            addPluginUsages(o.getPluginProperties(), label, usages);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                //process plugins will fallback to "Other", e.g. stale package cache
+                LogUtil.debug(AppUtil.class.getName(), "Fail to find plugin usages in process of " + appDef.getAppId() + " : " + e.getMessage());
+            }
+        }
+
+        String otherLabel = getBuilderLabel("abuilder.pluginStatus.other", "Other");
+        for (Set<String> labels : usages.values()) {
+            if (labels.isEmpty()) {
+                labels.add(otherLabel);
+            }
+        }
+
+        return usages;
+    }
+
+    /**
+     * Add the label to the usages of every plugin class in the usages map that is found in the json
+     */
+    private static void addPluginUsages(String json, String label, Map<String, Set<String>> usages) {
+        if (json == null || !json.contains("className")) {
+            return;
+        }
+        Matcher matcher = PLUGIN_CLASS_NAME_PATTERN.matcher(json);
+        while (matcher.find()) {
+            addPluginUsage(matcher.group(2), label, usages);
+        }
+    }
+
+    /**
+     * Add the label to the usages of the plugin class, if it is in the usages map
+     */
+    private static void addPluginUsage(String className, String label, Map<String, Set<String>> usages) {
+        if (className != null) {
+            Set<String> labels = usages.get(className);
+            if (labels != null) {
+                labels.add(label);
+            }
+        }
+    }
+
+    /**
+     * Get the i18n builder label, fallback to the default label when no message source is available
+     */
+    private static String getBuilderLabel(String key, String defaultLabel) {
+        String label = ResourceBundleUtil.getMessage(key, defaultLabel);
+        return (label != null && !label.isEmpty()) ? label : defaultLabel;
+    }
+
+    /**
+     * Comparator to sort the builder labels of findPluginUsages: Form, List, UI and Process Builder first,
+     * followed by the custom builders by name, and "Other" last
+     *
+     * @return
+     */
+    public static Comparator<String> getBuilderLabelComparator() {
+        final List<String> order = Arrays.asList(
+                getBuilderLabel("fbuilder.title", "Form Builder"),
+                getBuilderLabel("dbuilder.title", "List Builder"),
+                getBuilderLabel("ubuilder.title", "UI Builder"),
+                getBuilderLabel("pbuilder.title", "Process Builder"));
+        final String otherLabel = getBuilderLabel("abuilder.pluginStatus.other", "Other");
+
+        return new Comparator<String>() {
+            @Override
+            public int compare(String label1, String label2) {
+                int result = Integer.compare(getRank(label1), getRank(label2));
+                if (result == 0) {
+                    result = label1.compareToIgnoreCase(label2);
+                }
+                if (result == 0) {
+                    result = label1.compareTo(label2);
+                }
+                return result;
+            }
+
+            private int getRank(String label) {
+                int index = order.indexOf(label);
+                if (index != -1) {
+                    return index;
+                }
+                return otherLabel.equals(label) ? order.size() + 1 : order.size();
+            }
+        };
     }
 
     public static List<String> findMissingPlugins(AppDefinition appDef) {

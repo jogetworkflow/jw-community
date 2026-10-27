@@ -818,3 +818,367 @@ body:has(#builders li.item.delete-highlight) #builders li.item:not(.delete-highl
 body[builder-theme] .nv-tags > .nv-tag{
     max-width: calc(100% - 15px);
 }
+
+/* Plugin status alerts (missing plugins & plugin updates) */
+#builder_canvas .canvas-header > .plugin-status-alerts {
+    flex: 0 0 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+#builder_canvas .canvas-header > .plugin-status-alerts:empty {
+    display: none;
+}
+#builder_canvas .plugin-status-alert {
+    --psa-bg: #FEF3F2;
+    --psa-border: #FDA29B;
+    --psa-icon-bg: #D92D20;
+    --psa-title: #101828;
+    --psa-text: #344054;
+    --psa-link: #0069d9;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    margin: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--psa-border);
+    border-radius: 6px;
+    background: var(--psa-bg);
+    color: var(--psa-text);
+    font-size: 12px;
+}
+#builder_canvas .plugin-status-alert.alert-warning {
+    --psa-bg: #FFFAEB;
+    --psa-border: #FEC84B;
+    --psa-icon-bg: #F79009;
+}
+#builder_canvas .plugin-status-alert .psa-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background: var(--psa-icon-bg);
+    color: #fff;
+    font-size: 11px;
+}
+#builder_canvas .plugin-status-alert .psa-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--psa-title);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#builder_canvas .plugin-status-alert .psa-divider {
+    flex: 0 0 1px;
+    align-self: stretch;
+    margin: 4px 0;
+    background: var(--psa-text);
+    opacity: 0.3;
+}
+#builder_canvas .plugin-status-alert .psa-desc {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--psa-text);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#builder_canvas .plugin-status-alert .psa-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-inline-start: auto;
+}
+#builder_canvas .plugin-status-alert .psa-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    border: 0;
+    color: var(--psa-link) !important;
+    font-size: 13px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+#builder_canvas .plugin-status-alert .psa-actions .btn:hover {
+    text-decoration: underline;
+}
+#builder_canvas .plugin-status-alert .psa-actions .btn:focus-visible {
+    outline: 2px solid var(--psa-link) !important;
+    outline-offset: 1px;
+    box-shadow: none;
+}
+#builder_canvas .plugin-status-alert .psa-actions .btn:disabled {
+    opacity: 0.7;
+}
+#builder_canvas .plugin-status-alert .psa-separator {
+    width: 1px;
+    height: 16px;
+    background: var(--psa-text);
+    opacity: 0.3;
+}
+body[builder-theme='dark'] #builder_canvas .plugin-status-alert {
+    --psa-bg: #2c0b0e;
+    --psa-border: #842029;
+    --psa-title: #f1aeb5;
+    --psa-text: #ea868f;
+    --psa-link: #6ea8fe;
+}
+body[builder-theme='dark'] #builder_canvas .plugin-status-alert.alert-warning {
+    --psa-bg: #332701;
+    --psa-border: #997404;
+    --psa-title: #ffe69c;
+    --psa-text: #ffda6a;
+}
+@media (max-width: 991.98px) {
+    #builder_canvas .plugin-status-alert .psa-divider,
+    #builder_canvas .plugin-status-alert .psa-desc {
+        display: none;
+    }
+}
+@media (max-width: 575.98px) {
+    #builder_canvas .plugin-status-alert {
+        flex-wrap: wrap;
+    }
+    #builder_canvas .plugin-status-alert .psa-title {
+        flex: 1 1 0;
+        white-space: normal;
+    }
+    #builder_canvas .plugin-status-alert .psa-actions {
+        flex: 1 1 100%;
+        justify-content: flex-end;
+    }
+}
+
+/* Plugin status modal */
+#abuilder-plugin-modal .modal-content {
+    border-radius: 8px;
+}
+#abuilder-plugin-modal .modal-header {
+    --jgt-modal-header-padding-x: 20px;
+    --jgt-modal-header-padding-y: 14px;
+    --jgt-modal-header-padding: 14px 20px;
+    border-bottom: 0;
+}
+#abuilder-plugin-modal .modal-header .btn-close {
+    padding: calc(var(--jgt-modal-header-padding-y) * 0.5) calc(var(--jgt-modal-header-padding-x) * 0.5);
+    margin: calc(-0.5 * var(--jgt-modal-header-padding-y)) calc(-0.5 * var(--jgt-modal-header-padding-x)) calc(-0.5 * var(--jgt-modal-header-padding-y)) auto;
+}
+#abuilder-plugin-modal .modal-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+}
+#abuilder-plugin-modal .modal-body {
+    padding: 0 20px 20px;
+    font-size: 13px;
+}
+#abuilder-plugin-modal .psm-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+}
+#abuilder-plugin-modal .psm-summary strong {
+    display: block;
+    font-size: 14px;
+}
+#abuilder-plugin-modal .psm-summary p {
+    margin: 2px 0 0;
+    font-size: 12px;
+}
+#abuilder-plugin-modal .psm-primary {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 0;
+}
+#abuilder-plugin-modal .psm-notice {
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    font-size: 12px;
+}
+#abuilder-plugin-modal .psm-table-wrapper {
+    max-height: min(360px, 50vh);
+    overflow-y: auto;
+    margin-bottom: 12px;
+    border: 1px solid #EAECF0;
+    border-radius: 4px;
+}
+#abuilder-plugin-modal .psm-table {
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+}
+#abuilder-plugin-modal .psm-table th,
+#abuilder-plugin-modal .psm-table td {
+    padding: 8px 10px;
+    border-style: solid;
+    border-color: #EAECF0;
+    border-width: 0 1px 1px 0;
+    color: inherit;
+    vertical-align: middle;
+}
+#abuilder-plugin-modal .psm-table caption {
+    caption-side: top;
+}
+#abuilder-plugin-modal .psm-table tr > :last-child {
+    border-right-width: 0;
+}
+#abuilder-plugin-modal .psm-table tbody tr:last-child > * {
+    border-bottom-width: 0;
+}
+#abuilder-plugin-modal .psm-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #F2F4F7;
+    font-weight: 600;
+}
+#abuilder-plugin-modal .psm-table th:last-child,
+#abuilder-plugin-modal .psm-table .psm-action-cell {
+    width: 1%;
+    text-align: center;
+    white-space: nowrap;
+}
+#abuilder-plugin-modal .psm-name .psm-link {
+    margin-inline-start: 6px;
+    color: inherit;
+    opacity: 0.7;
+}
+#abuilder-plugin-modal .psm-name .psm-link:hover,
+#abuilder-plugin-modal .psm-name .psm-link:focus-visible {
+    opacity: 1;
+}
+#abuilder-plugin-modal .psm-unresolved code {
+    color: inherit;
+    font-size: 12px;
+    word-break: break-all;
+}
+#abuilder-plugin-modal .psm-install {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    color: #0069d9 !important;
+    font-size: 13px;
+}
+#abuilder-plugin-modal .psm-install.psm-icon-only {
+    font-size: 16px;
+}
+#abuilder-plugin-modal .psm-install.psm-update-now {
+    text-decoration: underline;
+}
+#abuilder-plugin-modal .psm-install.psm-retry {
+    color: #D92D20;
+}
+#abuilder-plugin-modal .psm-install:focus-visible {
+    outline: 2px solid #0069d9;
+    outline-offset: 1px;
+    box-shadow: none;
+}
+#abuilder-plugin-modal .psm-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+}
+#abuilder-plugin-modal .psm-state-installed {
+    color: #079455;
+}
+#abuilder-plugin-modal .psm-unavailable {
+    color: #667085;
+    font-size: 12px;
+    font-style: italic;
+    white-space: normal;
+}
+#abuilder-plugin-modal .psm-technical {
+    padding: 6px 10px;
+    border-radius: 4px;
+    background: #F2F4F7;
+}
+#abuilder-plugin-modal .psm-technical-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 0;
+    border: 0;
+    color: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+#abuilder-plugin-modal .psm-technical-toggle i {
+    transition: transform 0.15s;
+}
+#abuilder-plugin-modal .psm-technical-toggle:not(.collapsed) i {
+    transform: rotate(90deg);
+}
+.rtl #abuilder-plugin-modal .psm-technical-toggle.collapsed i {
+    transform: scaleX(-1);
+}
+#abuilder-plugin-modal .psm-technical ul {
+    max-height: 200px;
+    margin: 4px 0;
+    padding-inline-start: 34px;
+    overflow: auto;
+    font-size: 12px;
+}
+#abuilder-plugin-modal .psm-technical code {
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    word-break: break-all;
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .modal-content {
+    border-color: var(--theme-border-color-1);
+    background: var(--theme-primary-color-1);
+    color: var(--theme-label-color-1);
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-table-wrapper,
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-table th,
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-table td {
+    border-color: var(--theme-border-color-1);
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-table td {
+    background: transparent;
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-table th,
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-technical {
+    background: #1f1f1f;
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-install {
+    color: #6ea8fe;
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .psm-unavailable {
+    color: #98A2B3;
+}
+body[builder-theme='dark'] #abuilder-plugin-modal .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+body.modal-open #builder-message {
+    z-index: 1065;
+}
+.plugin-install-list {
+    display: inline-block;
+    max-height: 200px;
+    margin: 10px 0 0;
+    overflow: auto;
+    text-align: start;
+}

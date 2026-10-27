@@ -74,7 +74,7 @@
                 "exportApp" : "AppBuilder.exportApp",
                 "overviewViewBeforeClosed" : "AppBuilder.overviewViewBeforeClosed",
                 "overviewMapViewInit" : "AppBuilder.overviewMapViewInit",
-                "marketplaceReloadPalette" : "AppBuilder.load"
+                "marketplaceReloadPalette" : "AppBuilder.marketplaceReloadPalette"
             }
         },
         "advanced_tools" : {

@@ -136,7 +136,7 @@ AppBuilder = {
         $("#builder_canvas").css("opacity", "0.3");
         CustomBuilder.getBuilderItems(AppBuilder.renderBuilders);
         
-        $(".canvas-header .error.missingplugin").remove();
+        $("#builder_canvas .canvas-header .missingenvvars").remove();
         
         if (AppBuilder.view !== "") {
             setTimeout(function(){
@@ -159,6 +159,8 @@ AppBuilder = {
         var self = AppBuilder;
         
         $("#builder_canvas").html('<div><div class="canvas-header"><div><div class="search-container"><input class="form-control form-control-sm component-search" placeholder="'+get_cbuilder_msg('cbuilder.search')+'" type="text"><button class="clear-backspace"><i class="la la-close"></i></button> <ul class="search-suggestion"></ul> </div> <a href="" id="showTags"><i class="las la-tags"></i> <span>'+self.msg('showTag')+'</span></a></div></div><div id="builders"><div id="builders-seperator"></div></div></div>');
+
+        $("#builder_canvas").find(".canvas-header").prepend(`<div class="plugin-status-alerts"></div>`);
 
         var $searchSuggestion = $("#builder_canvas").find(".search-suggestion");
         var $searchSuggestionChildren = $searchSuggestion.find("li");
@@ -714,49 +716,8 @@ AppBuilder = {
         
         $(window).off("resize.appbuilder");
         $(window).on("resize.appbuilder",  AppBuilder.resizeBuilders);
-        
-        setTimeout(function(){
-            CustomBuilder.cachedAjax({
-                type: "POST",
-                url: CustomBuilder.contextPath + '/web/json/console/app' + CustomBuilder.appPath + '/builders/missingAndupdateAvailablePlugins',
-                dataType : "json",
-                beforeSend: function (request) {
-                   request.setRequestHeader(ConnectionManager.tokenName, ConnectionManager.tokenValue);
-                },
-                success: function(response) {
-                    if (response !== undefined && response.update !== undefined && response.update.length > 0) {
-                        let updateMsg = get_cbuilder_msg('cbuilder.seamless.marketplace.updateAvailable');
-                        if (response.update.length > 1) {
-                            updateMsg = get_cbuilder_msg('cbuilder.seamless.marketplace.updatesAvailable');
-                        }
-                        $(".canvas-header").prepend('<div class="alert alert-warning error updateplugin" role="alert">'+updateMsg+'<ul></ul></div>');
-                        for (var i in response.update) {
-                            $(".canvas-header .updateplugin ul").append('<li>'+response.update[i]+'</li>');
-                        }
-                        if ($(".canvas-header .updateplugin .marketplace-plugin").length > 0) {
-                            $(".canvas-header .updateplugin").append('<button class="downloadFromMarketplace btn btn-warning">'+get_cbuilder_msg('cbuilder.seamless.marketplace.downloadFromMarketplace')+'</button>');
-                            
-                            $(".canvas-header .updateplugin .downloadFromMarketplace").off("click").on("click", function(){
-                                AppBuilder.downloadFromMarketplace($(this));
-                            });
-                        }
-                    }
-                    if (response !== undefined && response.missing !== undefined && response.missing.length > 0) {
-                        $(".canvas-header").prepend('<div class="alert alert-warning error missingplugin" role="alert">'+response.error+'<ul></ul></div>');
-                        for (var i in response.missing) {
-                            $(".canvas-header .missingplugin ul").append('<li>'+response.missing[i]+'</li>');
-                        }
-                        if ($(".canvas-header .missingplugin .marketplace-plugin").length > 0) {
-                            $(".canvas-header .missingplugin").append('<button class="downloadFromMarketplace btn btn-warning">'+get_cbuilder_msg('cbuilder.seamless.marketplace.downloadFromMarketplace')+'</button>');
-                            
-                            $(".canvas-header .missingplugin .downloadFromMarketplace").off("click").on("click", function(){
-                                AppBuilder.downloadFromMarketplace($(this));
-                            });
-                        }
-                    }
-                }
-            });
-        },1);
+
+        setTimeout(() => AppBuilder.loadPluginStatus(), 1);
 
         // Check for missing environment variables
         setTimeout(function(){
@@ -769,6 +730,7 @@ AppBuilder = {
                 },
                 success: function(response) {
                     if (response !== undefined && response.result !== undefined && response.result.length > 0) {
+                        $("#builder_canvas .canvas-header .missingenvvars").remove();
                         $(".canvas-header").prepend('<div class="alert alert-warning error missingenvvars" role="alert">'+response.error+'<ul></ul></div>');
                         for (var i in response.result) {
                             $(".canvas-header .missingenvvars ul").append('<li>'+response.result[i]+'</li>');
@@ -1764,6 +1726,7 @@ AppBuilder = {
         $('.btn-group.tool').css('display', 'inline-block');
         $("#builder_canvas").css("opacity", "1");
         $(window).off("resize.appbuilder");
+        AppBuilder.disposePluginModal();
     },
     
     /*
@@ -1897,5 +1860,540 @@ AppBuilder = {
                 });
             });
         });
+    },
+
+    /*
+     * Retrieve the missing plugins & the plugin updates of the app, then render the alerts
+     */
+    loadPluginStatus : function(force) {
+        if (force) {
+            AppBuilder.invalidatePluginStatus();
+        }
+        var seq = AppBuilder.pluginStatusSeq = (AppBuilder.pluginStatusSeq || 0) + 1;
+
+        //not cached, plugins may be installed/updated after the builder is loaded
+        $.ajax({
+            type: "POST",
+            url: AppBuilder.pluginStatusUrl(),
+            dataType : "json",
+            beforeSend: function (request) {
+                request.setRequestHeader(ConnectionManager.tokenName, ConnectionManager.tokenValue);
+            },
+            success: function(response) {
+                //ignore the outdated response when the builders are rendered again before it returns
+                if (seq !== AppBuilder.pluginStatusSeq) {
+                    return;
+                }
+                AppBuilder.pluginStatus = (response !== undefined && response.error === undefined) ? response : null;
+                AppBuilder.renderPluginAlerts();
+                AppBuilder.renderPluginModal();
+            },
+            error: function() {
+                if (seq === AppBuilder.pluginStatusSeq) {
+                    AppBuilder.pluginStatus = null;
+                    AppBuilder.renderPluginAlerts();
+                }
+            }
+        });
+    },
+
+    pluginStatusUrl : function() {
+        return CustomBuilder.contextPath + '/web/json/console/app' + CustomBuilder.appPath + '/builders/pluginStatus';
+    },
+
+    /*
+     * Remove the cached plugin status, so that the latest status is retrieved on next load
+     */
+    invalidatePluginStatus : function() {
+        var url = "::" + AppBuilder.pluginStatusUrl() + "::";
+        for (var key in CustomBuilder.cachedAjaxCalls) {
+            if (key.indexOf(url) !== -1) {
+                delete CustomBuilder.cachedAjaxCalls[key];
+            }
+        }
+    },
+
+    /*
+     * Reload after plugins are installed from the marketplace popup
+     */
+    marketplaceReloadPalette : function() {
+        AppBuilder.invalidatePluginStatus();
+        AppBuilder.load();
+    },
+
+    /*
+     * Get the i18n message, escaping the "$" of the arguments as they are used as String.replace replacement
+     */
+    pluginMsg : function(key, args) {
+        return get_cbuilder_msg(key, (args || []).map(function(arg) {
+            return String(arg).replace(/\$/g, "$$$$");
+        }));
+    },
+
+    /*
+     * Render the missing plugins & plugin updates alerts in the canvas header
+     */
+    renderPluginAlerts : function() {
+        var container = $("#builder_canvas .canvas-header .plugin-status-alerts");
+        container.empty();
+
+        var status = AppBuilder.pluginStatus;
+        if (!status) {
+            return;
+        }
+
+        if (status.missing && status.missing.count > 0) {
+            container.append(AppBuilder.buildPluginAlert("missing", "danger", get_cbuilder_msg("abuilder.missingPlugins.description"), status.missing.count));
+        }
+        if (status.updates && status.updates.count > 0) {
+            var description = get_cbuilder_msg("abuilder.pluginUpdates.description.multiple");
+            if (status.updates.count === 1) {
+                var plugin = status.updates.plugins[0];
+                description = AppBuilder.pluginMsg("abuilder.pluginUpdates.description.single", [plugin.currentVersion, plugin.latestVersion]);
+            }
+            container.append(AppBuilder.buildPluginAlert("updates", "warning", description, status.updates.count));
+        }
+        AppBuilder.updatePluginInstallState();
+    },
+
+    /*
+     * Get the title of the alert & modal, using the plugin name when there is only 1 plugin
+     */
+    getPluginTitle : function(kind) {
+        var status = AppBuilder.pluginStatus;
+        if (kind === "missing") {
+            var missing = status.missing;
+            if (missing.count === 1) {
+                var name = (missing.plugins.length > 0) ? missing.plugins[0].name : missing.unresolved[0].className;
+                return AppBuilder.pluginMsg("abuilder.missingPlugins.title.single", [name]);
+            }
+            return AppBuilder.pluginMsg("abuilder.missingPlugins.title.multiple", [missing.count]);
+        } else {
+            var updates = status.updates;
+            if (updates.count === 1) {
+                return AppBuilder.pluginMsg("abuilder.pluginUpdates.title.single", [updates.plugins[0].name]);
+            }
+            return AppBuilder.pluginMsg("abuilder.pluginUpdates.title.multiple", [updates.count]);
+        }
+    },
+
+    /*
+     * Build the single line alert with the "View Details" & install actions
+     */
+    buildPluginAlert : function(kind, type, description, count) {
+        var isMissing = (kind === "missing");
+        var alert = $('<div class="alert plugin-status-alert"><span class="psa-icon" aria-hidden="true"><i class="fas fa-exclamation"></i></span><strong class="psa-title"></strong><span class="psa-divider" aria-hidden="true"></span><span class="psa-desc"></span><span class="psa-actions"></span></div>');
+        alert.addClass("alert-" + type + " " + (isMissing ? "missingplugin" : "updateplugin"));
+        alert.attr({"role" : (type === "danger") ? "alert" : "status", "data-kind" : kind});
+        alert.find(".psa-title").text(AppBuilder.getPluginTitle(kind));
+        alert.find(".psa-desc").text(description).attr("title", description);
+
+        var actions = alert.find(".psa-actions");
+        var viewLabel = (count > 1) ? AppBuilder.pluginMsg("abuilder.pluginStatus.viewDetails", [count]) : get_cbuilder_msg("abuilder.pluginStatus.viewDetails.single");
+        AppBuilder.buildPluginButton("btn-link psa-view", "las la-eye", viewLabel)
+            .attr("aria-haspopup", "dialog")
+            .on("click", function() {
+                AppBuilder.showPluginModal(kind);
+            })
+            .appendTo(actions);
+
+        if (AppBuilder.getInstallablePlugins(kind).length > 0) {
+            actions.append('<span class="psa-separator" aria-hidden="true"></span>');
+            AppBuilder.buildPluginButton("btn-link psa-primary", isMissing ? "las la-download" : "las la-sync", get_cbuilder_msg(isMissing ? "abuilder.missingPlugins.download" : "abuilder.pluginUpdates.update"))
+                .on("click", function() {
+                    AppBuilder.confirmPluginInstall(kind);
+                })
+                .appendTo(actions);
+        }
+        return alert;
+    },
+
+    buildPluginButton : function(cssClass, icon, label) {
+        var button = $('<button type="button" class="btn"><i aria-hidden="true"></i> <span class="psa-label"></span></button>');
+        button.addClass(cssClass).attr("data-icon", icon);
+        button.find("i").addClass(icon);
+        button.find(".psa-label").text(label);
+        return button;
+    },
+
+    /*
+     * Show the details of the missing plugins or the plugin updates in a modal
+     */
+    showPluginModal : function(kind) {
+        var modal = $("#abuilder-plugin-modal");
+        if (modal.length === 0) {
+            modal = $('<div id="abuilder-plugin-modal" class="modal fade" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="abuilder-plugin-modal-title" aria-describedby="abuilder-plugin-modal-summary">' +
+                        '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content">' +
+                            '<div class="modal-header"><h2 class="modal-title" id="abuilder-plugin-modal-title"></h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>' +
+                            '<div class="modal-body"></div>' +
+                            '<div class="psm-live visually-hidden" aria-live="polite"></div>' +
+                        '</div></div>' +
+                    '</div>');
+            modal.find(".btn-close").attr("aria-label", get_cbuilder_msg("cbuilder.close"));
+            modal[0].addEventListener("hidden.bs.modal", function() {
+                var trigger = AppBuilder.pluginModalTrigger;
+                var modalKind = AppBuilder.pluginModalKind;
+                AppBuilder.disposePluginModal();
+
+                //return the focus to the alert
+                if (trigger && document.body.contains(trigger)) {
+                    trigger.focus();
+                } else {
+                    $('#builder_canvas .plugin-status-alert[data-kind="' + modalKind + '"] .psa-view').trigger("focus");
+                }
+            });
+            $("body").append(modal);
+        }
+        if ($("body").attr("builder-theme") === "dark") {
+            modal.attr("data-bs-theme", "dark");
+        }
+        AppBuilder.pluginModalKind = kind;
+        AppBuilder.pluginModalTrigger = document.activeElement;
+        AppBuilder.renderPluginModal();
+        bootstrap.Modal.getOrCreateInstance(modal[0]).show();
+    },
+
+    /*
+     * Render the content of the plugin modal, keeping the technical details expanded/collapsed
+     */
+    renderPluginModal : function() {
+        var modal = $("#abuilder-plugin-modal");
+        var kind = AppBuilder.pluginModalKind;
+        if (modal.length === 0 || !kind) {
+            return;
+        }
+        var status = AppBuilder.pluginStatus || {};
+        var isMissing = (kind === "missing");
+        var data = (isMissing ? status.missing : status.updates) || {count : 0, plugins : []};
+        var technicalOpen = modal.find(".psm-technical .collapse").hasClass("show");
+
+        modal.find(".modal-title").text(get_cbuilder_msg(isMissing ? "abuilder.missingPlugins.modal.title" : "abuilder.pluginUpdates.modal.title"));
+        var body = modal.find(".modal-body").empty();
+
+        //summary & install all button
+        var header = $('<div class="psm-header"><div class="psm-summary" id="abuilder-plugin-modal-summary"><strong></strong><p></p></div></div>').appendTo(body);
+        if (data.count === 0) {
+            header.find("strong").text(get_cbuilder_msg(isMissing ? "abuilder.missingPlugins.allInstalled" : "abuilder.pluginUpdates.allUpdated"));
+            header.find("p").remove();
+            return;
+        }
+        header.find("strong").text(AppBuilder.getPluginTitle(kind));
+        header.find("p").text(get_cbuilder_msg(isMissing ? "abuilder.missingPlugins.description" : "abuilder.pluginUpdates.modal.description"));
+        if (AppBuilder.getInstallablePlugins(kind).length > 0) {
+            AppBuilder.buildPluginButton("btn-primary btn-sm psm-primary", isMissing ? "las la-download" : "las la-sync", get_cbuilder_msg(isMissing ? "abuilder.missingPlugins.downloadAll" : "abuilder.pluginUpdates.updateAll"))
+                .on("click", function() {
+                    AppBuilder.installPlugins(AppBuilder.getInstallablePlugins(kind));
+                })
+                .appendTo(header);
+        }
+        if (!status.marketplaceAvailable) {
+            $('<div class="alert alert-warning psm-notice"></div>').text(get_cbuilder_msg("abuilder.pluginStatus.marketplaceUnavailable")).appendTo(body);
+        }
+
+        //plugins table
+        var table = $('<div class="table-responsive psm-table-wrapper"><table class="table psm-table"><caption class="visually-hidden"></caption><thead><tr></tr></thead><tbody></tbody></table></div>').appendTo(body);
+        table.find("caption").text(header.find("strong").text());
+        var columns = isMissing ? ["abuilder.pluginStatus.col.pluginName", "abuilder.missingPlugins.col.requiredFor", "abuilder.missingPlugins.col.includes", "abuilder.pluginStatus.col.action"]
+                : ["abuilder.pluginStatus.col.pluginName", "abuilder.pluginUpdates.col.currentVersion", "abuilder.pluginUpdates.col.latestVersion", "abuilder.pluginStatus.col.action"];
+        columns.forEach(function(key) {
+            $('<th scope="col"></th>').text(get_cbuilder_msg(key)).appendTo(table.find("thead tr"));
+        });
+
+        var tbody = table.find("tbody");
+        var technicalLines = isMissing ? data.classes : [];
+        data.plugins.forEach(function(item) {
+            var row = $('<tr></tr>').appendTo(tbody);
+            row.append(AppBuilder.buildPluginNameCell(item.name, item.url));
+            if (isMissing) {
+                $('<td></td>').text(item.requiredFor.join(", ")).appendTo(row);
+                $('<td></td>').text(AppBuilder.getIncludesLabel(item.classes.length)).appendTo(row);
+            } else {
+                $('<td><bdi dir="ltr"></bdi></td>').find("bdi").text(item.currentVersion).end().appendTo(row);
+                $('<td><bdi dir="ltr"></bdi></td>').find("bdi").text(item.latestVersion).end().appendTo(row);
+                technicalLines.push(AppBuilder.pluginMsg("abuilder.pluginUpdates.techLine", [item.pluginClass || item.fileName || item.name, item.currentVersion, item.latestVersion]));
+            }
+
+            var action = $('<td class="psm-action-cell"></td>').appendTo(row);
+            if (AppBuilder.isPluginInstallable(item, kind)) {
+                action.addClass("psm-action").data({"plugin" : item, "kind" : kind});
+            } else {
+                var reason = (item.reason === "edition") ? "abuilder.missingPlugins.enterpriseOnly" : "abuilder.missingPlugins.notInMarketplace";
+                $('<span class="psm-unavailable"></span>').text(get_cbuilder_msg(reason)).appendTo(action);
+            }
+        });
+        if (isMissing) {
+            //classes not found in marketplace
+            data.unresolved.forEach(function(item) {
+                var row = $('<tr class="psm-unresolved"></tr>').appendTo(tbody);
+                $('<td class="psm-name"><code></code></td>').find("code").text(item.className).end().appendTo(row);
+                $('<td></td>').text(item.requiredFor.join(", ")).appendTo(row);
+                $('<td></td>').text(AppBuilder.getIncludesLabel(1)).appendTo(row);
+                $('<td class="psm-action-cell"><span class="psm-unavailable"></span></td>').find("span").text(get_cbuilder_msg("abuilder.missingPlugins.notInMarketplace")).end().appendTo(row);
+            });
+        }
+
+        //technical details
+        var technical = $('<div class="psm-technical"><button type="button" class="btn btn-link psm-technical-toggle" data-bs-toggle="collapse" data-bs-target="#abuilder-plugin-technical" aria-controls="abuilder-plugin-technical"><i class="las la-angle-right" aria-hidden="true"></i> <span></span></button><div class="collapse" id="abuilder-plugin-technical"><ul></ul></div></div>').appendTo(body);
+        technical.find(".psm-technical-toggle").toggleClass("collapsed", !technicalOpen).attr("aria-expanded", technicalOpen ? "true" : "false")
+            .find("span").text(AppBuilder.pluginMsg("abuilder.pluginStatus.technicalDetails", [technicalLines.length]));
+        technical.find(".collapse").toggleClass("show", technicalOpen);
+        technicalLines.forEach(function(line) {
+            $('<li><code></code></li>').find("code").text(line).end().appendTo(technical.find("ul"));
+        });
+
+        AppBuilder.updatePluginInstallState();
+    },
+
+    buildPluginNameCell : function(name, url) {
+        var cell = $('<td class="psm-name"><span></span></td>');
+        cell.find("span").text(name);
+
+        //only link to the marketplace
+        var marketplaceUrl = CustomBuilder.config.builder.options["marketplaceUrl"];
+        if (url && marketplaceUrl && url.indexOf(marketplaceUrl + "/") === 0) {
+            var label = AppBuilder.pluginMsg("abuilder.pluginStatus.openMarketplace", [name]);
+            $('<a class="psm-link" target="_blank" rel="noopener noreferrer"><i class="las la-external-link-alt" aria-hidden="true"></i></a>')
+                .attr({"href" : url, "aria-label" : label, "title" : label})
+                .appendTo(cell);
+        }
+        return cell;
+    },
+
+    getIncludesLabel : function(count) {
+        if (count === 1) {
+            return get_cbuilder_msg("abuilder.missingPlugins.includes.single");
+        }
+        return AppBuilder.pluginMsg("abuilder.missingPlugins.includes.multiple", [count]);
+    },
+
+    /*
+     * Remove the plugin modal, also used when the builder is unloaded while the modal is shown
+     */
+    disposePluginModal : function() {
+        var modal = $("#abuilder-plugin-modal");
+        if (modal.length > 0) {
+            var shown = modal.hasClass("show");
+            var instance = bootstrap.Modal.getInstance(modal[0]);
+            if (instance) {
+                instance.dispose();
+            }
+            modal.remove();
+            if (shown) {
+                $(".modal-backdrop").remove();
+                $("body").removeClass("modal-open").css({"overflow" : "", "padding-right" : ""});
+            }
+        }
+        AppBuilder.pluginModalKind = null;
+        AppBuilder.pluginModalTrigger = null;
+    },
+
+    isPluginInstallable : function(item, kind) {
+        var status = AppBuilder.pluginStatus;
+        return !!status && status.canInstall && ((kind === "missing") ? item.downloadable : item.id !== "");
+    },
+
+    /*
+     * Get the plugins which can be installed from marketplace and not installed yet
+     */
+    getInstallablePlugins : function(kind) {
+        var status = AppBuilder.pluginStatus;
+        var data = status ? ((kind === "missing") ? status.missing : status.updates) : null;
+        if (!data) {
+            return [];
+        }
+        return data.plugins.filter(function(item) {
+            return AppBuilder.isPluginInstallable(item, kind) && AppBuilder.getPluginState(item.id) !== "installed";
+        });
+    },
+
+    getPluginState : function(id) {
+        var install = AppBuilder.pluginInstall;
+        return (install && install.states[id]) ? install.states[id] : "";
+    },
+
+    getPluginStateLabel : function(state) {
+        return get_cbuilder_msg("abuilder.pluginStatus." + state);
+    },
+
+    isPluginInstalling : function() {
+        var install = AppBuilder.pluginInstall;
+        return install !== undefined && (install.running || install.queue.length > 0);
+    },
+
+    /*
+     * Confirm before installing all the plugins, used by the alert
+     */
+    confirmPluginInstall : function(kind) {
+        var items = AppBuilder.getInstallablePlugins(kind);
+        if (items.length === 0 || AppBuilder.isPluginInstalling()) {
+            return;
+        }
+        var list = $('<ul class="plugin-install-list"></ul>');
+        items.forEach(function(item) {
+            $('<li></li>').text(item.name).appendTo(list);
+        });
+        var message = get_cbuilder_msg((kind === "missing") ? "cbuilder.seamless.marketplace.confirmPluginInstallation" : "abuilder.pluginUpdates.confirm");
+        UI.confirm(UI.escapeHTML(message) + $('<div></div>').append(list).html(), function() {
+            AppBuilder.installPlugins(items);
+        }, {
+            isHtml: true,
+            confirmButtonClass: 'dialog-btn-primary'
+        });
+    },
+
+    /*
+     * Queue the plugins to install from marketplace, the plugins are installed one by one
+     */
+    installPlugins : function(items) {
+        if (AppBuilder.pluginInstall === undefined) {
+            AppBuilder.pluginInstall = {queue : [], states : {}, results : [], running : false};
+        }
+        var install = AppBuilder.pluginInstall;
+        items.forEach(function(item) {
+            var state = install.states[item.id];
+            if (state !== "queued" && state !== "installing" && state !== "installed") {
+                install.states[item.id] = "queued";
+                install.queue.push(item);
+            }
+        });
+        AppBuilder.updatePluginInstallState();
+        AppBuilder.installNextPlugin();
+    },
+
+    installNextPlugin : function() {
+        var install = AppBuilder.pluginInstall;
+        if (install.running) {
+            return;
+        }
+        if (install.queue.length === 0) {
+            AppBuilder.afterPluginInstall();
+            return;
+        }
+
+        var item = install.queue.shift();
+        install.running = true;
+        install.states[item.id] = "installing";
+        AppBuilder.updatePluginInstallState(item);
+
+        AppBuilder.installPlugin(item, function(success) {
+            install.running = false;
+            install.states[item.id] = success ? "installed" : "failed";
+            install.results.push({item : item, success : success});
+            AppBuilder.updatePluginInstallState(item);
+            AppBuilder.installNextPlugin();
+        });
+    },
+
+    /*
+     * Download & install the plugin from marketplace
+     */
+    installPlugin : function(item, callback) {
+        var retried = false;
+        var marketplaceUrl = CustomBuilder.config.builder.options["marketplaceUrl"];
+        var install = function() {
+            $.ajax({
+                type: "POST",
+                url: CustomBuilder.contextPath + "/web/json/apps/install",
+                data: {"url" : marketplaceUrl + "/jw/web/json/plugin/org.joget.marketplace.ProtectedAppUpload/service?action=download&id=" + encodeURIComponent(item.id)},
+                dataType: "text",
+                beforeSend: function (request) {
+                    request.setRequestHeader(ConnectionManager.tokenName, ConnectionManager.tokenValue);
+                },
+                success: function(response) {
+                    //an empty object is returned when the download failed
+                    var result = null;
+                    try {
+                        result = JSON.parse(response);
+                    } catch (e) {}
+                    callback(result !== null && typeof result.pluginName === "string" && result.pluginName !== "");
+                },
+                error: function(request) {
+                    if (request.status === 403 && !retried) {
+                        retried = true;
+                        CustomBuilder.refreshSession(install);
+                    } else {
+                        callback(false);
+                    }
+                }
+            });
+        };
+        install();
+    },
+
+    /*
+     * Show the install result, then reload the builders & plugin status after the installed plugins are started
+     */
+    afterPluginInstall : function() {
+        var install = AppBuilder.pluginInstall;
+        var installed = [];
+        var failed = [];
+        install.results.forEach(function(result) {
+            (result.success ? installed : failed).push(UI.escapeHTML(result.item.name));
+        });
+        install.results = [];
+
+        if (installed.length > 0) {
+            CustomBuilder.showMessage(AppBuilder.pluginMsg("cbuilder.seamless.marketplace.installed", [installed.join(", ")]), "success");
+            //wait for the installed plugins to be started
+            setTimeout(function() {
+                AppBuilder.invalidatePluginStatus();
+                //render the builders again to show the new builders & reload the plugin status, if still in App Composer
+                if ($("#builder_canvas .plugin-status-alerts").length > 0) {
+                    CustomBuilder.getBuilderItems(AppBuilder.renderBuilders);
+                }
+            }, 5000);
+        }
+        if (failed.length > 0) {
+            CustomBuilder.showMessage(AppBuilder.pluginMsg("cbuilder.seamless.marketplace.fail", [failed.join(", ")]), "danger");
+        }
+    },
+
+    /*
+     * Update the install buttons in the alerts & modal with the install state of the plugins
+     */
+    updatePluginInstallState : function(item) {
+        var busy = AppBuilder.isPluginInstalling();
+        $("#builder_canvas .plugin-status-alert .psa-primary, #abuilder-plugin-modal .psm-primary").each(function() {
+            var button = $(this);
+            button.prop("disabled", busy).attr("aria-busy", busy ? "true" : null);
+            button.find("i").attr("class", busy ? "las la-spinner la-spin" : button.attr("data-icon"));
+        });
+        $("#abuilder-plugin-modal .psm-action").each(function() {
+            var cell = $(this);
+            cell.empty().append(AppBuilder.buildPluginAction(cell.data("plugin"), cell.data("kind")));
+        });
+        if (item) {
+            $("#abuilder-plugin-modal .psm-live").text(item.name + ": " + AppBuilder.getPluginStateLabel(AppBuilder.getPluginState(item.id)));
+        }
+    },
+
+    /*
+     * Build the install action of a plugin in the modal based on its install state
+     */
+    buildPluginAction : function(item, kind) {
+        var state = AppBuilder.getPluginState(item.id);
+        if (state === "queued" || state === "installing" || state === "installed") {
+            var icons = {"queued" : "las la-clock", "installing" : "las la-spinner la-spin", "installed" : "las la-check-circle"};
+            var stateLabel = $('<span class="psm-state"><i aria-hidden="true"></i> <span></span></span>');
+            stateLabel.addClass("psm-state-" + state).find("i").addClass(icons[state]);
+            stateLabel.find("span").text(AppBuilder.getPluginStateLabel(state));
+            return stateLabel;
+        }
+
+        var isMissing = (kind === "missing");
+        var button;
+        if (state === "failed") {
+            button = AppBuilder.buildPluginButton("btn-link psm-install psm-retry", "las la-redo-alt", get_cbuilder_msg("abuilder.pluginStatus.retry"));
+        } else if (isMissing) {
+            button = AppBuilder.buildPluginButton("btn-link psm-install psm-icon-only", "las la-download", "");
+        } else {
+            button = AppBuilder.buildPluginButton("btn-link psm-install psm-update-now", "", get_cbuilder_msg("abuilder.pluginUpdates.updateNow"));
+        }
+        var label = AppBuilder.pluginMsg(isMissing ? "abuilder.missingPlugins.downloadRow" : "abuilder.pluginUpdates.updateRow", [item.name]);
+        button.attr({"aria-label" : label, "title" : label})
+            .on("click", function() {
+                AppBuilder.installPlugins([item]);
+            });
+        return button;
     }
 };
