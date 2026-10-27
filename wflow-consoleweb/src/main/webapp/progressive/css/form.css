@@ -486,7 +486,11 @@ body .filter-cell select:not([class^="ui-"]):not([multiple]){
 }
 body.rtl .filter-cell select:not([class^="ui-"]):not([multiple]){
   padding-left: 30px;
-  padding-right: 0;
+  padding-right: 2px;
+}
+
+.dataList .filters select option.label {
+  text-align: start;
 }
 
 body .filter-cell select[multiple]{
@@ -531,19 +535,19 @@ body.rtl .hasDatepicker + a, body.rtl .hasDatepicker + img {
 
 body .filter-cell .hasDatepicker + a, body .filter-cell .hasDatepicker + img {
     right: auto;
-    margin-left: -21px;
+    margin-left: -25px;
 }
 body.rtl .filter-cell .hasDatepicker + a, body.rtl .filter-cell .hasDatepicker + img {
     left: auto;
     margin-left: auto;
-    margin-right: -21px;
+    margin-right: -25px;
 }
 body .filter-cell input.hasDatepicker {
     padding-right: 40px;
 }
 body.rtl .filter-cell input.hasDatepicker {
     padding-left: 40px;
-    padding-right: auto;
+    padding-right: 2px;
 }
 
 body .filter-cell .form-button{

@@ -614,6 +614,14 @@ body.rtl .filter-cell select:not([class^="ui-"]){
   padding-left: 30px;
   padding-right: 10px;
 }
+span.multiselect-native-select button.custom-select {
+  background-position: right 8px center;
+}
+body.rtl span.multiselect-native-select button.custom-select {
+  background-position: left 8px center;
+  padding-left: 1.75rem;
+  padding-right: .75rem;
+}
   
 body select:not([class^="ui-"]):disabled {
   background-image: none;
@@ -711,19 +719,27 @@ body .adgrid input.hasDatepicker {
 
 body .filter-cell .hasDatepicker + a, body .filter-cell .hasDatepicker + img {
     right: auto;
-    margin-left: -21px;
+    margin-left: -25px;
 }
 body.rtl .filter-cell .hasDatepicker + a, body.rtl .filter-cell .hasDatepicker + img {
     left: auto;
     margin-left: auto;
-    margin-right: -21px;
+    margin-right: -25px;
 }
 body .filter-cell input.hasDatepicker {
     padding-right: 40px;
 }
 body.rtl .filter-cell input.hasDatepicker {
     padding-left: 40px;
-    padding-right: auto;
+    padding-right: 10px;
+}
+@media (max-width: 767px) {
+    body .dataList .filters .filter-cell input.hasDatepicker {
+        padding-inline-end: 10px !important;
+    }
+    body.rtl .dataList .filter-cell .close-icon:after {
+        left: unset !important;
+    }
 }
 body .hasDatepicker + a + .close-icon:after {
     bottom: auto;
@@ -734,9 +750,17 @@ body.rtl .hasDatepicker + a + .close-icon:after {
     margin-right: 25px;
 }
 body .dataList .filter-cell .close-icon:after{
-    right: 34px !important;
-    top: 11px !important;
-
+    margin-top: 0px;
+    /*right: 24px !important;*/
+    top: 7px !important;
+}
+body:not(.rtl) .dataList .filters .filter-cell > .close-icon:after{
+    right: 29px !important;
+}
+@media(min-width: 768px) {
+    body.rtl .dataList .filters .filter-cell > .close-icon:after {
+        left:24px !important;
+    }
 }
 body .ui-timepicker-div .ui_tpicker_time .ui_tpicker_time_input{
     float:none;
