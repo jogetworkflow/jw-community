@@ -716,7 +716,7 @@ AppBuilder = {
         $(window).on("resize.appbuilder",  AppBuilder.resizeBuilders);
         
         setTimeout(function(){
-            CustomBuilder.cachedAjax({
+            $.ajax({
                 type: "POST",
                 url: CustomBuilder.contextPath + '/web/json/console/app' + CustomBuilder.appPath + '/builders/missingAndupdateAvailablePlugins',
                 dataType : "json",
