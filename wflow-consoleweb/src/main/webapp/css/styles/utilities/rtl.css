@@ -170,7 +170,9 @@ body.rtl .sidebar_brand .logo_container{
 body.rtl .sidebar_brand #header-link{
     padding-left: 0px;
 }
-
+body.rtl .sidebar_brand:not(.no_logo) #header-link {
+    padding-right: 65px;
+}
 body.rtl ul.menu-container .badge.rowCount,
 body.rtl ul#moreSubMenu.sub-menu .badge.rowCount {
     left: 20px;

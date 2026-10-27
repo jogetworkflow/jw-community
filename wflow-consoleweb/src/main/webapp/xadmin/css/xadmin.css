@@ -80,7 +80,7 @@ body{
     white-space: normal;
     word-break: break-word;
     line-height: 1.7;
-    z-index: 3;
+    z-index: 11;
     transition: opacity 0.2s;
     max-width: 280px;
 }
