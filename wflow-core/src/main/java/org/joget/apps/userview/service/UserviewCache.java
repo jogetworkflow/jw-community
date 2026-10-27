@@ -31,17 +31,48 @@ public class UserviewCache {
         if (cache != null) {
             WorkflowUserManager workflowUserManager = (WorkflowUserManager) AppUtil.getApplicationContext().getBean("workflowUserManager");
             scope = (CACHE_SCOPE_APPLICATION.equals(scope)) ? CACHE_SCOPE_APPLICATION : workflowUserManager.getCurrentUsername();
-            String regex = CACHE_KEY_PREFIX + ":" + userviewId + ":" + menuId + ":" + scope + ":*";
+            // must match getCacheKey's actual prefix, or ilike (anchored) never matches any key
+            String regex = getCacheKeyPrefix() + userviewId + ":" + menuId + ":" + scope + ":*";
+            clearCachedContentByRegex(cache, regex);
+        }
+    }
+
+    /** Clears every cached menu/page of the given userview, regardless of menu or scope. */
+    public static void clearCachedContent(String userviewId) {
+        Cache cache = (Cache) AppUtil.getApplicationContext().getBean("userviewMenuCache");
+        if (cache != null) {
+            String regex = getCacheKeyPrefix() + userviewId + ":*";
+            clearCachedContentByRegex(cache, regex);
+        }
+    }
+
+    private static void clearCachedContentByRegex(Cache cache, String regex) {
+        try {
             Results results = cache.createQuery().includeKeys().addCriteria(Query.KEY.ilike(regex)).execute();
             for (Result result : results.all()) {
                 String key = (String) result.getKey();
                 cache.remove(key);
-                if (LogUtil.isDebugEnabled(UserviewCache.class.getName())) {    
+                if (LogUtil.isDebugEnabled(UserviewCache.class.getName())) {
                     LogUtil.debug(UserviewCache.class.getName(), "clearCachedContent: " + key);
                 }
             }
             results.discard();
+        } catch (SecurityException e) {
+            // restricted (OSGi/BeanShell) caller blocked from enumerating the cache; degrades
+            // to stale content until its TTL expires, not a crash
+            if (LogUtil.isDebugEnabled(UserviewCache.class.getName())) {
+                LogUtil.debug(UserviewCache.class.getName(), "clearCachedContent: could not enumerate "
+                        + "the userview cache for regex " + regex + " from a restricted caller "
+                        + "context -- cached content may be stale until it expires: " + e.getMessage());
+            }
         }
+    }
+
+    private static String getCacheKeyPrefix() {
+        String profile = DynamicDataSourceManager.getCurrentProfile();
+        AppDefinition appDef = AppUtil.getCurrentAppDefinition();
+        String appId = (appDef != null) ? appDef.getAppId() : "";
+        return CACHE_KEY_PREFIX + ":" + profile + ":" + appId + ":";
     }
 
     public static void setCachedContent(UserviewMenu userviewMenu, String type, String content) {
@@ -145,7 +176,7 @@ public class UserviewCache {
             }
         }
         
-        return CACHE_KEY_PREFIX + ":" + profile + ":" + appDef.getAppId() + ":" + userviewId + ":" + menuId + ":" + scope + ":" + userviewKey + ":" + type + ":" + params;
+        return getCacheKeyPrefix() + userviewId + ":" + menuId + ":" + scope + ":" + userviewKey + ":" + type + ":" + params;
     }
     
     /**
