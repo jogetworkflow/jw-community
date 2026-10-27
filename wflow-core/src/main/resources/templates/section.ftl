@@ -6,18 +6,14 @@
         .section_${element.properties.elementUniqueKey!} .section-toggle-icon {
             position: absolute;
             top: 18px;
-            right: 18px; 
+            inset-inline-end: 18px; 
             border-left: 5px solid transparent;
             border-right: 5px solid transparent;
-            border-top: 5px solid #333;
+            border-top: 5px solid currentColor;
             transform: rotate(0deg);
             transition: transform 0.2s;
             cursor: pointer;
             z-index: 2;
-        }
-        [dir="rtl"] .section_${element.properties.elementUniqueKey!} .section-toggle-icon {
-            right: auto;
-            left: 18px;
         }
         .section_${element.properties.elementUniqueKey!}.collapsed .section-toggle-icon {
             transform: rotate(-180deg);
@@ -28,6 +24,9 @@
         .section_${element.properties.elementUniqueKey!} .form-section-title.section-mandatory span:after, .section_${element.properties.elementUniqueKey!} .subform-section-title.section-mandatory span:after {
             content: ' *';
             color: red;
+        }
+        :is(.form-section, .subform-section).section_${element.properties.elementUniqueKey!}.collapsed > :is(.form-section-title, .subform-section-title) {
+            margin-bottom: 0;
         }
     </style>
 
