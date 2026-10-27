@@ -54,6 +54,19 @@ public class SetupManagerCache {
     }
 
     /**
+     * Updates the current profile's in-memory setup cache without touching the database timestamp row.
+     * <p>
+     * Use this for internal settings that are already persisted by another transaction and should not
+     * trigger the normal setting-change side effects of {@link #updateCache(Setting)}.
+     *
+     * @param setting the setting to cache
+     */
+    protected void cacheSetting(Setting setting) {
+        String profile = DynamicDataSourceManager.getCurrentProfile();
+        updateCacheInternal(profile, setting);
+    }
+
+    /**
      * Method used by system to refresh entire cache for the current profile.
      *
      * <p>The cache refreshes in a separate {@link PluginThread}, and therefore the completion time is undetermined.

@@ -6,12 +6,35 @@ import java.io.Serializable;
 import java.util.Collection;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.transaction.Transactional;
+import org.hibernate.CacheMode;
+import org.hibernate.LockMode;
+import org.hibernate.LockOptions;
+import org.hibernate.ReplicationMode;
 import org.hibernate.Session;
+import org.hibernate.SessionFactory;
 import org.hibernate.StaleStateException;
+import org.hibernate.Transaction;
 
 public class SetupDao extends AbstractSpringDao {
 
     public static final String ENTITY_NAME = "Setting";
+    private static final ThreadLocal<Session> SETTING_LOCK_SESSION = new ThreadLocal<Session>();
+
+    /**
+     * Work to run inside a setting-row lock transaction.
+     */
+    public static interface SettingLockCallback {
+        void execute() throws Exception;
+    }
+
+    @Override
+    public Session findSession() {
+        Session session = SETTING_LOCK_SESSION.get();
+        if (session != null) {
+            return session;
+        }
+        return super.findSession();
+    }
 
     public Long count(String condition, Object[] params) {
         return super.count(ENTITY_NAME, condition, params);
@@ -86,7 +109,7 @@ public class SetupDao extends AbstractSpringDao {
             }
             return super.save(ENTITY_NAME, obj);
         } finally {
-            super.findSession().evict(obj);
+            findSession().evict(obj);
         }
     }
 
@@ -99,7 +122,7 @@ public class SetupDao extends AbstractSpringDao {
             }
             super.saveOrUpdate(ENTITY_NAME, obj);
             
-            super.findSession().evict(obj);
+            findSession().evict(obj);
         } catch (OptimisticLockException | StaleStateException e) {
             //ignore exception when trying to update a setting which deleted by another cluster node 
             if (!(e.getMessage().contains("Batch update returned unexpected row count from update [0]; actual row count: 0; expected: 1")
@@ -109,5 +132,147 @@ public class SetupDao extends AbstractSpringDao {
                 
             }
         }
+    }
+
+    /**
+     * Executes a callback while holding a pessimistic database lock on a single {@link Setting} row.
+     * <p>
+     * This intentionally follows the manual {@code openSession()/beginTransaction()} pattern used by
+     * other cluster-safe counters in the codebase, so the row lock remains held for the full callback.
+     * The lock-row existence check uses the existing {@link SetupManager} profile-aware cache to avoid
+     * an extra insert transaction once the row has already been seen for the current profile.
+     *
+     * @param id stable setting id used as the lock row primary key
+     * @param property setting property to use if the lock row needs to be created
+     * @param value setting value to use if the lock row needs to be created
+     * @param callback work to execute while the row lock is held
+     */
+    public void executeWithSettingLock(String id, String property, String value, SettingLockCallback callback) {
+        Setting cachedSetting = getCachedSettingByProperty(property);
+        // A property match is not enough: validate the id so this helper only skips creation for the intended row.
+        boolean cacheMiss = cachedSetting == null || !id.equals(cachedSetting.getId());
+        if (cacheMiss) {
+            Setting createdSetting = createSettingIfAbsent(id, property, value);
+            cacheSetting(createdSetting);
+            // If creation lost a concurrent race, warm the cache after the locked read proves the row exists.
+            cacheMiss = createdSetting == null;
+        }
+
+        SessionFactory sf = super.getSessionFactory();
+        Session session = sf.openSession();
+        // Reads inside the callback must see what other nodes committed before this lock was granted.
+        // find() opts queries into the Hibernate query cache, which under Ignite can serve a result
+        // cached before the lock, so bypass the second-level and query caches for this session.
+        session.setCacheMode(CacheMode.IGNORE);
+        Session previousSession = SETTING_LOCK_SESSION.get();
+        Transaction transaction = null;
+        try {
+            transaction = session.beginTransaction();
+            Setting setting = (Setting) session.get(ENTITY_NAME, id, new LockOptions(LockMode.PESSIMISTIC_WRITE));
+            if (setting == null) {
+                throw new IllegalStateException("Unable to create or find setting to lock: " + id);
+            }
+            if (cacheMiss) {
+                cacheSetting(setting);
+            }
+
+            SETTING_LOCK_SESSION.set(session);
+            callback.execute();
+            session.flush();
+            transaction.commit();
+        } catch (RuntimeException e) {
+            if (transaction != null) {
+                transaction.rollback();
+            }
+            throw e;
+        } catch (Exception e) {
+            if (transaction != null) {
+                transaction.rollback();
+            }
+            throw new RuntimeException(e);
+        } finally {
+            if (previousSession != null) {
+                SETTING_LOCK_SESSION.set(previousSession);
+            } else {
+                SETTING_LOCK_SESSION.remove();
+            }
+            session.close();
+        }
+    }
+
+    /**
+     * Creates the lock row before the locking transaction starts.
+     * <p>
+     * This is isolated in its own transaction so a concurrent duplicate-key insert from another cluster
+     * node cannot poison the caller's ambient transaction.
+     */
+    private Setting createSettingIfAbsent(String id, String property, String value) {
+        SessionFactory sf = super.getSessionFactory();
+        Session session = sf.openSession();
+        Transaction transaction = null;
+        Setting setting = new Setting();
+        setting.setId(id);
+        setting.setProperty(property);
+        setting.setValue(value);
+        try {
+            transaction = session.beginTransaction();
+            session.replicate(ENTITY_NAME, setting, ReplicationMode.IGNORE);
+            transaction.commit();
+            return setting;
+        } catch (Exception e) {
+            if (transaction != null) {
+                transaction.rollback();
+            }
+            LogUtil.debug(SetupDao.class.getName(), "Unable to create setting lock row " + id + ": " + e.getMessage());
+            return null;
+        } finally {
+            session.close();
+        }
+    }
+
+    /**
+     * Retrieves the setting through {@link SetupManager#getSettingByProperty(String)} so the lock row
+     * existence check can reuse the normal profile-aware setup cache.
+     *
+     * @param property setting property used by the lock row
+     * @return the cached setting, or {@code null} if it is absent or the setup manager is unavailable
+     */
+    private Setting getCachedSettingByProperty(String property) {
+        SetupManager setupManager = getSetupManager();
+        if (setupManager != null) {
+            return setupManager.getSettingByProperty(property);
+        }
+        return null;
+    }
+
+    /**
+     * Updates only the in-memory setup cache for an internally managed lock row.
+     * <p>
+     * This intentionally does not call {@link SetupManager#saveSetting(Setting)} because lock row
+     * initialization must not trigger setting audits, setting-change callbacks, or setup timestamp churn.
+     *
+     * @param setting the setting to cache; ignored when {@code null}
+     */
+    private void cacheSetting(Setting setting) {
+        SetupManager setupManager = getSetupManager();
+        if (setupManager != null) {
+            setupManager.cacheSetting(setting);
+        }
+    }
+
+    /**
+     * Resolves the setup manager lazily from the application context.
+     *
+     * @return the setup manager, or {@code null} when this DAO is used before the application context is ready
+     */
+    private SetupManager getSetupManager() {
+        try {
+            if (SecurityUtil.getApplicationContext() != null) {
+                return (SetupManager) SecurityUtil.getApplicationContext().getBean("setupManager");
+            }
+        } catch (Exception e) {
+            LogUtil.debug(SetupDao.class.getName(), "Unable to access setup manager cache: " + e.getMessage());
+        }
+        return null;
     }
 }

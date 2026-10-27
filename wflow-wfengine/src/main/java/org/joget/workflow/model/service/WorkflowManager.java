@@ -969,12 +969,14 @@ public interface WorkflowManager {
     List<String> getAssignmentResourceIds(String processId, String processInstanceId, String activityInstanceId); // TODO: VERIFY USAGE??
 
     /**
-     * Internal method used to checks deadlines
+     * Internal method used to checks deadlines.
      * @param instancesPerTransaction
-     * @param failuresToIgnore 
+     * @param failuresToIgnore
+     * @deprecated deadline checking is batched by {@link org.joget.workflow.shark.DeadlineChecker}
      */
+    @Deprecated
     void internalCheckDeadlines(int instancesPerTransaction, int failuresToIgnore);
-    
+
     /**
      * Internal method used to checks deadlines for selected process instances 
      * @param pids

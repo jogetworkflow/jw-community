@@ -5,13 +5,13 @@ import org.joget.commons.util.LogUtil;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowUtil;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import org.apache.commons.lang.StringUtils;
 import org.enhydra.shark.client.utilities.LimitStruct;
 import org.enhydra.shark.utilities.MiscUtilities;
 import org.joget.commons.spring.model.Setting;
@@ -26,8 +26,22 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.servlet.LocaleContextResolver;
 
 public class DeadlineChecker extends Thread {
-    
+
+    /**
+     * Prefix for per-node marker rows storing process ids currently claimed by a deadline checker.
+     * The misspelling is kept for backward compatibility with existing marker rows.
+     */
     public static final String DEADLINE_PREFIX = "deadlinecheker_";
+    protected static final String CLAIM_SEPARATOR = ";";
+    protected static final String CLAIM_TIME_SEPARATOR = "|";
+    protected static final long DEFAULT_CLAIM_TIMEOUT = 12 * 60 * 60 * 1000L;
+    protected static final String DEADLINE_CHECKER_CLAIM_TIMEOUT = "wflow.deadlineCheckerClaimTimeout";
+
+    /**
+     * Claims in this node's own marker row stamped before this time were written by an earlier run of
+     * this node (e.g. a crash or shutdown mid-batch), so this JVM cannot still be executing them.
+     */
+    protected static final long CHECKER_START_TIME = System.currentTimeMillis();
 
     private final String profile;
     protected long delay;
@@ -37,6 +51,7 @@ public class DeadlineChecker extends Thread {
     protected List limitStructs;
     protected boolean isInitialized = false;
     protected boolean deadlineReeval = false;
+    protected Map<String, Long> unreleasedClaims = new LinkedHashMap<String, Long>();
 
     public DeadlineChecker(
             List limitStructs,
@@ -177,13 +192,10 @@ public class DeadlineChecker extends Thread {
             
             LogUtil.debug(getClass().getName(), "Checking deadlines for profile " + profile);
             long start = System.currentTimeMillis();
+            final long deadlineBoundary = start;
             
-            String serverName = ServerUtil.getServerName();
-
-            WorkflowManager workflowManager = (WorkflowManager) WorkflowUtil.getApplicationContext().getBean("workflowManager");
-            DeadlineDao deadlineDao = (DeadlineDao) WorkflowUtil.getApplicationContext().getBean("deadlineDao");
-            SetupDao setupDao = (SetupDao) WorkflowUtil.getApplicationContext().getBean("setupDao");
-            Setting setting = null;
+            final WorkflowManager workflowManager = (WorkflowManager) WorkflowUtil.getApplicationContext().getBean("workflowManager");
+            final DeadlineDao deadlineDao = (DeadlineDao) WorkflowUtil.getApplicationContext().getBean("deadlineDao");
             
             LocaleContextResolver localeResolver = (LocaleContextResolver) WorkflowUtil.getApplicationContext().getBean("localeResolver");
             if (localeResolver != null) {
@@ -192,74 +204,11 @@ public class DeadlineChecker extends Thread {
             }
             
             try {
-                int sizeToCheck = 0;
-                List<String> instancesFailed2check = new ArrayList<String>();
-                Collection<String> instancesToCheck = deadlineDao.getProcessIdsWithDeadlines(System.currentTimeMillis());
-
-                if (instancesToCheck != null && !instancesToCheck.isEmpty()) {
-                    sizeToCheck = instancesToCheck.size();
-                    Iterator iterProcesses = instancesToCheck.iterator();
-                    List<String> currentBatch = null;
-                    Set<String> currentCheck = null;
-                    do {
-                        currentBatch = new ArrayList<String>(); 
-                        currentCheck = new HashSet<String>();
-                        
-                        //find current deadline thread
-                        Collection<Setting> deadlines = setupDao.find("WHERE property like '" + DEADLINE_PREFIX + "%'", null, "property", Boolean.TRUE, null, null);
-                        if (deadlines != null) {
-                            for (Setting s : deadlines) {
-                                if (s.getProperty().equals(DEADLINE_PREFIX+serverName)) {
-                                    setting = s;
-                                }
-                                if (s.getValue() != null && !s.getValue().isEmpty()) {
-                                    currentCheck.addAll(Arrays.asList(s.getValue().split(";")));
-                                }
-                            }
-                        }
-                        
-                        try {
-                            for (int n = 0; n < this.instancesPerTransaction;) {
-                                if (!iterProcesses.hasNext()) {
-                                    break;
-                                }
-                                
-                                String procId = (String) iterProcesses.next();
-                                iterProcesses.remove();
-                                
-                                if (currentCheck.contains(procId)) {
-                                    continue;
-                                }
-                                
-                                currentBatch.add(procId);
-                                n++;
-                            }
-                            String[] pids = new String[currentBatch.size()];
-                            currentBatch.toArray(pids);
-                            
-                            if (setting == null) {
-                                setting = new Setting();
-                                setting.setProperty(DEADLINE_PREFIX+serverName);
-                            }
-                            setting.setValue(StringUtils.join(pids, ";"));
-                            setupDao.saveOrUpdate(setting);
-                            
-                            workflowManager.internalCheckDeadlines(pids);
-                        } catch (Exception ex) {
-                            LogUtil.error(getClass().getName(), ex, "Profile : " + profile);
-                            instancesFailed2check.addAll(currentBatch);
-                        }
-                    } while (instancesFailed2check.size() <= this.failuresToIgnore && iterProcesses.hasNext());
-                }
-
+                int[] result = checkDeadlines(workflowManager, deadlineDao, deadlineBoundary);
                 long end = System.currentTimeMillis();
 
-                LogUtil.debug(getClass().getName(), "Deadline check lasted " + (end - start) + " ms for profile " + profile + ". Checked:" + sizeToCheck + ". Failed:" + instancesFailed2check.size());
+                LogUtil.debug(getClass().getName(), "Deadline check lasted " + (end - start) + " ms for profile " + profile + ". Checked:" + result[0] + ". Failed:" + result[1]);
             } finally {
-                if (setting != null) {
-                    setupDao.delete(setting);
-                }
-                
                 WorkflowHelper workflowMapper = (WorkflowHelper) WorkflowUtil.getApplicationContext().getBean("workflowHelper");
                 workflowMapper.cleanForDeadline();
             }
@@ -270,7 +219,376 @@ public class DeadlineChecker extends Thread {
         }
     }
 
+    /**
+     * Claims and executes due deadlines batch by batch until no due, unclaimed candidates are left.
+     *
+     * @param workflowManager workflow manager used to execute the claimed deadlines
+     * @param deadlineDao deadline DAO used to query due process ids and acquire the marker lock
+     * @param deadlineBoundary only include deadlines due at or before this timestamp
+     * @return the number of process instances checked, and the number that failed
+     */
+    protected int[] checkDeadlines(WorkflowManager workflowManager, DeadlineDao deadlineDao, long deadlineBoundary) {
+        retryUnreleasedClaims(deadlineDao);
+
+        int sizeToCheck = 0;
+        int failureCount = 0;
+        DeadlineCursor deadlineCursor = new DeadlineCursor();
+        boolean continueChecking = true;
+
+        // Failed batches do not stop the run: the cursor already moves past them, and the
+        // candidates restart oldest-first every run, so stopping here would let a few
+        // persistently failing processes block every later deadline.
+        while (continueChecking) {
+            final Map<String, Long> currentBatch = new LinkedHashMap<String, Long>();
+            boolean hasMore = false;
+            int failed = 0;
+
+            try {
+                BatchClaim claim = claimDeadlineBatch(deadlineDao, deadlineCursor, deadlineBoundary);
+                for (String processId : claim.processIds) {
+                    currentBatch.put(processId, claim.claimedAt);
+                }
+                hasMore = claim.hasMore;
+
+                if (!claim.processIds.isEmpty()) {
+                    failed = executeDeadlines(workflowManager, claim.processIds);
+                }
+            } catch (Exception ex) {
+                LogUtil.error(getClass().getName(), ex, "Profile : " + profile);
+                failed = currentBatch.isEmpty() ? 1 : currentBatch.size();
+            } finally {
+                try {
+                    releaseDeadlineBatch(deadlineDao, currentBatch);
+                } catch (Exception ex) {
+                    LogUtil.error(getClass().getName(), ex, "Unable to release deadline checker claims for profile " + profile);
+                    unreleasedClaims.putAll(currentBatch);
+                    hasMore = false;
+                }
+            }
+
+            sizeToCheck += currentBatch.size();
+            failureCount += failed;
+            continueChecking = !currentBatch.isEmpty() && hasMore;
+        }
+
+        return new int[]{sizeToCheck, failureCount};
+    }
+
     public boolean isStopped(){
         return stopped;
+    }
+
+    /**
+     * Executes the deadlines of a claimed batch.
+     * <p>
+     * Shark stops at the first process that fails, so a failed batch is retried one process at a time.
+     * Otherwise a persistently failing process would also block the rest of its batch on every run.
+     * This is safe because the batch is still claimed and Shark only fires deadlines not yet executed.
+     * An exception, e.g. from a transaction marked rollback-only, counts as a failure like a false return.
+     *
+     * @param workflowManager workflow manager used to execute the deadlines
+     * @param processIds claimed process ids
+     * @return the number of process instances that failed
+     */
+    protected int executeDeadlines(WorkflowManager workflowManager, List<String> processIds) {
+        if (executeDeadlines(workflowManager, processIds.toArray(new String[processIds.size()]))) {
+            return 0;
+        }
+        if (processIds.size() == 1) {
+            return 1;
+        }
+
+        int failed = 0;
+        for (String processId : processIds) {
+            if (!executeDeadlines(workflowManager, new String[]{processId})) {
+                failed++;
+            }
+        }
+        return failed;
+    }
+
+    private boolean executeDeadlines(WorkflowManager workflowManager, String[] processIds) {
+        try {
+            return workflowManager.internalCheckDeadlines(processIds);
+        } catch (Exception ex) {
+            LogUtil.error(getClass().getName(), ex, "Profile : " + profile);
+            return false;
+        }
+    }
+
+    /**
+     * Retries releasing claims whose release failed in an earlier run, so they do not keep blocking
+     * those process ids on every node until the claim timeout.
+     *
+     * @param deadlineDao deadline DAO used to acquire the marker lock
+     */
+    protected void retryUnreleasedClaims(DeadlineDao deadlineDao) {
+        if (unreleasedClaims.isEmpty()) {
+            return;
+        }
+        try {
+            releaseDeadlineBatch(deadlineDao, new LinkedHashMap<String, Long>(unreleasedClaims));
+            unreleasedClaims.clear();
+        } catch (Exception ex) {
+            LogUtil.error(getClass().getName(), ex, "Unable to release deadline checker claims for profile " + profile);
+        }
+    }
+
+    /**
+     * Claims a batch of due process instances for this cluster node.
+     * <p>
+     * Claiming is protected by {@code deadline_checker_lock}, but the lock is released before the
+     * actual deadline execution. This lets other nodes claim different process ids while a long-running
+     * deadline tool is still executing on this node.
+     *
+     * @param deadlineDao deadline DAO used to query due process ids and acquire the marker lock
+     * @param deadlineCursor cursor pointing to the last candidate claimed by this checker run
+     * @param deadlineBoundary only include deadlines due at or before this timestamp
+     * @return process ids claimed by this node, plus whether more candidates were seen
+     */
+    protected BatchClaim claimDeadlineBatch(final DeadlineDao deadlineDao, final DeadlineCursor deadlineCursor, final long deadlineBoundary) {
+        final BatchClaim claim = new BatchClaim();
+        final SetupDao setupDao = (SetupDao) WorkflowUtil.getApplicationContext().getBean("setupDao");
+        final String currentProperty = DEADLINE_PREFIX + ServerUtil.getServerName();
+        final long now = System.currentTimeMillis();
+        final long claimTimeout = getClaimTimeout();
+        claim.claimedAt = now;
+
+        deadlineDao.executeWithDeadlineCheckerLock(new SetupDao.SettingLockCallback() {
+            public void execute() throws Exception {
+                Collection<Setting> deadlineSettings = setupDao.find("WHERE property like ?", new String[]{DEADLINE_PREFIX + "%"}, null, null, null, null);
+                Set<String> activeClaimedProcessIds = new HashSet<String>();
+                Map<String, Long> currentClaims = new LinkedHashMap<String, Long>();
+                Setting currentSetting = null;
+
+                if (deadlineSettings != null) {
+                    for (Setting setting : deadlineSettings) {
+                        Map<String, Long> activeClaims = parseActiveClaims(setting.getValue(), now, claimTimeout);
+                        if (currentProperty.equals(setting.getProperty())) {
+                            removeLeftoverClaims(activeClaims);
+                        }
+                        if (!activeClaims.isEmpty()) {
+                            activeClaimedProcessIds.addAll(activeClaims.keySet());
+                            if (currentProperty.equals(setting.getProperty())) {
+                                currentSetting = setting;
+                                currentClaims.putAll(activeClaims);
+                            }
+                        }
+
+                        // Convert legacy claims to the compatible timestamped format and clean expired
+                        // timestamped claims while the marker lock is held.
+                        String activeClaimValue = formatClaims(activeClaims);
+                        if (activeClaims.isEmpty()) {
+                            setupDao.delete(setting);
+                        } else if (!activeClaimValue.equals(setting.getValue())) {
+                            setting.setValue(activeClaimValue);
+                            setupDao.saveOrUpdate(setting);
+                        }
+                    }
+                }
+
+                Collection<DeadlineDao.DeadlineProcess> candidateProcesses = deadlineDao.getDeadlineProcessesWithDeadlines(deadlineBoundary, activeClaimedProcessIds, DeadlineChecker.this.instancesPerTransaction + 1, deadlineCursor.timeLimit, deadlineCursor.processId);
+                if (candidateProcesses != null) {
+                    for (DeadlineDao.DeadlineProcess candidateProcess : candidateProcesses) {
+                        if (claim.processIds.size() >= DeadlineChecker.this.instancesPerTransaction) {
+                            claim.hasMore = true;
+                            break;
+                        }
+
+                        String processId = candidateProcess.getProcessId();
+                        claim.processIds.add(processId);
+                        currentClaims.put(processId, now);
+                        claim.lastTimeLimit = candidateProcess.getTimeLimit();
+                        claim.lastProcessId = processId;
+                    }
+                }
+
+                if (!claim.processIds.isEmpty()) {
+                    if (currentSetting == null) {
+                        currentSetting = new Setting();
+                        currentSetting.setProperty(currentProperty);
+                    }
+                    currentSetting.setValue(formatClaims(currentClaims));
+                    setupDao.saveOrUpdate(currentSetting);
+                }
+            }
+        });
+
+        if (claim.lastProcessId != null) {
+            deadlineCursor.timeLimit = claim.lastTimeLimit;
+            deadlineCursor.processId = claim.lastProcessId;
+        }
+
+        return claim;
+    }
+
+    /**
+     * Removes this node's marker claims after the selected deadline batch has completed or failed.
+     * <p>
+     * A claim is removed only if it still has the timestamp it was claimed with. If it expired and the
+     * process was claimed again in the meantime, e.g. by another checker for the same profile, that
+     * newer claim is kept.
+     *
+     * @param deadlineDao deadline DAO used to acquire the marker lock
+     * @param claims claim timestamps to remove from this node's marker row, keyed by process id
+     */
+    protected void releaseDeadlineBatch(final DeadlineDao deadlineDao, final Map<String, Long> claims) {
+        if (claims == null || claims.isEmpty()) {
+            return;
+        }
+
+        final SetupDao setupDao = (SetupDao) WorkflowUtil.getApplicationContext().getBean("setupDao");
+        final String currentProperty = DEADLINE_PREFIX + ServerUtil.getServerName();
+        final long now = System.currentTimeMillis();
+        final long claimTimeout = getClaimTimeout();
+
+        deadlineDao.executeWithDeadlineCheckerLock(new SetupDao.SettingLockCallback() {
+            public void execute() throws Exception {
+                Collection<Setting> settings = setupDao.find("WHERE property = ?", new String[]{currentProperty}, null, null, null, null);
+                if (settings == null || settings.isEmpty()) {
+                    return;
+                }
+
+                Setting setting = settings.iterator().next();
+                Map<String, Long> activeClaims = parseActiveClaims(setting.getValue(), now, claimTimeout);
+                for (Map.Entry<String, Long> claim : claims.entrySet()) {
+                    if (claim.getValue().equals(activeClaims.get(claim.getKey()))) {
+                        activeClaims.remove(claim.getKey());
+                    }
+                }
+
+                if (activeClaims.isEmpty()) {
+                    setupDao.delete(setting);
+                } else {
+                    setting.setValue(formatClaims(activeClaims));
+                    setupDao.saveOrUpdate(setting);
+                }
+            }
+        });
+    }
+
+    /**
+     * Parses marker values in {@code processId;processId|claimedAt} format and filters out expired
+     * timestamped claims. Bare legacy process ids are treated as active until they are converted to the
+     * compatible timestamped format.
+     *
+     * @param value stored marker value
+     * @param now current timestamp in milliseconds
+     * @param claimTimeout maximum age before a claim is considered stale
+     * @return active claims keyed by process id
+     */
+    protected Map<String, Long> parseActiveClaims(String value, long now, long claimTimeout) {
+        Map<String, Long> claims = new LinkedHashMap<String, Long>();
+        if (value == null || value.trim().length() == 0) {
+            return claims;
+        }
+
+        List<String> legacyProcessIds = new ArrayList<String>();
+        Set<String> timestampedProcessIds = new HashSet<String>();
+        String[] tokens = value.split(CLAIM_SEPARATOR);
+        for (String token : tokens) {
+            if (token == null) {
+                continue;
+            }
+
+            token = token.trim();
+            if (token.length() == 0) {
+                continue;
+            }
+
+            int separatorIndex = token.lastIndexOf(CLAIM_TIME_SEPARATOR);
+            if (separatorIndex <= 0 || separatorIndex >= token.length() - 1) {
+                legacyProcessIds.add(token);
+                continue;
+            }
+
+            String processId = token.substring(0, separatorIndex);
+            try {
+                long claimedAt = Long.parseLong(token.substring(separatorIndex + 1));
+                timestampedProcessIds.add(processId);
+                if (claimedAt > 0 && now - claimedAt <= claimTimeout) {
+                    claims.put(processId, claimedAt);
+                }
+            } catch (Exception e) {
+                legacyProcessIds.add(token);
+            }
+        }
+
+        for (String processId : legacyProcessIds) {
+            if (!timestampedProcessIds.contains(processId)) {
+                // Rolling-upgrade compatibility: a fixed node that repeatedly sees a bare
+                // legacy claim from an older/crashed node will re-stamp it with now each pass.
+                // Stale reclamation for that claim only starts once legacy writers are gone.
+                claims.put(processId, now);
+            }
+        }
+        return claims;
+    }
+
+    /**
+     * Removes claims stamped before {@link #CHECKER_START_TIME} from this node's own marker row.
+     * <p>
+     * Only this node's row is filtered: claims of other nodes still expire through the claim timeout.
+     * This relies on {@code wflow.name} being unique per node, as the marker rows already do.
+     *
+     * @param claims active claims of this node's marker row, keyed by process id
+     */
+    protected void removeLeftoverClaims(Map<String, Long> claims) {
+        Iterator<Long> claimTimes = claims.values().iterator();
+        while (claimTimes.hasNext()) {
+            if (claimTimes.next() < CHECKER_START_TIME) {
+                claimTimes.remove();
+            }
+        }
+    }
+
+    /**
+     * Serializes marker claims using {@code processId;processId|claimedAt} pairs.
+     * <p>
+     * The bare process id keeps the marker visible to older deadline checker nodes during rolling
+     * upgrades, while the timestamp lets newer nodes reclaim stale claims after timeout.
+     *
+     * @param claims active claims keyed by process id
+     * @return marker value suitable for {@code wf_setup.value}
+     */
+    protected String formatClaims(Map<String, Long> claims) {
+        StringBuilder value = new StringBuilder();
+        for (Map.Entry<String, Long> claim : claims.entrySet()) {
+            if (value.length() > 0) {
+                value.append(CLAIM_SEPARATOR);
+            }
+            value.append(claim.getKey());
+            value.append(CLAIM_SEPARATOR);
+            value.append(claim.getKey()).append(CLAIM_TIME_SEPARATOR).append(claim.getValue());
+        }
+        return value.toString();
+    }
+
+    /**
+     * Returns the stale-claim timeout for marker rows.
+     * <p>
+     * This allows a process id to be reclaimed if a node crashes after claiming but before releasing.
+     *
+     * @return claim timeout in milliseconds
+     */
+    protected long getClaimTimeout() {
+        try {
+            return Long.parseLong(System.getProperty(DEADLINE_CHECKER_CLAIM_TIMEOUT, Long.toString(DEFAULT_CLAIM_TIMEOUT)));
+        } catch (Exception e) {
+            return DEFAULT_CLAIM_TIMEOUT;
+        }
+    }
+
+    protected static class BatchClaim {
+        protected List<String> processIds = new ArrayList<String>();
+        protected boolean hasMore = false;
+        protected long claimedAt;
+        protected Long lastTimeLimit = null;
+        protected String lastProcessId = null;
+    }
+
+    protected static class DeadlineCursor {
+        protected Long timeLimit = null;
+        protected String processId = null;
     }
 }

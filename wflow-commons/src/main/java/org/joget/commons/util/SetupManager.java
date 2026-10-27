@@ -171,6 +171,20 @@ public class SetupManager {
     }
 
     /**
+     * Updates only the setup cache for internal settings that were persisted outside {@link #saveSetting(Setting)}.
+     * <p>
+     * This is package-private so internal infrastructure can keep {@link #getSettingByProperty(String)} warm
+     * without invoking audit trails or setting-change callbacks.
+     *
+     * @param setting the setting to cache; ignored when {@code null}
+     */
+    void cacheSetting(Setting setting) {
+        if (cache != null && setting != null) {
+            cache.cacheSetting(setting);
+        }
+    }
+
+    /**
      * Gets the system setting value by property key. Cached if possible.
      * @param property
      * @return 

@@ -5888,12 +5888,14 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             stuckActivitiesRecover.start();
         }
     }
-
+    
     /**
-     * Internal method used to checks deadlines
+     * Internal method used to checks deadlines.
      * @param instancesPerTransaction
-     * @param failuresToIgnore 
+     * @param failuresToIgnore
+     * @deprecated deadline checking is batched by {@link org.joget.workflow.shark.DeadlineChecker}
      */
+    @Deprecated
     public void internalCheckDeadlines(int instancesPerTransaction, int failuresToIgnore) {
         SharkConnection sc = null;
 
@@ -5902,7 +5904,7 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
 
             WMSessionHandle shandle = sc.getSessionHandle();
             Shark shark = Shark.getInstance();
-            
+
             shark.getExecutionAdministration().checkDeadlinesWithFiltering(shandle, null);
         } catch (Exception ex) {
             LogUtil.error(getClass().getName(), ex, "");
@@ -5971,19 +5973,23 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
     }
     
     /**
-     * Internal method used to checks deadlines for selected process instances 
+     * Internal method used to checks deadlines for selected process instances.
+     * <p>
+     * The caller is responsible for claiming or otherwise serializing these process ids before invoking
+     * this method. This method intentionally performs only the Shark deadline execution.
+     *
      * @param pids
      * @return the status of the method call
      */
     public boolean internalCheckDeadlines(String[] pids) {
         SharkConnection sc = null;
         boolean success = false;
-        
+
         try {
             sc = connect();
             WMSessionHandle shandle = sc.getSessionHandle();
             Shark shark = Shark.getInstance();
-            
+
             shark.getExecutionAdministration().checkDeadlinesForProcesses(shandle, pids);
             success = true;
         } catch (Exception ex) {

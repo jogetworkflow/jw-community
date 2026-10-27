@@ -1,5 +1,6 @@
 package org.joget.workflow.model;
 
+import bitronix.tm.TransactionManagerServices;
 import org.joget.workflow.model.service.WorkflowManager;
 import java.io.BufferedReader;
 import java.io.FileNotFoundException;
@@ -8,6 +9,7 @@ import java.io.InputStreamReader;
 import java.util.Collection;
 import java.util.Map;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
+import org.junit.AfterClass;
 import org.junit.Test;
 import org.junit.Assert;
 import org.junit.runner.RunWith;
@@ -32,6 +34,13 @@ public class TestWorkflowManager {
     String packageId = "workflow_patterns";
     String processId = "WfBCP1_Sequence";
     String xpdl = "/workflow_patterns.xpdl";
+
+    @AfterClass
+    public static void shutdownBitronixTransactionManager() {
+        if (TransactionManagerServices.isTransactionManagerRunning()) {
+            TransactionManagerServices.getTransactionManager().shutdown();
+        }
+    }
 
     @Test
     @Transactional
