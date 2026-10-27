@@ -323,6 +323,12 @@ body .editor-cell select:not([class^=ui]),
 .label-top.subform-cell > label.label + .ui-screen-hidden + *:is(.input-group, .datepicker-wrapper) {
     max-width: 100%;
 }
+body select:not([class^=ui]),
+body .editor-cell select:not([class^=ui]){
+    height: auto;
+    min-height: 30px;
+    line-height: normal;
+}
 
 body input[disabled],
 body input[readonly] {

@@ -140,6 +140,9 @@ select {
     background-repeat: no-repeat;
     background-position: right 13.36px center;
     background-size: 10.5px 6.47px;
+    height: auto;
+    min-height: var(--jgt-input-controlHeight);
+    line-height: normal;
 }
 
 .rtl select {
@@ -180,5 +183,9 @@ body input[disabled],
 body textarea[disabled]{
     background-color: var(--jgt-input-colorBgContainerDisabled);
     color: var(--jgt-input-colorTextDisabled);
+}
+
+.form-check-input {
+    margin-top: 0;
 }
 /* End of Input Stylings */

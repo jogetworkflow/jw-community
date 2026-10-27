@@ -329,9 +329,12 @@ body #form-canvas .subform-section-title span i{
     width: 70%;
 }
 
+
+
 .form-cell-value>label,
 .subform-cell-value>label {
-    display: block;
+    display: flex;
+    align-items: center;
     float: left;
     width: 50%;
 }
@@ -352,6 +355,7 @@ body #form-canvas .subform-section-title span i{
     position: relative;
     height: 15px;
     width: 15px;
+    flex-shrink: 0;
 }
 
 .form-cell .btn:not([class*="btn-"]) {
@@ -375,7 +379,7 @@ body #form-canvas .subform-section-title span i{
 .form-cell-value:not(.fullWidth) > label:has(input[type="radio"]),
 .subform-cell-value:not(.fullWidth) > label:has(input[type="radio"]) {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     width: auto;
 }
 

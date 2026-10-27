@@ -379,7 +379,8 @@ body.rtl .form-container [class*=form-cell-value] {
 }
 .form-cell-value > label,
 .subform-cell-value > label{
-    display: block;
+    display: flex;
+    align-items: center;
     float: left;
     width: 50%;
 }
@@ -419,16 +420,20 @@ body.rtl .subform-cell-value > label {
 .form-cell-value > label > input,
 .subform-cell-value > label > input{
     position: relative;
-    margin-right: 3px;
+    margin-right: 6px;
     height: 15px;
     width: 15px;
-    margin-top: 2px;
+    flex-shrink: 0;
 }
 
 body.rtl .form-cell-value > label > input,
 body.rtl .subform-cell-value > label > input{
-    margin-right: 0;
-    margin-left: 3px
+    margin-right: unset;
+    margin-left: 6px;
+}
+
+.form-check-input {
+    margin-top: 0px;
 }
 
 div.pq-grid * {
