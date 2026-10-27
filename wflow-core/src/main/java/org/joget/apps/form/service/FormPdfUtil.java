@@ -10,13 +10,13 @@ import java.util.Iterator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import org.apache.commons.lang.StringEscapeUtils;
 import org.joget.apps.app.dao.FormDefinitionDao;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.FormDefinition;
 import org.joget.apps.app.service.AppService;
 import org.joget.apps.app.service.AppUtil;
+import org.joget.apps.form.dao.XMLUtil;
 import org.joget.apps.form.model.Element;
 import org.joget.apps.form.model.Form;
 import org.joget.apps.form.model.FormData;
@@ -30,9 +30,9 @@ import org.joget.workflow.model.WorkflowAssignment;
 import org.joget.workflow.util.WorkflowUtil;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Entities;
 import org.xhtmlrenderer.layout.SharedContext;
 import org.xhtmlrenderer.pdf.ITextRenderer;
-import org.xhtmlrenderer.resource.FSEntityResolver;
 
 /**
  * Utility class used to generate PDF file based on a form and its data
@@ -137,11 +137,9 @@ public class FormPdfUtil {
                 String legalHtml = html.replaceAll(pattern, "");
                 legalHtml = toXHTML(legalHtml);
             
-                final DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
-                documentBuilderFactory.setExpandEntityReferences(false);
-                documentBuilderFactory.setValidating(false);
-                DocumentBuilder builder = documentBuilderFactory.newDocumentBuilder();
-                builder.setEntityResolver(FSEntityResolver.instance());
+                //toXHTML() emits numeric character references only and the generated XHTML
+                //just declares the HTML5 doctype, so nothing external has to be resolved
+                DocumentBuilder builder = XMLUtil.newSecureDocumentBuilder();
                 org.w3c.dom.Document xmlDoc = builder.parse(new ByteArrayInputStream(legalHtml.getBytes("UTF-8")));
 
                 r.setDocument(xmlDoc, null);
@@ -162,6 +160,9 @@ public class FormPdfUtil {
     public static String toXHTML(String html) {
         final Document document = Jsoup.parse(html);
         document.outputSettings().syntax(Document.OutputSettings.Syntax.xml);    
+        //serialize named entities (e.g. &nbsp;) as numeric character references, so the
+        //XHTML stays parseable without loading any DTD to declare them
+        document.outputSettings().escapeMode(Entities.EscapeMode.xhtml);
         return document.html();
     }
     
