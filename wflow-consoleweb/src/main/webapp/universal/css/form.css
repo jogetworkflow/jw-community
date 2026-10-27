@@ -550,7 +550,7 @@ body .filter-cell select:not([class^="ui-"]):not([multiple]){
 }
 body.rtl .filter-cell select:not([class^="ui-"]):not([multiple]){
   padding-left: 30px;
-  padding-right: 0;
+  padding-right: 2px;
 }
   
 body select:not([class^="ui-"]):not([multiple]):disabled {

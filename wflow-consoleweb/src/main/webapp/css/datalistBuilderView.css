@@ -500,17 +500,18 @@ body .filter-cell input.hasDatepicker {
 }
 body.rtl .filter-cell input.hasDatepicker {
     padding-left: 40px;
-    padding-right: 0px !important;
+    padding-right: 12px !important;
 }
 body .filter-cell .hasDatepicker + a{
-    right: 2px;
+    right: 5px;
+    top: 7px;
 }
 body .filter-cell .hasDatepicker + a + a{
     right: 22px;
 }
 body.rtl .filter-cell .hasDatepicker + a{
     right: unset;
-    left: 2px;
+    left: 5px;
 }
 body.rtl .filter-cell .hasDatepicker + a + a{
     right: unset;
@@ -1040,6 +1041,7 @@ body.rtl .filter-cell .multiselect-container.dropdown-menu input.multiselect-sea
         box-sizing: border-box;
         box-shadow: -7px 3px 13px -2px rgba(0,0,0,0.75);
         overflow: auto;
+        overflow-x: hidden;
         transition: 0.5s all ease-in-out;
         box-sizing: border-box;
     }
@@ -1070,6 +1072,164 @@ body.rtl .filter-cell .multiselect-container.dropdown-menu input.multiselect-sea
         display: none;
     }
 }
+
+/* Filter Mobile */
+@media(max-width:767px) {
+    .filter_form:not(.popup) .filters>span,
+    .search_filter_popup .filters>span {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell,
+    .search_filter_popup .filters .filter-cell {
+        display: flex !important;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 10px 0 15px;
+        margin-left: 0;
+        width: 100% !important;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell>input,
+    .filter_form:not(.popup) .filters .filter-cell>select:not([name$='-ps']),
+    .filter_form:not(.popup) .filters .filter-cell>textarea,
+    .filter_form:not(.popup) .filters .filter-cell .multiselect-native-select>.btn,
+    .filter_form:not(.popup) .filters .filter-cell input[type="submit"],
+    .search_filter_popup .filters .filter-cell>input,
+    .search_filter_popup .filters .filter-cell>select:not([name$='-ps']),
+    .search_filter_popup .filters .filter-cell>textarea,
+    .search_filter_popup .filters .filter-cell .multiselect-native-select>.btn,
+    .search_filter_popup .filters .filter-cell input[type="submit"],
+    .dataList .filters input:not([type="checkbox"]),
+    .dataList .filters select,
+    .dataList .filters textarea,
+    .dataList  .filters .filter-cell> .multiselect-native-select>.btn-group,
+    .dataList  .filters .filter-cell> .multiselect-native-select>.btn-group>button,
+    .dataList  .filters .filter-cell> .multiselect-native-select>.btn-group>.dropdown-menu.show {
+        display: block !important;
+        width: 100% !important;
+        vertical-align: bottom !important;
+        float: none;
+    }
+
+    .dataList .filters .filter-cell> .multiselect-native-select>.btn-group>.dropdown-menu.show {
+        max-width: 100%;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell .multiselect-native-select > .btn-group > button.multiselect.dropdown-toggle,
+    .search_filter_popup .filters .filter-cell .multiselect-native-select > .btn-group > button.multiselect.dropdown-toggle,
+    .dataList .filters .filter-cell > .multiselect-native-select > .btn-group > button.multiselect.dropdown-toggle {
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell .input-group,
+    .search_filter_popup .filters .filter-cell .input-group {
+        width: 100% !important;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell .input-group>.form-control,
+    .filter_form:not(.popup) .filters .filter-cell .input-group>.custom-select,
+    .filter_form:not(.popup) .filters .filter-cell .input-group>.form-select,
+    .filter_form:not(.popup) .filters .filter-cell .input-group>.btn,
+    .search_filter_popup .filters .filter-cell .input-group>.form-control,
+    .search_filter_popup .filters .filter-cell .input-group>.custom-select,
+    .search_filter_popup .filters .filter-cell .input-group>.form-select,
+    .search_filter_popup .filters .filter-cell .input-group>.btn {
+        flex: 1 1 100%;
+        width: 100% !important;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell .bootstrap-select,
+    .filter_form:not(.popup) .filters .filter-cell .bootstrap-select>.dropdown-toggle,
+    .filter_form:not(.popup) .filters .filter-cell .select2-container,
+    .filter_form:not(.popup) .filters .filter-cell .select2-selection,
+    .search_filter_popup .filters .filter-cell .bootstrap-select,
+    .search_filter_popup .filters .filter-cell .bootstrap-select>.dropdown-toggle,
+    .search_filter_popup .filters .filter-cell .select2-container,
+    .search_filter_popup .filters .filter-cell .select2-selection {
+        width: 100% !important;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell+.filter-cell,
+    .search_filter_popup .filters .filter-cell+.filter-cell {
+        border-top: 1px solid #ddd;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell > input,
+    .search_filter_popup .filters .filter-cell > input,
+    .dataList .filters .filter-cell input.hasDatepicker {
+        margin: 0px;
+        padding-inline-end: 2px !important;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell .mobile_label,
+    .search_filter_popup .filters .filter-cell .mobile_label {
+        display: block;
+        font-size: 80%;
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+
+    .filter_form:not(.popup) .filters .filter-cell span[class*='label'],
+    .filter_form:not(.popup) .filters .filter-cell span[class*='Label'],
+    .search_filter_popup .filters .filter-cell span[class*='label'],
+    .search_filter_popup .filters .filter-cell span[class*='Label'] {
+        display: none !important;
+    }
+
+    body .filter-cell .hasDatepicker + a {
+        position: absolute !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        inset-inline-end: 1px !important;
+        inset-inline-start: unset !important;
+        padding-inline: 4px 5px;
+    }
+
+    body .filter-cell .hasDatepicker + a > img {
+        margin: 0px;
+    }
+
+    body .filter-cell .hasDatepicker + a + a {
+        position: absolute !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        inset-inline-end: 25px !important;
+        inset-inline-start: unset !important;
+        height: 16px;
+        width: 16px;
+    }
+
+    body .filter-cell label ~ .hasDatepicker + a, body .filter-cell label ~ .hasDatepicker + img,
+    body .filter-cell label ~ .hasDatepicker + a + a, body .filter-cell label ~ .hasDatepicker + img + img {
+        top: 65% !important;
+    }
+
+    body .dataList .filter-cell .hasDatepicker + a::before, 
+    body .dataList .filter-cell .hasDatepicker + a + a::before, 
+    body .dataList .filter-cell .hasDatepicker + a + a::after {
+        top: 0px !important;
+        bottom: unset !important;
+        left: unset !important;
+        right: unset !important;
+        margin: 0px;
+        position: relative;
+        padding-inline: 4px;
+    }
+
+    body .filter-cell .hasDatepicker + a,
+    body .dataList .filter-cell .close-icon {
+        margin: 0 !important;
+        width: fit-content !important;
+        height: fit-content !important;
+    }
+}
+/* End of Stylings */
 
 .dataList th[draggable] {
     cursor: move;

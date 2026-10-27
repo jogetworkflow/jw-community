@@ -90,7 +90,9 @@ body {
     --datalist-padding: 12px 10px;
     --datalist-header-padding: 16px 10px;
     --datalist-filter-select-height: 40px;
-    --datalist-filter-select-padding: 8px 32px;
+    --datalist-filter-select-padding: 8px 32px 8px 12px;
+    --datalist-filter-title-offset: 12px;
+    --datalist-filter-ps-nudge: 0px;
 
     --selector-padding: 6px;
     --checkbox-gap: 16px;
@@ -135,10 +137,18 @@ body.compact-mode {
     --datalist-padding: 4px 8px;
     --datalist-header-padding: 4px 0px 4px 8px;
     --datalist-filter-select-height: 32px;
-    --datalist-filter-select-padding: 4px 32px;
+    --datalist-filter-select-padding: 4px 32px 4px 12px;
+    --datalist-filter-title-offset: 12px;
 
     --selector-padding: 3px;
     --checkbox-gap: 8px;
+}
+
+body.rtl {
+    --datalist-filter-select-padding: 8px 12px 8px 32px;
+}
+body.rtl.compact-mode {
+    --datalist-filter-select-padding: 4px 12px 4px 32px;
 }
 
 /* Login CSS */
@@ -280,7 +290,9 @@ div#dataList_columnslist tbody span.row_action_inner > a,
 }
 
 #content main .dataList .filter-cell input[type="submit"] {
-    padding: var(--datalist-filter-select-padding) !important;
+    height: var(--datalist-filter-select-height);
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
 }
 
 .selector_element .selector_button, 
@@ -2080,6 +2092,12 @@ body.rtl .grid.adgrid .editor-cell .hasDatepicker + a + a {
     top: 9px;
 }
 
+@media screen and (max-width: 767px) {
+    .filter_form:not(.popup) .filters .filter-cell > input, .search_filter_popup .filters .filter-cell > input {
+        padding: var(--input-padding-y) var(--input-padding-x) !important;
+    }
+}
+
 body.compact-mode .dataList .filters > .filter-cell .hasDatepicker + a, 
 body.compact-mode .dataList .filters > .filter-cell.hasDatepicker + a + a {
     top: 6px;
@@ -2128,6 +2146,10 @@ body.rtl .hasDatepicker + a + a, body.rtl.mediumFontSize .hasDatepicker + a + a,
     border: 1.5px solid var(--field-border-color);
     border-radius: 8px;
     margin: 0;
+}
+
+body.rtl .dataList .filters select {
+    background-position: left 16px center;
 }
 
 .ui-datepicker .ui-datepicker-title select + select {

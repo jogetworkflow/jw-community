@@ -59,7 +59,7 @@ body .filter-cell input.hasDatepicker {
 
 body.rtl .filter-cell input.hasDatepicker {
     padding-left: 40px;
-    padding-right: auto;
+    padding-right: 12px;
 }
 
 body .filter-cell .hasDatepicker+a {
