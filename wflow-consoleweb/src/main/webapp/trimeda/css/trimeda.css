@@ -2452,6 +2452,7 @@ body.rtl .accordion .card-header::after {
 .boxy-wrapper .title-bar:has(.memWarningTitle) {
     padding: 1.2rem !important;
     height: unset !important;
+    border-bottom: 1px solid var(--field-border-color) !important;
 }
 
 body.rtl .boxy-wrapper .title-bar:has(.memWarningTitle) .close{
