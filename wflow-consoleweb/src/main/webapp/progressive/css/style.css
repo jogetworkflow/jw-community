@@ -1850,7 +1850,7 @@ body:not(#login) #content > main > .datalist-body-content:not(.quickEdit) {
     }
 }
 
-.largeFontSize #form-canvas *,
+.largeFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.hasDatepicker + a),
 .largeFontSize .fc-view-container *,
 .largeFontSize .userProfile-body-content *,
 .largeFontSize .dataList *,
@@ -1859,23 +1859,13 @@ body:not(#login) #content > main > .datalist-body-content:not(.quickEdit) {
     line-height: 25px !important;
 }
 
-.largeFontSize .hasDatepicker + a {
-    position: absolute;
-    padding: 0.5rem;
-}
-
-.mediumFontSize #form-canvas *,
+.mediumFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.hasDatepicker + a),
 .mediumFontSize .fc-view-container *,
 .mediumFontSize .userProfile-body-content *,
 .mediumFontSize .dataList *,
 .mediumFontSize .ui-html *:not(h1):not(h2):not(h3):not(h4):not(h5){
     font-size: 17px !important;
     line-height: 20px !important;
-}
-
-.mediumFontSize .hasDatepicker + a {
-    position: absolute;
-    padding: 0.8rem 0.5rem;
 }
 
 /*Priority Menu*/

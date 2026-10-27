@@ -516,6 +516,7 @@ body .hasDatepicker + a, body .hasDatepicker + img {
     padding: 4px 5px;
     right: 0;
     display: inline-block;
+    line-height: 20px;
 }
 body.rtl .hasDatepicker + a, body.rtl .hasDatepicker + img {
     left: 0;

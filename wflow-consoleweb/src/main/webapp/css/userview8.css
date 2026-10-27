@@ -2047,7 +2047,7 @@ body #ui-datepicker-div {
 .buttonFontSize.activeFont {
     color: var(--theme-button-bg, #007bff) !important;
 }
-.largeFontSize #form-canvas *,
+.largeFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls),
 .largeFontSize .fc-view-container *,
 .largeFontSize .userProfile-body-content *,
 .largeFontSize .dataList *,
@@ -2056,7 +2056,7 @@ body #ui-datepicker-div {
     line-height: 25px !important;
 }
 
-.mediumFontSize #form-canvas *,
+.mediumFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls),
 .mediumFontSize .fc-view-container *,
 .mediumFontSize .userProfile-body-content *,
 .mediumFontSize .dataList *,
