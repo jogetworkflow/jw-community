@@ -2249,6 +2249,37 @@ body.quick-nav-shown #builder-quick-nav {
 .boxy-wrapper.property-boxy-wrapper .title-bar .close {
     top:8px;
 }
+#memWarning {   
+    padding: 10px 20px;
+    font-size: 14px;
+}
+body .boxy-wrapper .boxy-inner .title-bar:has(.memWarningTitle) {
+    position: relative;
+    right: 0;
+    padding: 15px 20px;
+    border-bottom: 1px solid #ddd;
+    background-color: transparent;
+    height: unset;
+}
+.boxy-wrapper .title-bar:has(.memWarningTitle) h2 {
+    display: block;
+}
+body table.boxy-wrapper .title-bar:has(.memWarningTitle) a.close {
+    top: 14px !important;
+    right: 15px !important;
+    left: unset !important;
+    font-size: 15px;
+    text-align: right;
+    color: rgba(0,0,0,.45);
+}
+body.rtl table.boxy-wrapper .title-bar:has(.memWarningTitle) a.close {
+    left: 15px !important;
+    right: unset !important;
+}
+body.rtl table.boxy-wrapper:has(.memWarningTitle) {
+    direction: rtl;
+    text-align: right;
+}
 
 /* Popup content */
 body.popupBody {

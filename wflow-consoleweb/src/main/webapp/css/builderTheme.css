@@ -3440,3 +3440,19 @@ body[builder-theme].rtl .property-editor-container:not(.editor-panel-mode) .elem
 body[builder-theme].rtl .property-editor-container:not(.editor-panel-mode) .repeater-row .actions.rowbuttons{
     border-color: var(--theme-border-color-1);
 }
+body .boxy-wrapper .boxy-inner .title-bar:has(.memWarningTitle) {
+    border-bottom: 1px solid var(--theme-border-color-1) !important;
+    background-color: var(--theme-primary-color-1) !important;
+}
+body[builder-theme="dark"] table.boxy-wrapper .title-bar:has(.memWarningTitle) a.close{
+    color: var(--theme-link-color-1);
+}
+body[system-theme="dark"] #memWarning .memUsage {
+    color: var(--theme-border-color-1);
+}
+span.memWarningTitle {
+    color: var(--theme-label-color-2) !important;
+}
+body[builder-theme="dark"] #memWarning .memUsage {
+    color: var(--theme-button-bgcolor-1);
+}
