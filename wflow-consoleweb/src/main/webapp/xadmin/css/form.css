@@ -281,6 +281,14 @@ body .editor-cell select:not([class^=ui]){
     background-color: #fff;
     border-radius: 2px;
 }
+
+body select:not([class^=ui]),
+body .editor-cell select:not([class^=ui]){
+    height: auto;
+    min-height: 30px;
+    line-height: normal;
+}
+
 body input[disabled],
 body input[readonly] {
   cursor: not-allowed;
