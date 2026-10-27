@@ -354,6 +354,7 @@
     font-size:12px;
     font-style:italic;
     color:#888888;
+    clear: both;
 }
 
 .property-input .withPrefix{
@@ -865,7 +866,6 @@ body.rtl .property-input a.elementHelplink{
 body.rtl .pluginConfig .builder-link a.openbuilder,
 body.rtl .pluginConfig .property-input a.elementHelplink{
     left: 50px;
-    top: 10px;
 }
 body.rtl .property-type-selectbox a.builderAddNew{
     margin-right: -15px;
@@ -1575,10 +1575,17 @@ body.rtl .tfiowrapper a.deletepost {
 .builder-link a.openbuilder, .property-input a.elementHelplink{
     position: absolute;
     right: 50px;
-    top: 7px;
+    top: 51%;
+    transform: translateY(-50%);
 }
-.pluginConfig .builder-link a.openbuilder, .pluginConfig .property-input a.elementHelplink{
-    top: 10px;
+.builder-link a.openbuilder{
+    display: flex;
+    align-items: center;
+    line-height: 1;
+    font-size: 13px;
+}
+.builder-link a.openbuilder > i{
+    line-height: 1;
 }
 .pluginConfig .property-input a.elementHelplink {
     font-size: 13px;
@@ -1604,6 +1611,28 @@ body.rtl .builder-view .property-type-selectbox .property-input a.builderAddNew{
 .pluginConfig .property-type-selectbox a.builderAddNew{
     top: 8px;
     margin-left: 8px;
+}
+:is(.pluginConfig, .builder-view) .property-type-selectbox .property-input:not(.hash):has(> a.builderAddNew){
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+}
+body.rtl .builder-view .property-type-selectbox .property-input:not(.hash):has(> a.builderAddNew){
+    flex-direction: row-reverse;
+}
+:is(.pluginConfig, .builder-view) .property-type-selectbox .property-input:not(.hash):has(> a.builderAddNew) > .chosen-container{
+    flex: 1 1 0;
+}
+:is(.pluginConfig, .builder-view) .property-type-selectbox .property-input:not(.hash):has(> a.builderAddNew) > :is(a.builderAddNew, .hashFieldAction){
+    flex: none;
+}
+:is(.pluginConfig, .builder-view) .property-type-selectbox .property-input:not(.hash):has(> a.builderAddNew) > a.builderAddNew{
+    position: static;
+    margin: 0;
+}
+:is(.pluginConfig, .builder-view) .property-type-selectbox .property-input:not(.hash):has(> a.builderAddNew) > :is(.default, .property-input-error){
+    flex-basis: 100%;
 }
 /* field */
 .property-editor-container select {
@@ -1689,6 +1718,49 @@ html .property-editor-container input[disabled] {
     border: 1px solid #ced4da;
     border-radius: 5px;
     transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+.property-editor-container {
+    --property-field-max-width: 378px;
+}
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input:not([type]),
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input[type=text],
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input[type=password],
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input[type=email],
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input[type=url],
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input[type=tel],
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input[type=search],
+.property-editor-container:not(.editor-panel-mode) .property-input:has(.hashFieldAction) > .multiple_option,
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .withPrefix input[type="text"]{
+    width: 100%;
+    min-width: 54%;
+    max-width: var(--property-field-max-width);
+    box-sizing: border-box;
+}
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > .chosen-container{
+    width: 100% !important;
+    min-width: 54%;
+    max-width: var(--property-field-max-width);
+}
+.property-editor-container:not(.editor-panel-mode) .property-input > .hashField {
+    width: 100%;
+    min-width: 54%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > .hashField {
+    max-width: var(--property-field-max-width);
+}
+.property-editor-container:not(.editor-panel-mode) .property-input > .hashField > input{
+    width: 100%;
+    min-width: 100%;
+    box-sizing: border-box;
+}
+.property-editor-container:not(.editor-panel-mode) .property-input:is(:has(> .chosen-container), :has(> .multiple_option), .hash) > .hashFieldAction{
+    margin-right: -30px;
+}
+body.rtl .property-editor-container:not(.editor-panel-mode) .property-input:is(:has(> .chosen-container), :has(> .multiple_option), .hash) > .hashFieldAction{
+    margin-right: 0;
+    margin-left: -30px;
 }
 .property-view .property-editor-container input:not([type]) ~ .assist_icon,
 .property-view .property-editor-container input[type=text] ~ .assist_icon,
