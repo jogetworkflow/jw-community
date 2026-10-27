@@ -1679,17 +1679,6 @@ textarea {
     height: auto;
 }
 
-body.compact-mode .hasDatepicker + a,
-body.compact-mode .hasDatepicker + a + a {
-    top: 7px;
-}
-
-body.compact-mode .label-top .hasDatepicker + a, 
-body.compact-mode .label-top .hasDatepicker + a + a {
-    top: unset;
-    bottom: 6px;
-}
-
 input:not([type]):focus, input[type=text]:focus, input[type=password]:focus, 
 input[type=email]:focus, input[type=url]:focus, input[type=time]:focus, 
 input[type=date]:focus, input[type=datetime]:focus, input[type=datetime-local]:focus, 
@@ -1893,54 +1882,29 @@ input[type=hidden] + .form-cell, .form-cell + .form-cell, .subform-cell + .subfo
 }
 
 /* Numeric Controls Position */
-.numeric_field_control {
-    position: unset;
-}
-
-.numeric_field_controls {
-    row-gap: 10px;
-}
-
-.numeric_field_controls,
-body.compact-mode .numeric_field_controls,
-body.compact-mode .label-top .numeric_field_controls {
-    display: flex;
-    flex-direction: column;
-    transform: translateY(-50%);
-}
-
-.numeric_field_controls,
-body.compact-mode .numeric_field_controls {
-    top: 50%;
-}
-
-.label-top .numeric_field_controls,
-body.compact-mode .label-top .numeric_field_controls {
-    top: unset !important;
-    bottom: calc(0% - 4px) !important;
-}
-
-.numeric_field_controls,
-.label-top .numeric_field_controls {
-    right: 24.55px !important;
-}
-
 body.rtl *:is(
     .numeric_field_controls,
     .label-top .numeric_field_controls
 ) {
-    left: 24.55px;
+    left: 13.55px;
     right: unset !important;
 }
 
 .numeric_field_control.numeric_field_control_decr {
-    margin-top: -5px;
+    margin-top: 5px;
 }
+
 /* End of Numeric Controls Position Styling */
 
 body.largeFontSize #form-canvas input + .numeric_field_controls > .numeric_field_control,
 body.mediumFontSize #form-canvas input + .numeric_field_controls > .numeric_field_control {
     line-height: 15px !important;
+}
+
+.mediumFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.input-group-text):not(.input-group-text > i),
+.mediumFontSize .fc-view-container *, .mediumFontSize .userProfile-body-content *,
+.mediumFontSize .dataList *, .mediumFontSize .ui-html *:not(h1):not(h2):not(h3):not(h4):not(h5) {
+    line-height: 27px !important;
 }
 
 .form-element.multiPagedForm > .page-nav-panel.top {
@@ -2100,13 +2064,6 @@ body.rtl .grid.adgrid .editor-cell .hasDatepicker + a + a {
 .label-top .hasDatepicker + a, 
 .label-top .hasDatepicker + a + a {
     bottom: 10px !important;
-}
-
-body.compact-mode *:is(
-    .label-top .hasDatepicker + a, 
-    .label-top .hasDatepicker + a + a
-) {
-    bottom: 6px !important;
 }
 
 .dataList .filters {
@@ -2612,16 +2569,6 @@ body.rtl .dataList .pagebanner, body.rtl .dataList .exportlinks{
     }
 }
 
-@media screen and (min-width: 767px) {
-    .label-top.form-container .label-left.form-cell .numeric_field_controls {
-        top: 8px;
-    }
-
-    body.compact-mode .label-top.form-container .label-left.form-cell .numeric_field_controls {
-        top: 4px;
-    }
-}
-
 @media screen and (max-width: 767px) {
     body.compact-mode.rtl.horizontal_menu #sidebar .nav:not(.user-menu) > li > a {
        padding: var(--sidebar-category-dropdown-padding) 15px;
@@ -2645,43 +2592,8 @@ body.rtl .dataList .pagebanner, body.rtl .dataList .exportlinks{
         display: none;
     }
 
-    body.compact-mode .numeric_field_controls,
-    body.compact-mode .label-top .numeric_field_controls {
-        bottom: unset;
-    }
-
-    body.compact-mode .numeric_field_controls {
-        top: calc(50% + 18px);
-    }
-
-    body.compact-mode .label-top .numeric_field_controls {
-        top: calc(50% + 12px);
-    }
-
-    body.rtl.compact-mode .label-top .numeric_field_controls {
-        top: calc(50% + 16px);
-    }
-
-    body.compact-mode .hasDatepicker + a, 
-    body.compact-mode .hasDatepicker + a + a {
-        top: unset;
-        bottom: 7px;
-    }
-
     .form-cell > label.label {
         margin-bottom: var(--form-label-spacing);
-    }
-
-    .numeric_field_controls {
-        top: calc(50% + 18px);
-    }
-
-    body.rtl .label-top .numeric_field_controls {
-        top: calc(50% + 16px);
-    }
-
-    body .label-top .numeric_field_controls {
-        top: calc(50% + 12px);
     }
 
     .numeric_field_controls,

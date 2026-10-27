@@ -21,7 +21,7 @@
     color: var(--jgt-btn-primaryColor);
 }
 
-.largeFontSize #form-canvas *,
+.largeFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.input-group-text):not(.input-group-text > i),
 .largeFontSize .fc-view-container *,
 .largeFontSize .userProfile-body-content *,
 .largeFontSize .dataList *,
@@ -63,7 +63,7 @@
     --jgt-upload-lineHeight: var(--line-height);
 }
 
-.mediumFontSize #form-canvas *,
+.mediumFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.input-group-text):not(.input-group-text > i),
 .mediumFontSize .fc-view-container *,
 .mediumFontSize .userProfile-body-content *,
 .mediumFontSize .dataList *,
@@ -110,17 +110,9 @@
     line-height: 1rem !important;
 }
 
-.largeFontSize #form-canvas .hasDatepicker + a + a {
-    padding: 0 1.5rem;
-}
-
 .mediumFontSize #form-canvas .hasDatepicker + a,
 .mediumFontSize #form-canvas .hasDatepicker + a + a {
     line-height: 1rem !important;
-}
-
-.mediumFontSize #form-canvas .hasDatepicker + a + a {
-    padding: 0 1.2rem;
 }
 
 /* Form Label with Icon */

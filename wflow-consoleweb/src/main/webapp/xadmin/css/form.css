@@ -286,8 +286,8 @@ body .editor-cell select:not([class^=ui]),
 .input-group *:is(input, textarea, select) {
     margin-bottom: 0px !important;
 }
-.form-cell:has(.datepicker-wrapper),
-.form-cell:has(.input-group) {
+.form-cell:has(.datepicker-wrapper):not(:has(.input-group)) .datepicker-wrapper,
+.form-cell:has(.input-group) .input-group{
     margin-bottom: 15px;
 }
 .input-group > .input-group-text + * {
@@ -300,6 +300,14 @@ body .editor-cell select:not([class^=ui]),
 .form-cell > label.label + .ui-screen-hidden + *:is(.input-group, .datepicker-wrapper), 
 .subform-cell > label.label + .ui-screen-hidden + *:is(.input-group, .datepicker-wrapper) {
     max-width: 70%;
+    width: 50%;
+    min-width: 50%;
+}
+.label-top > label.label + *:is(.input-group, .datepicker-wrapper),
+.label-top > label.label + .ui-screen-hidden + *:is(.input-group, .datepicker-wrapper) {
+    width: 100%;
+    max-width: 100%;
+    float: none;
 }
 @media screen and (max-width: 480px) {
     .form-cell > label.label + *:is(.input-group, .datepicker-wrapper), 
@@ -715,7 +723,6 @@ body .sigPad .pad:hover{
 
 /* datepicker */
 .hasDatepicker + a, .hasDatepicker + a + a {
-    position: relative;
     padding: 2px 5px;
     display: inline-block;
     cursor: pointer;
@@ -723,24 +730,34 @@ body .sigPad .pad:hover{
     right: -0.5rem;
     z-index: 1;
 }
-body.rtl .hasDatepicker + a, body.rtl .hasDatepicker + a + a{
-    left: unset;
-    right: 5px !important; 
-}
 body .hasDatepicker + a + a {
     padding: 2px 5px;
-}
-body.mediumFontSize .hasDatepicker + a, body.mediumFontSize .hasDatepicker + a + a {
-    right: -1.4rem;
 }
 body.mediumFontSize .hasDatepicker + a + a {
     right: 0.3rem;
 }
-body.largeFontSize .hasDatepicker + a, body.largeFontSize .hasDatepicker + a + a {
-    right: -1.8rem;
-}
 body.largeFontSize .hasDatepicker + a + a {
     right: 0;
+}
+body.rtl.mediumFontSize .hasDatepicker + a + a {
+    left: 0.3rem !important;
+    right: unset !important;
+}
+body.rtl.largeFontSize .hasDatepicker + a + a {
+    left: 0 !important;
+    right: unset !important;
+}
+/* RTL date inputs keep direction:ltr, so the template's logical input-group borders land on the wrong sides; restate them logically (start = left on this ltr input) so the cascade can override them */
+body.rtl .input-group:has(input.hasDatepicker) > .datepicker-wrapper > input.hasDatepicker {
+    border-inline-start: 1px solid #e6e6e6;
+    border-inline-end: none;
+    border-start-start-radius: 2px;
+    border-end-start-radius: 2px;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+body.rtl .input-group:has(input.hasDatepicker) > .datepicker-wrapper > input.hasDatepicker.popup-picker {
+    border-inline-start-color: #2B83FF;
 }
 body input.hasDatepicker {
     width: 50%;
@@ -1121,6 +1138,25 @@ body.rtl #content .password-input-wrapper button.password-toggle {
     left: 2em;
 }
 
+body .numeric_field_wrapper > input {
+    width: 100%;
+}
+
+.numeric_field_wrapper{
+    width: 50%;
+}
+
+.label-top.form-cell .numeric_field_wrapper input,
+.label-top.subform-cell .numeric_field_wrapper input,
+form.label-top .form-cell:not(.label-left) .numeric_field_wrapper input,
+form.label-top .subform-cell:not(.label-left) .numeric_field_wrapper input {
+	width: 100% !important;
+}
+
+.password-container {
+    width: 50%;
+}
+
 @media screen and (max-width: 480px) {
     body .form-container input:not([type]),
     body .form-container input[type=text],
@@ -1162,9 +1198,6 @@ body.rtl #content .password-input-wrapper button.password-toggle {
     body #form-canvas #section-actions{
         padding-left: 0px;
     }
-    body #form-canvas .hasDatepicker{
-        width: calc(100% - 43px);
-    }
     body.rtl #form-canvas div.form-cell .label {
         text-align: right;
     }
@@ -1201,7 +1234,7 @@ body.rtl .form-edit-btn{
 
 /* numeric field */
 .numeric_field_controls {top: -1px;}
-.label-top .numeric_field_controls {bottom: 49px; top: auto;}
+.label-top .numeric_field_controls {bottom: 49px;}
 @media (max-width: 768px) {
     .numeric_field_controls {bottom: auto; top: -1px; right: auto;}
 }
@@ -1274,6 +1307,7 @@ body.rtl .subform-cell > label.label:has(+ select:focus) > i{
 body #form-canvas .label-top .label {
     text-align: left;
 }
+
 .label-top.form-cell > label.label + .hasDatepicker,
 .label-top.subform-cell > label.label + .hasDatepicker,
 .label-top.form-cell > label.label + .ui-screen-hidden + .hasDatepicker,
