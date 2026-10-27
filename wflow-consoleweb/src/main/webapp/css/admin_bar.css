@@ -424,8 +424,11 @@ body.rtl #quickOverlayFrameDiv {
     display: inline-block;
     font-size: 10px;
     padding: 0px;
-    line-height: 14px;
+    line-height: 16px;
     width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .quickEdit:hover, #navigation .quickEdit:hover, #navigation .quickEdit a:hover, #form-canvas .quickEdit:hover, .adminBarButton:hover {
     background: lightgreen;

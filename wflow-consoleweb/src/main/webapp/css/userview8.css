@@ -1724,7 +1724,7 @@ body.rtl .InformationTileComponent .mb-1 {
 /* quick edit & analyzer */
 .quickEdit, #form-canvas .quickEdit{
     position: absolute;
-    z-index: 3;
+    z-index: 4;
 }
 /* Fix for analyzer-label located in #main in RTL */
 body.rtl div#page > div#main div#content > div.analyzer-label {
