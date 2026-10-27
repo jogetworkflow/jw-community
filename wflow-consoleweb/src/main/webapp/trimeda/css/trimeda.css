@@ -1675,6 +1675,10 @@ body.compact-mode select {
     padding-bottom: var(--input-padding-y) !important;
 }
 
+.form-cell select{
+    height: auto;
+}
+
 textarea {
     height: auto;
 }
