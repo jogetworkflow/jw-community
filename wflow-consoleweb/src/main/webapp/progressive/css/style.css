@@ -1932,7 +1932,7 @@ button.delete_btn {
     }
 }
 
-.largeFontSize #form-canvas *,
+.largeFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.hasDatepicker + a):not(.input-group-text):not(.input-group-text > i),
 .largeFontSize .fc-view-container *,
 .largeFontSize .userProfile-body-content *,
 .largeFontSize .dataList *,
@@ -1941,13 +1941,24 @@ button.delete_btn {
     line-height: 25px !important;
 }
 
-.mediumFontSize #form-canvas *,
+.mediumFontSize #form-canvas *:not(.numeric_field_control):not(.numeric_field_controls):not(.hasDatepicker + a):not(.input-group-text):not(.input-group-text > i),
 .mediumFontSize .fc-view-container *,
 .mediumFontSize .userProfile-body-content *,
 .mediumFontSize .dataList *,
 .mediumFontSize .ui-html *:not(h1):not(h2):not(h3):not(h4):not(h5){
     font-size: 17px !important;
     line-height: 20px !important;
+}
+
+.largeFontSize #form-canvas .numeric_field_control,
+.largeFontSize #form-canvas .numeric_field_control img,
+.mediumFontSize #form-canvas .numeric_field_control,
+.mediumFontSize #form-canvas .numeric_field_control img{
+    line-height: 12px !important;
+}
+
+.numeric_field_controls {
+    top: 45% !important;
 }
 
 /*Priority Menu*/

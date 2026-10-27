@@ -136,16 +136,6 @@ body .subform-cell > .subform-container.has-frame, .form-cell > .subform-contain
     top: auto;
     bottom: 0.5rem;
 }
-/* Top-label for M-Size in Normal Mode*/
-.mediumFontSize .label-top .hasDatepicker + a, .mediumFontSize .label-top .hasDatepicker + a + a {
-    top: auto;
-    bottom: 0.7rem;
-}
-/* Top-label for L-Size in Normal Mode*/
-.largeFontSize .label-top .hasDatepicker + a, .largeFontSize .label-top .hasDatepicker + a + a {
-    top: auto;
-    bottom: 1rem;
-}
 
 /*Consistent datepicker icon spacing for M Font Size*/
 .mediumFontSize .hasDatepicker + a + a {
@@ -1426,17 +1416,6 @@ body.rtl .grid.adgrid .editor-cell .hasDatepicker + a + a{
     }
 }
 
-@media screen and (min-width: 767px) {
-    .label-top.form-container .label-left.form-cell .hasDatepicker + a{
-        top: 0.563rem;
-        bottom: unset;
-    }   
-    
-    .label-top.form-container .label-left.form-cell .hasDatepicker + a + a{
-        top: 0.625rem;
-    }
-}
-
 @media screen and (max-width: 39.9375em) {
     .grid table td,
     .grid table tr.grid-row + tr.grid-row {
@@ -1522,14 +1501,52 @@ body.rtl table:not(.ui-datepicker-calendar) * {
 }
 
 /* numeric field */
-.numeric_field_controls {display:inline-block; position:absolute;}
-.label-top .numeric_field_controls {right: 15px; bottom: 35px;}
-body.compact-mode .numeric_field_controls {top: -4px;}
-body.compact-mode .label-top .numeric_field_controls {top:auto; bottom: 32px;}
-body.rtl .label-top .numeric_field_controls {left: 15px; right: auto;}
-.numeric_field_control {position: absolute; top: 5px; right: 10px; font-size:10px; cursor: pointer;}
-body.rtl .numeric_field_control {left:10px; right:auto;}
-.numeric_field_control.numeric_field_control_decr {top: 15px;} 
+.numeric_field_controls {
+    display: inline-block;
+    position: absolute;
+}
+
+.label-top .numeric_field_controls {
+    right: 15px;
+}
+
+body.rtl .label-top .numeric_field_controls {
+    left: 15px;
+    right: auto;
+}
+
+.numeric_field_control {
+    position: absolute;
+    top: 5px;
+    right: 10px;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.numeric_field_control {
+    position: absolute;
+    top: 5px;
+    right: 10px;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.numeric_field_control img {
+    width: 12px;
+    height: 12px;
+    max-width: fit-content;
+    min-width: fit-content;
+    max-height: fit-content;
+    min-height: fit-content;
+}
+
+body.rtl .numeric_field_control {
+    left: 10px;
+    right: auto;
+}
+.numeric_field_control.numeric_field_control_decr {
+    top: 15px;
+}
 .numeric_field_control img {
     width: 12px;
     height: 12px;
@@ -1540,7 +1557,6 @@ body.rtl .numeric_field_control {left:10px; right:auto;}
 }
 @media (max-width: 767px) {
     .numeric_field_controls {right: auto; bottom: 35px;}
-    body.compact-mode .numeric_field_controls {top:auto; bottom: 32px;}
     body.rtl .numeric_field_controls {left: auto; right: auto;}
 }
 .form-cell > label.label.withIcon > i,
@@ -1589,19 +1605,6 @@ body.rtl .subform-cell:has(input:focus-visible) > label.label.withIcon > i{
     border-left-style: none;
     border-right-color: var(--theme-primary, var(--theme-color3, #007bff));
     border-left-color: unset;
-}
-.form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.form-cell > label.label.withIcon + .ui-screen-hidden + *,
-.subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-left: 40px;
-}   
-body.rtl .form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .form-cell > label.label.withIcon + .ui-screen-hidden + *,
-body.rtl .subform-cell > label.label.withIcon + .ui-screen-hidden + * {
-    padding-right: 40px;
-    padding-left: 12px;
 }
 .label-top .form-cell:not(.label-left) > label.label.withIcon > i,
 .label-top .subform-cell:not(.label-left) > label.label.withIcon > i{

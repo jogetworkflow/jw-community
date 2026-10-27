@@ -478,47 +478,6 @@ body.rtl .adgrid .datapicker-native.ui-screen-hidden.ios.manual{
 .trigger:hover, .close-icon:hover{
     opacity: 0.8;
 }
-/*Consistent datepicker icon spacing for M Font Size*/
-.mediumFontSize .hasDatepicker + a, .mediumFontSize .hasDatepicker + a + a{
-    top: 6px;
-}
-.mediumFontSize .hasDatepicker + a + a {
-    right: 1.8rem;
-}
-/*Consistent datepicker icon spacing for L Font Size*/
-.largeFontSize .hasDatepicker + a, .largeFontSize .hasDatepicker + a + a{
-    top: 3px;
-}
-.largeFontSize .hasDatepicker + a + a {
-    right: 2rem;
-}
-
-/*Consistent datepicker icon spacing for M Font Size*/
-body.rtl.mediumFontSize .hasDatepicker + a + a {
-    right: auto;
-    left: 1.8rem;
-}
-/*Consistent datepicker icon spacing for L Font Size*/
-body.rtl.largeFontSize .hasDatepicker + a + a {
-    right: auto;
-    left: 2rem;
-}
-
-/* Top-label for S-Size in Normal Mode*/
-.label-top .hasDatepicker + a, .label-top .hasDatepicker + a + a {
-    top: auto;
-    bottom: 1rem;
-}
-/* Top-label for M-Size in Normal Mode*/
-.mediumFontSize .label-top .hasDatepicker + a, .mediumFontSize .label-top .hasDatepicker + a + a {
-    top: auto;
-    bottom: 1.3rem;
-}
-/* Top-label for L-Size in Normal Mode*/
-.largeFontSize .label-top .hasDatepicker + a, .largeFontSize .label-top .hasDatepicker + a + a {
-    top: auto;
-    bottom: 1.5rem;
-}
 
 @media screen and (max-width: 480px) {
     /*Icon position for small font size*/
@@ -1124,6 +1083,13 @@ body.rtl .form-edit-btn{
   width: 70%;
   float: left;
 }
+body.rtl .numeric_field_wrapper {
+  float: right !important;
+}
+/* inside an icon input-group the wrapper's bottom margin makes the group (and its icon box) taller than the input */
+.input-group > .numeric_field_wrapper {
+  margin-bottom: 0;
+}
 body .numeric_field_wrapper > input {
   margin: 0px !important;
 }
@@ -1158,19 +1124,6 @@ body.rtl .form-cell > label.label.withIcon > i,
 body.rtl .subform-cell > label.label.withIcon > i{
     left: -35px;
     right: unset;
-}
-.form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.form-cell > label.label.withIcon + .ui-screen-hidden + *,
-.subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-left: 40px;
-}   
-body.rtl .form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .form-cell > label.label.withIcon + .ui-screen-hidden + *,
-body.rtl .subform-cell > label.label.withIcon + .ui-screen-hidden + * {
-    padding-right: 40px;
-    padding-left: 12px;
 }
 .label-top .form-cell:not(.label-left) > label.label.withIcon > i,
 .label-top .subform-cell:not(.label-left) > label.label.withIcon > i{
@@ -1259,19 +1212,6 @@ body.rtl .form-cell > label.label.withIcon > i,
 body.rtl .subform-cell > label.label.withIcon > i{
     left: -35px;
     right: unset;
-}
-.form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.form-cell > label.label.withIcon + .ui-screen-hidden + *,
-.subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-left: 40px;
-}
-body.rtl .form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .form-cell > label.label.withIcon + .ui-screen-hidden + *,
-body.rtl .subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-right: 40px;
-    padding-left: 12px;
 }
 .label-top .form-cell:not(.label-left) > label.label.withIcon > i,
 .label-top .subform-cell:not(.label-left) > label.label.withIcon > i{

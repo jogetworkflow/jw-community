@@ -1864,19 +1864,6 @@ body.rtl .subform-cell > label.label.withIcon > i{
     left: -50px;
     right: unset;
 }
-.form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-.form-cell > label.label.withIcon + .ui-screen-hidden + *,
-.subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-left: 45px;
-}   
-body.rtl .form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .form-cell > label.label.withIcon + .ui-screen-hidden + *,
-body.rtl .subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-right: 45px;
-    padding-left: 12px;
-}
 .label-top .form-cell:not(.label-left) > label.label.withIcon > i,
 .label-top .subform-cell:not(.label-left) > label.label.withIcon > i{
    right: unset;

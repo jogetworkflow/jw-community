@@ -366,14 +366,6 @@ body.rtl .subform-cell > label.label.withIcon > i{
     right: unset;
 } 
 
-body.rtl .form-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .subform-cell > label.label.withIcon + *:not(.ui-screen-hidden),
-body.rtl .form-cell > label.label.withIcon + .ui-screen-hidden + *,
-body.rtl .subform-cell > label.label.withIcon + .ui-screen-hidden + *{
-    padding-right: 45px;
-    padding-left: 12px;
-}
-
 body.rtl .label-top .form-cell:not(.label-left) > label.label.withIcon > i,
 body.rtl .label-top .subform-cell:not(.label-left) > label.label.withIcon > i{
     left:unset;
