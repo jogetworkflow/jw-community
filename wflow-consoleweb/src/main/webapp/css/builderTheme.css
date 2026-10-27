@@ -65,7 +65,7 @@ body[builder-theme] .nav-tabs {
     border-bottom: 0px solid var(--theme-border-color-1);
 }
 body[builder-theme] #diagram-grid .entity-container {
-    background-color: var(--white);
+    background-color: #fff;
 }
 body[builder-theme] div.guider_content > div.guider_buttons > a:nth-child(2){
     background-color: #007bff;
@@ -2457,13 +2457,10 @@ body[builder-theme='dark'] .components-list li ol li {
     border: 1px solid var(--theme-border-color-1);
     opacity: 1;
 }
-body[builder-theme='dark'] drag-elements-sidepane ul > li.header + li.header {
-    border-top: 1px solid var(--theme-border-color-1);
-}
 body[builder-theme='dark'] #quick-nav-bar:not(.active) #builder-menu ul.app_tools li a {
     color: #ced4da;
 }
-body[builder-theme='dark'] .drag-elements-sidepane ul > li.header + li.header {
+body[builder-theme='dark'] .drag-elements-sidepane ul > li.header:not(.page_components_palette) + li.header {
     border-top: 1px solid var(--theme-border-color-1);
 }
 body[builder-theme='dark']#cbuilder.quick-nav-shown #bottom-panel {
