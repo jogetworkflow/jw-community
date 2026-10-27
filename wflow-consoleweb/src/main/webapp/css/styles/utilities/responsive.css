@@ -1158,12 +1158,20 @@
     .search_filter_popup .filters .filter-cell input[type="submit"],
     .dataList .filters input:not([type="checkbox"]),
     .dataList .filters select,
-    .dataList .filters textarea {
+    .dataList .filters textarea,
+    .dataList  .filters .filter-cell> .multiselect-native-select>.btn-group,
+    .dataList  .filters .filter-cell> .multiselect-native-select>.btn-group>button,
+    .dataList  .filters .filter-cell> .multiselect-native-select>.btn-group>.dropdown-menu.show {
         display: block !important;
         width: 100% !important;
         vertical-align: bottom !important;
+        float: none;
     }
 
+    .dataList .filters .filter-cell> .multiselect-native-select>.btn-group>.dropdown-menu.show {
+        max-width: 100%;
+    }
+    
     .filter_form:not(.popup) .filters .filter-cell .input-group,
     .search_filter_popup .filters .filter-cell .input-group {
         width: 100% !important;
@@ -1199,8 +1207,9 @@
         border-top: 1px solid #ddd;
     }
 
-    .filter_form:not(.popup) .filters .filter-cell input,
-    .search_filter_popup .filters .filter-cell input {
+    .filter_form:not(.popup) .filters .filter-cell > input,
+    .search_filter_popup .filters .filter-cell > input,
+    .dataList .filters .filter-cell input.hasDatepicker {
         margin: 0px !important;
         padding-inline: 12px !important;
     }
@@ -1224,7 +1233,7 @@
         position: absolute !important;
         top: 50% !important;
         transform: translateY(-50%) !important;
-        inset-inline-end: 1px !important;
+        inset-inline-end: 2px !important;
         inset-inline-start: unset !important;
     }
 
@@ -1232,7 +1241,7 @@
         position: absolute !important;
         top: 50% !important;
         transform: translateY(-50%) !important;
-        inset-inline-end: 25px !important;
+        inset-inline-end: 22px !important;
         inset-inline-start: unset !important;
     }
 

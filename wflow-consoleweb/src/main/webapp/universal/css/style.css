@@ -1881,3 +1881,6 @@ body #form-canvas .subform-section:not(#section-actions):has(.form-section-title
     padding-left: 30px;
     padding-right: 0px;
 }
+body.rtl .filter-cell input.hasDatepicker {
+    padding-right: 2px !important;
+}

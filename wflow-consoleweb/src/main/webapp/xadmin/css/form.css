@@ -786,20 +786,25 @@ body .adgrid input.hasDatepicker {
     max-width: 75%;
 }
 body .filter-cell .hasDatepicker + a, body .filter-cell .hasDatepicker + img {
-    right: auto;
-    margin-left: -21px;
+    position: absolute;
+    top: 14px;
+    transform: translateY(-50%);
+    right: 2px;
+    left: auto;
+    margin-left: 0;
 }
 body.rtl .filter-cell .hasDatepicker + a, body.rtl .filter-cell .hasDatepicker + img {
-    left: auto;
-    margin-left: auto;
-    margin-right: -21px;
+    left: 2px;
+    right: auto !important;
+    margin-left: 0;
+    margin-right: 0;
 }
 body .filter-cell input.hasDatepicker {
     padding-right: 40px;
 }
 body.rtl .filter-cell input.hasDatepicker {
     padding-left: 40px;
-    padding-right: auto;
+    padding-right: 10px !important;
 }
 body .hasDatepicker + a + .close-icon:after {
     bottom: auto;

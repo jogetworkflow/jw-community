@@ -2051,3 +2051,6 @@ body.rtl .card-header .header-tag {
 body.rtl .InformationTileComponent small {
     float:left !important;
 }
+body.rtl .filter-cell input.hasDatepicker {
+    padding-right: 1px !important;
+}

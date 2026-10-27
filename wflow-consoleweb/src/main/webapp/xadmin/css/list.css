@@ -54,7 +54,19 @@ body .dataList .filters .filter-cell:last-child:after{
     pointer-events: none;
 }
 .filter-cell .hasDatepicker + a, .filter-cell .hasDatepicker + a + a {
-    top: 5px;
+    top: 6px;
+}
+body .filter-cell .hasDatepicker + a + a {
+    right: 19px;
+}
+body.rtl .filter-cell .hasDatepicker + a + a{
+    right: unset;
+    left: 19px;
+}
+body .filter-cell .multiselect-native-select > .btn-group > button.multiselect.dropdown-toggle {
+    min-width: 0;
+    max-width: none;
+    margin-bottom: 0;
 }
 .x-admin-sm body .dataList table {
     font-size: 12px;
@@ -316,4 +328,9 @@ body.rtl .form-check-input {
     body.rtl .dataList .filters .filter-cell input[type=submit] {
         float: right !important;
     }
+
+    body .filter-cell .hasDatepicker + a + a {
+        inset-inline-end: 20px !important;
+    }
+
 }

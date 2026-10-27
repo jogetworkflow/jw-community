@@ -52,8 +52,10 @@ body .dataList .pagelinks a:hover {
     color: @buttonBackground;
     border-color: @buttonBackground;
 }
-body .dataList .filters .filter-cell input[type=submit]{
-    color: transparent !important;
+@media(min-width:768px) {
+    body .dataList .filters .filter-cell input[type=submit]{
+        color: transparent !important;
+    }
 }
 body .dataList .filters .filter-cell:last-child:after{
     color: @buttonColor;
