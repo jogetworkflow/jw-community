@@ -8,6 +8,7 @@
 .dropzone.dz-drag-hover { border-style: solid; }
 .dropzone.dz-drag-hover .dz-message { opacity: 0.5; }
 .dropzone .dz-message { text-align: center; margin: 10px 0; }
+.dropzone .form-fileupload-value { margin: 0; }
 @-webkit-keyframes progress-bar-stripes {
   from {
     background-position: 40px 0;

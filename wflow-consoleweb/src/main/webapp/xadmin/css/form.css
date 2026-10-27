@@ -391,6 +391,9 @@ body .dropzone .dz-message{
     color:#a1a1a1;
     margin: 5px 0;
 }
+body #content .dropzone .form-fileupload-value{
+    margin: 0;
+}
 body .filter-cell input:not([type]),
 body .filter-cell input[type=text],
 body .filter-cell input[type=password],
