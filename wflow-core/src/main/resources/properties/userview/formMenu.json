@@ -74,8 +74,8 @@
             label : ''
         }],
         control_field: 'readonly',
-        control_value: 'Yes',
-        control_use_regex: 'false'
+        control_value: 'Yes|readonly',
+        control_use_regex: 'true'
     },
     {
         name : 'editButtonLabel',
