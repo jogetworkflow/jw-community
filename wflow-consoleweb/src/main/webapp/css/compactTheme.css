@@ -292,6 +292,12 @@ body.compact-mode .subform-cell > label.label{
     padding-top: 3px;
 }
 
+/* match the label's top padding so read-only values, options and custom HTML align with it */
+body.compact-mode .form-container .form-cell > .form-cell-value,
+body.compact-mode .form-container .subform-cell > .subform-cell-value{
+    padding-top: 3px;
+}
+
 body.compact-mode .form-section + .form-section.no_label:not(#section-actions),
 body.compact-mode .subform-section + .subform-section.no_label:not(#section-actions){
     margin-top: -10px;
