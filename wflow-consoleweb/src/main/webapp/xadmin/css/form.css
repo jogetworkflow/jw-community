@@ -1236,6 +1236,12 @@ body.rtl .form-edit-btn{
 .form-cell-value label:has(input[type="radio"]),
 .subform-cell-value label:has(input[type="radio"]){
     line-height: 1.5;
+    margin-bottom: 5px;
+}
+/* keep the radio icon from taking the 1.5 line height, which made radio rows taller than checkbox rows */
+body .form-cell-value label > input[type="radio"] + i:after,
+body .subform-cell-value label > input[type="radio"] + i:after{
+    line-height: 1;
 }
 
 /* numeric field */
