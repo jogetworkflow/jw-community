@@ -35,6 +35,7 @@ public class DataListExcelWriter {
     Map<Color, XSSFCellStyle> customStyles = new HashMap<Color, XSSFCellStyle>();
     Map<String, XSSFCellStyle> formatStyles = new HashMap<>();
     Map<Integer, String> colPreferences = new HashMap<>();
+    Map<Integer, String[]> colAffixes = new HashMap<>();
     Integer rowNo = null;
     Integer colNo = null;
     Integer totalColumnNumber = 0;
@@ -60,6 +61,16 @@ public class DataListExcelWriter {
      */
     public void setColumnPreference(int col, String pref) {
         colPreferences.put(col, pref);
+    }
+
+    /**
+     * Set the prefix and postfix a column's form field adds to its values.
+     * @param col     zero-based column index
+     * @param prefix  the configured prefix, e.g. {@code "Ringgit "}; may be {@code null}
+     * @param postfix the configured postfix, e.g. {@code " units"}; may be {@code null}
+     */
+    public void setColumnAffixes(int col, String prefix, String postfix) {
+        colAffixes.put(col, new String[]{ prefix, postfix });
     }
 
     /**
@@ -179,7 +190,10 @@ public class DataListExcelWriter {
         } else {
             String str        = escapeColumnValue(value);
             String preference = colPreferences.get(cell.getColumnIndex());
-            Object[] parsed   = parseNumericValue(str, preference);
+            String[] affixes  = colAffixes.get(cell.getColumnIndex());
+            Object[] parsed   = (affixes != null)
+                                ? parseNumericValue(str, preference, affixes[0], affixes[1])
+                                : parseNumericValue(str, preference);
             XSSFCellStyle formatStyle = (parsed != null)
                                         ? getOrCreateFormatStyle((String) parsed[1])
                                         : null;
@@ -216,6 +230,8 @@ public class DataListExcelWriter {
      *   <li>Leading-zero strings: {@code 0123}, {@code -0123}, {@code ID0123}</li>
      *   <li>Strings with spaces inside the numeric portion: {@code 123 456}</li>
      *   <li>IP-like patterns without Euro preference: {@code 123.123.123}</li>
+     *   <li>Alphanumeric text: {@code test 123}, {@code bug 525}, {@code ID123}</li>
+     *   <li>Word prefixes/suffixes on a column with no number style: {@code RM 1,234}</li>
      * </ul>
      *
      * @param strValue   the escaped string value of the cell
@@ -223,6 +239,22 @@ public class DataListExcelWriter {
      * @return {@code Object[]{Double value, String excelFormat}} or {@code null}
      */
     protected Object[] parseNumericValue(String strValue, String preference) {
+        return parseNumericValue(strValue, preference, null, null);
+    }
+
+    /**
+     * Same as {@link #parseNumericValue(String, String)}, but also accepts the
+     * prefix and postfix the column's form field is configured with, whatever
+     * their length.
+     *
+     * @param strValue          the escaped string value of the cell
+     * @param preference        {@code "us"}, {@code "euro"}, or {@code null}
+     * @param configuredPrefix  the field's configured prefix, or {@code null}
+     * @param configuredPostfix the field's configured postfix, or {@code null}
+     * @return {@code Object[]{Double value, String excelFormat}} or {@code null}
+     */
+    protected Object[] parseNumericValue(String strValue, String preference,
+                                         String configuredPrefix, String configuredPostfix) {
         if (strValue == null || strValue.trim().isEmpty()) return null;
 
         String  s = strValue.trim();
@@ -247,6 +279,16 @@ public class DataListExcelWriter {
         String  prefix = s.substring(0, numStart);
         String  num = s.substring(numStart, lastDigit + 1);
         String  suffix = s.substring(lastDigit + 1);
+
+        // Text around the digits only counts as numeric context when it is a
+        // currency symbol or a unit. Anything else means the value is ordinary
+        // alphanumeric text such as "test 123" or "bug 525", which has to be
+        // written to the cell exactly as it is. A word is only read as a currency
+        // code or a unit on a column the form declares numeric, since "bug 525"
+        // is otherwise indistinguishable from "RM 1,234".
+        boolean isConfigured = StringUtils.isNotBlank(preference);
+        if (!isNumericAffix(prefix, isConfigured, configuredPrefix)
+                || !isNumericAffix(suffix, isConfigured, configuredPostfix)) return null;
         boolean hasContext = !prefix.isEmpty() || !suffix.isEmpty();
 
         // Embedded spaces inside the number part make it unparseable
@@ -304,6 +346,48 @@ public class DataListExcelWriter {
         }
 
         return new Object[]{ value, buildExcelFormat(format, prefix, suffix) };
+    }
+
+    /**
+     * The longest prefix or suffix still treated as a currency symbol or unit.
+     */
+    private static final int MAX_AFFIX_LENGTH = 3;
+
+    /**
+     * Test whether the text next to the digits is a currency symbol or a unit
+     * rather than part of an alphanumeric value.
+     *
+     * <p>A symbol always qualifies as long as it is short and holds no digits
+     * ({@code "$100"}, {@code "1,234 %"}). A word such as {@code "RM"} or
+     * {@code "kg"} qualifies only on a column the form declares numeric, and
+     * only when it is spaced away from the digits — without that declaration
+     * {@code "bug 525"} reads exactly like {@code "RM 1,234"}, and guessing
+     * would silently drop the letters from the exported value.
+     *
+     * <p>The prefix or postfix the field itself is configured with always
+     * qualifies on such a column, however long it is ({@code "Ringgit "},
+     * {@code " units"}), since the field adds it to every value it stores.
+     *
+     * @param affix        the prefix or suffix, empty when the value starts or
+     *                     ends with the number
+     * @param allowLetters whether the column carries an explicit number style
+     * @param configured   the prefix or postfix configured on the field, or
+     *                     {@code null}
+     */
+    private boolean isNumericAffix(String affix, boolean allowLetters, String configured) {
+        String token = affix.trim();
+        if (token.isEmpty()) return true;
+        if (allowLetters && configured != null && token.equals(configured.trim())) return true;
+        if (token.length() > MAX_AFFIX_LENGTH) return false;
+
+        boolean hasLetter = false;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            if (Character.isDigit(c) || Character.isWhitespace(c)) return false;
+            if (Character.isLetter(c)) hasLetter = true;
+        }
+        // A word has to be declared numeric and spaced away from the number
+        return !hasLetter || (allowLetters && token.length() < affix.length());
     }
 
     /** 

@@ -85,6 +85,12 @@ public class CustomExcelHssfView implements BinaryExportView {
      */
     private Map<Integer, String> colPreferences = new HashMap<>();
 
+    /**
+     * Column index → the {prefix, postfix} its form element is configured
+     * with, populated alongside {@link #colPreferences}.
+     */
+    private Map<Integer, String[]> colAffixes = new HashMap<>();
+
    /**
      * @see org.displaytag.export.ExportView#setParameters(TableModel, boolean, boolean, boolean)
      */
@@ -141,6 +147,7 @@ public class CustomExcelHssfView implements BinaryExportView {
             String columnHeader = null;
             
             colPreferences.forEach(writer::setColumnPreference);
+            colAffixes.forEach((col, affixes) -> writer.setColumnAffixes(col, affixes[0], affixes[1]));
             if (this.header) {
                 // Create an header row
                 writer.createNewRow();
@@ -229,7 +236,8 @@ public class CustomExcelHssfView implements BinaryExportView {
     /**
      * Walk each DataList column and look up the matching form element.
      * If the element carries a {@code "style"} property ("us" or "euro"), store
-     * that as a column preference so the writer can resolve ambiguous numbers.
+     * that as a column preference so the writer can resolve ambiguous numbers,
+     * together with its configured prefix and postfix.
      */
     private void loadColumnStylePreferences(DataListColumn[] columns) {
         try {
@@ -259,6 +267,8 @@ public class CustomExcelHssfView implements BinaryExportView {
                 String style = el.getPropertyString("style");
                 if (StringUtils.isNotBlank(style)) {
                     colPreferences.put(i, style.toLowerCase());
+                    colAffixes.put(i, new String[]{ el.getPropertyString("prefix"),
+                                                    el.getPropertyString("postfix") });
                 }
             }
         } catch (Exception e) {
