@@ -4906,7 +4906,7 @@ public class WorkflowManagerImpl implements WorkflowManager {
             sc = connect();
 
             WfAssignment a = getSharkAssignment(sc, activityId);
-            if (!JSPClientUtilities.isMine(sc, a)) {
+            if (a == null) { // getSharkAssignment already allows the assignee and valid delegates (replacement users)
                 throw new Exception("I don't own activity " + activityId);
             }
 
@@ -4956,7 +4956,7 @@ public class WorkflowManagerImpl implements WorkflowManager {
             sc = connect();
 
             WfAssignment a = getSharkAssignment(sc, activityId);
-            if (!JSPClientUtilities.isMine(sc, a)) {
+            if (a == null) { // getSharkAssignment already allows the assignee and valid delegates (replacement users)
                 throw new Exception("I don't own activity " + activityId);
             }
 
