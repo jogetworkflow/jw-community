@@ -4657,6 +4657,42 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
         }
         return result;
     }
+
+    /**
+     * Reassigns the assignment to the current user if the assignee is not the current user.
+     * No-op for a system/anonymous thread, to avoid misattributing the performer.
+     * @param sc
+     * @param wfa
+     * @param activityId
+     * @return true if the assignment is reassigned
+     * @throws Exception
+     */
+    protected boolean reassignToCurrentUser(SharkConnection sc, WfAssignment wfa, String activityId) throws Exception {
+        String username = getWorkflowUserManager().getCurrentUsername();
+        if (WorkflowUserManager.ROLE_SYSTEM.equals(username) || WorkflowUserManager.ROLE_ANONYMOUS.equals(username)) {
+            return false;
+        }
+        WfResource assignee = wfa.assignee();
+        String originalUsername = assignee.resource_key();
+        if (!username.equals(originalUsername)) {
+            String processId = wfa.activity().container().key();
+            WfResource res = sc.getResource(username);
+            if (res == null) {
+                WMSessionHandle sessionHandle = sc.getSessionHandle();
+                CustomWfResourceImpl.createResource(sessionHandle, username);
+                res = sc.getResource(username);
+            }
+            wfa.set_assignee(res);
+
+            // The assignment may be cached under either user while delegation is active.
+            SharkUtil.removeCacheWorkflowAssignment(processId, activityId, originalUsername);
+            SharkUtil.removeCacheWorkflowAssignment(processId, activityId, username);
+
+            WorkflowUtil.addAuditTrail(this.getClass().getName(), "assignmentReassignUser", activityId, new Class[]{activityId.getClass()}, new Object[]{activityId}, null);
+            return true;
+        }
+        return false;
+    }
     
     /**
      * Complete an assignment (for the current user) while setting workflow variable values
@@ -4672,8 +4708,10 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
         try {
             sc = connect();
             WfAssignment wfa = getSharkAssignment(sc, activityId);
+            reassignToCurrentUser(sc, wfa, activityId);
+
             WfProcess process = wfa.activity().container();
-            long timeout = getProcessAsyncTimeout(process.manager().name(), process.key(), activityId);            
+            long timeout = getProcessAsyncTimeout(process.manager().name(), process.key(), activityId);
             WorkflowUtil.executeAsync(() -> assignmentCompleteImmediately(wfa, variableMap), timeout);
             result = "completed";
         } catch(TimeoutException te) {
@@ -4704,24 +4742,12 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             sc = connect();
 
             wfa = getSharkAssignment(sc, activityId);
-            
-            String username = getWorkflowUserManager().getCurrentUsername();
-            WfResource assignee = wfa.assignee();
-            if (!username.equals(assignee.resource_key())) {
-                WfResource res = sc.getResource(username);
-                if (res == null) {
-                    WMSessionHandle sessionHandle = sc.getSessionHandle();
-                    CustomWfResourceImpl.createResource(sessionHandle, username);
-                    res = sc.getResource(username);
-                }
-                wfa.set_assignee(res);
-                
+
+            if (reassignToCurrentUser(sc, wfa, activityId)) {
                 // suspend activity
                 wfa.activity().suspend();
-                
-                WorkflowUtil.addAuditTrail(this.getClass().getName(), "assignmentReassignUser", activityId, new Class[]{activityId.getClass()}, new Object[]{activityId}, null);
             }
-            
+
         } catch (Exception ex) {
             LogUtil.error(getClass().getName(), ex, "");
         } finally {
