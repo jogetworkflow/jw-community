@@ -5321,7 +5321,7 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             sc = connect();
 
             WfAssignment a = getSharkAssignment(sc, activityId);
-            if (a == null || !JSPClientUtilities.isMine(sc, a)) {
+            if (a == null) { // getSharkAssignment already allows the assignee and valid delegates (replacement users)
                 throw new Exception("I don't own activity " + activityId);
             }
 
@@ -5371,7 +5371,7 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             sc = connect();
 
             WfAssignment a = getSharkAssignment(sc, activityId);
-            if (a == null || !JSPClientUtilities.isMine(sc, a)) {
+            if (a == null) { // getSharkAssignment already allows the assignee and valid delegates (replacement users)
                 throw new Exception("I don't own activity " + activityId);
             }
             
