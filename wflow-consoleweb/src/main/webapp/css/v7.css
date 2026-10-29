@@ -374,8 +374,12 @@ body:not(#login) #footer {
     z-index: 1;
     box-sizing: border-box;
     padding: 15px 5px;
+    display: flex;
+    flex-direction: column;
 }
+
 #nav-title {
+    flex-shrink: 0;
     background: var(--console-main-background-color);
     font-weight: bolder;
     padding: 15px 0px;
@@ -388,11 +392,25 @@ body:not(#login) #footer {
     margin-right: auto;
     box-sizing: border-box;
 }
+
+#nav-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 45px;
+}
+
 #nav-title #main-action-help {
     position: absolute;
-    right: 12px;
+    right: 20px;
     top: 5px;
     font-size: 1rem;
+}
+body.rtl #nav-title #main-action-help {
+    left: 20px;
+    right: unset;
 }
 #nav-title p span {
     display: block;
@@ -475,7 +493,7 @@ div#adminWelcome {
     height: 33px;
     width: 33px;
     position: absolute;
-    right: 10px;
+    right: 20px;
     bottom: 10px;
     overflow: hidden;
     background: none;
@@ -2388,6 +2406,7 @@ div#content-container {
         box-shadow: none;
         z-index:100;
         padding: 0px;
+        display: block;
     }
     #nav-title {
         padding: 5px 50px 5px 45px;
@@ -2407,6 +2426,8 @@ div#content-container {
         top: 0;
         bottom: 0;
         width: 40px;
+        overflow: visible;
+        padding-bottom: 0;
     }
     #nav-body .menu-trigger {
         display: block !important;
@@ -2423,7 +2444,8 @@ div#content-container {
         height:auto;
         max-height: 0px;
         position: absolute;
-        width: 90vw;
+        width: 100vw;
+        box-sizing: border-box;
         top: 100%;
         z-index: 100;
         background: var(--console-main-background-color);
@@ -2437,6 +2459,9 @@ div#content-container {
         max-height: 310px;
         display: initial;
         margin-top:0;
+        padding-bottom: 15px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
     }
     #nav-list li a:focus {
         background: #004d40;

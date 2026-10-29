@@ -47,7 +47,7 @@ body.rtl #nav-list .nav-steps{
 }
 body.rtl div#adminWelcome{
     right: auto;
-    left: 10px;
+    left: 20px;
 }
 
 /*form */
