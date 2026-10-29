@@ -175,6 +175,7 @@ public class DataListExcelWriterTest {
 
     @Test
     public void prefix_NumericRemainsNumeric() {
+        setStyle("us");
         writeAndAssertNumeric("RM 1,234", 1234.0, "\"RM \"#,##0");
         writeAndAssertNumeric("US$ 1,234.50", 1234.50, "\"US$ \"#,##0.00");
         writeAndAssertNumeric("\u20AC 1.234,50", 1234.50,"\"\u20AC \"#,##0.00");
@@ -195,6 +196,7 @@ public class DataListExcelWriterTest {
 
     @Test
     public void prefixAndPostfix_Combined() {
+        setStyle("us");
         writeAndAssertNumeric("RM 1,234.50 %", 1234.50, "\"RM \"#,##0.00\" %\"");
     }
 
@@ -290,6 +292,7 @@ public class DataListExcelWriterTest {
 
     @Test
     public void formDecimalPoint3_EuroStyle_WithContext_IsThouand() {
+        setStyle("euro");
         // Prefix provides unambiguous Euro context even without explicit preference
         writeAndAssertNumeric("RM 1.000", 1000.0, "\"RM \"#,##0");
     }
@@ -309,6 +312,7 @@ public class DataListExcelWriterTest {
 
     @Test
     public void negativeWithPrefix() {
+        setStyle("us");
         // E.g. "RM -1,234"
         writeAndAssertNumeric("RM -1,234", -1234.0, "\"RM \"#,##0");
     }
@@ -416,7 +420,7 @@ public class DataListExcelWriterTest {
 
     @Test
     public void parseNumericValue_Prefix_IncludedInFormat() {
-        Object[] r = writer.parseNumericValue("RM 1,234", null);
+        Object[] r = writer.parseNumericValue("RM 1,234", "us");
         assertNotNull(r);
         assertEquals(1234.0, (Double) r[0], 0.0001);
         assertEquals("\"RM \"#,##0", r[1]);
@@ -440,5 +444,117 @@ public class DataListExcelWriterTest {
     public void parseNumericValue_IP_ReturnsNull() {
         assertNull(writer.parseNumericValue("192.168.1.1", null));
         assertNull(writer.parseNumericValue("10.0.0.1",  null));
+    }
+
+    // =========================================================================
+    // 15. Alphanumeric values must stay text (T8405)
+    //     A word ending in digits ("test123") is not a number with a label.
+    // =========================================================================
+
+    @Test
+    public void alphanumericValue_IsText() {
+        // The sample app values, exactly as the reporter entered them
+        writeAndAssertText("name with 5");
+        writeAndAssertText("emp with 6");
+        writeAndAssertText("thana 525");
+        writeAndAssertText("test 123");
+        writeAndAssertText("bug 525");
+        writeAndAssertText("samp2 25");
+        // A short word is not a currency code, however it is spaced
+        writeAndAssertText("kg 525");
+        writeAndAssertText("525 bug");
+        // The same values written without the space
+        writeAndAssertText("name with5");
+        writeAndAssertText("emp with6");
+        writeAndAssertText("thana525");
+        writeAndAssertText("test123");
+        writeAndAssertText("bug525");
+        writeAndAssertText("ID123");
+        writeAndAssertText("Order 12345");
+        writeAndAssertText("5 apples");
+        writeAndAssertText("Invoice 2024/001");
+    }
+
+    @Test
+    public void alphanumericValue_ParseReturnsNull() {
+        assertNull(writer.parseNumericValue("bug 525", null));
+        assertNull(writer.parseNumericValue("test 123", null));
+        assertNull(writer.parseNumericValue("test123", null));
+        assertNull(writer.parseNumericValue("name with5", null));
+        // An Euro preference must not re-open the door either
+        assertNull(writer.parseNumericValue("build1.234.567", "euro"));
+    }
+
+    @Test
+    public void wordPrefix_WithoutNumberStyle_IsText() {
+        // Same shape as "RM 1,234", but nothing declares this column numeric,
+        // which is exactly what made "bug 525" export as a number
+        writeAndAssertText("RM 1,234");
+        writeAndAssertText("USD 1,234.50");
+        writeAndAssertText("1,234 kg");
+    }
+
+    @Test
+    public void currencyAffixWithoutSpace_StaysNumeric() {
+        writeAndAssertNumeric("$100", 100.0, "\"$\"0");
+        writeAndAssertNumeric("1,234%", 1234.0, "#,##0\"%\"");
+    }
+
+    @Test
+    public void shortUnitOrCurrencyCode_StaysNumeric() {
+        setStyle("us");
+        writeAndAssertNumeric("USD 1,234.50", 1234.50, "\"USD \"#,##0.00");
+        writeAndAssertNumeric("1,234 kg", 1234.0, "#,##0\" kg\"");
+    }
+
+    // =========================================================================
+    // 16. The field's own configured prefix/postfix, of any length (T8405)
+    // =========================================================================
+
+    @Test
+    public void configuredLongPrefix_StaysNumeric() {
+        setStyle("us");
+        writer.setColumnAffixes(0, "Ringgit ", "");
+        writeAndAssertNumeric("Ringgit 1,234.50", 1234.50, "\"Ringgit \"#,##0.00");
+    }
+
+    @Test
+    public void configuredLongPostfix_StaysNumeric() {
+        setStyle("us");
+        writer.setColumnAffixes(0, "", " units");
+        writeAndAssertNumeric("1,234.50 units", 1234.50, "#,##0.00\" units\"");
+    }
+
+    @Test
+    public void configuredShortPostfix_StaysNumeric() {
+        setStyle("us");
+        writer.setColumnAffixes(0, "", " kg");
+        writeAndAssertNumeric("1,234.50 kg", 1234.50, "#,##0.00\" kg\"");
+    }
+
+    @Test
+    public void configuredMultiWordPrefix_StaysNumeric() {
+        setStyle("euro");
+        writer.setColumnAffixes(0, "Malaysian Ringgit ", " per unit");
+        writeAndAssertNumeric("Malaysian Ringgit 1.234,50 per unit", 1234.50,
+                              "\"Malaysian Ringgit \"#,##0.00\" per unit\"");
+    }
+
+    @Test
+    public void longWord_NotTheConfiguredAffix_IsText() {
+        setStyle("us");
+        writer.setColumnAffixes(0, "Ringgit ", " units");
+        writeAndAssertText("Invoice 1,234.50");
+        writeAndAssertText("1,234.50 boxes");
+        // Prefix and postfix are matched to their own side only
+        writeAndAssertText("units 1,234.50");
+    }
+
+    @Test
+    public void configuredAffix_WithoutNumberStyle_IsText() {
+        // Prefix/Postfix only take effect when the field has a Style
+        writer.setColumnAffixes(0, "Ringgit ", " units");
+        writeAndAssertText("Ringgit 1,234.50");
+        writeAndAssertText("1,234.50 units");
     }
 }
