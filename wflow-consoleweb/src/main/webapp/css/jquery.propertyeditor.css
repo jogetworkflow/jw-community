@@ -630,12 +630,22 @@ body.rtl .property-input > .hashFieldAction:has(.fa-share) {
     border: darkgreen 1px solid;
 }
 
-.property-input.hash > * {
+.property-input.hash > *:not(.multiple_option) {
+    display: none !important;
+}
+
+.property-type-radio .property-input.hash > .multiple_option,
+.property-type-checkbox:not(.property-type-checkbox-truefalse) .property-input.hash > .multiple_option {
     display: none !important;
 }
 
 .property-input.hash > .default, .property-input.hash > .hashField, .property-input.hash > .hashFieldAction, .property-input.hash > .property-input-error {
     display: block !important;
+}
+
+.property-input.hash > .multiple_option input[type="checkbox"],
+.property-input.hash > .multiple_option input[type="radio"] {
+    display: none !important;
 }
 
 .property-editor-container:not(.editor-panel-mode) .property-input > .file-picker-actions > .assist_icon.input-left-control {
@@ -2507,6 +2517,20 @@ body .ui-dialog .button_form.editor-panel-mode #main-body-header {
     display: inline-block !important;
     vertical-align: text-bottom;
     padding-left: 20px;
+}
+.editor-panel-mode .property-type-checkbox-truefalse .property-input.hash .multiple_option label .hidden_label {
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+}
+.rtl .editor-panel-mode .property-type-checkbox-truefalse .property-input.hash .multiple_option label .hidden_label {
+    padding-right: 0 !important;
+    margin-right: 0 !important;
+}
+.property-editor-container:not(.editor-panel-mode) .property-input.hash .multiple_option {
+    padding-top: 0 !important;
+}
+.property-editor-container:not(.editor-panel-mode) .property-input.hash > .multiple_option {
+    display: none !important;
 }
 .property-search-hide {
     display: none;
