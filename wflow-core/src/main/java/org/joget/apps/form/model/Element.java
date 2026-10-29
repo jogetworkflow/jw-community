@@ -967,6 +967,7 @@ public abstract class Element extends ExtDefaultPlugin implements PropertyEditab
     public void setProperty(String property, Object value) {
         if (FormUtil.PROPERTY_READONLY.equals(property)) {
             isReadonlySet.clear();
+            isPersistableReadonlySet.clear();
         }
         super.setProperty(property, value);
     }
