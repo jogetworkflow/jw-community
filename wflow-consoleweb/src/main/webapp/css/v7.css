@@ -113,8 +113,19 @@ body:not(#login) #footer {
     box-shadow: 1px 1px 1px rgba(0, 0, 0, .3);
     transition: all 0.2s ease-in-out;
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+}
+#nav-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 45px;
 }
 #nav-title {
+    flex-shrink: 0;
     background: #cdd4da;
     padding: 15px;
     font-weight: bold;
@@ -190,7 +201,7 @@ div#adminWelcome {
     height: 33px;
     width: 33px;
     position: absolute;
-    right: 10px;
+    right: 20px;
     bottom: 10px;
     overflow: hidden;
     background: none;
@@ -1723,6 +1734,7 @@ pre#code_detail {
         border-right:0;
         box-shadow: none;
         z-index:100;
+        display: block;
     }
     #nav-title {
         padding: 5px 50px 5px 45px;
@@ -1742,6 +1754,8 @@ pre#code_detail {
         top: 0;
         bottom: 0;
         width: 40px;
+        overflow: visible;
+        padding-bottom: 0;
     }
     #nav-body .menu-trigger {
         display: block !important;
@@ -1756,6 +1770,7 @@ pre#code_detail {
         max-height: 0px;
         position: absolute;
         width: 100vw;
+        box-sizing: border-box;
         top: 100%;
         z-index: 100;
         background: #f7f9f9;
@@ -1765,6 +1780,9 @@ pre#code_detail {
     }
     #nav-body.show #nav-list {
         max-height: 310px;
+        padding-bottom: 15px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
     }
     #nav-list li a:focus {
         background: #004d40;
