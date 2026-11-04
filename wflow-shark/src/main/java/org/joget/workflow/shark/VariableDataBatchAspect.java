@@ -576,7 +576,7 @@ public class VariableDataBatchAspect {
         try {
             conn = DataSourceUtils.getConnection(ds);
             String sql = "UPDATE SHKActivityData SET"
-                    + " version=?, VariableValue=?, VariableValueXML=?, VariableValueVCHAR=?,"
+                    + " version=?, VariableType=?, VariableValue=?, VariableValueXML=?, VariableValueVCHAR=?,"
                     + " VariableValueDBL=?, VariableValueLONG=?, VariableValueDATE=?,"
                     + " VariableValueBOOL=?, IsResult=?"
                     + " WHERE oid=? AND version=?";
@@ -597,16 +597,17 @@ public class VariableDataBatchAspect {
 
     private void populateActivityUpdateStatement(PreparedStatement ps, ActivityDataDO doObj) throws Exception {
         ps.setInt(1, doObj.get_NewVersion());
-        setBytes(ps, 2, doObj.getVariableValue());
-        setString(ps, 3, doObj.getStringVariableValueXML());
-        setString(ps, 4, doObj.getVariableValueVCHAR());
-        setDouble(ps, 5, doObj.getVariableType(), 2, doObj.getVariableValueDBL());
-        setLong(ps, 6, doObj.getVariableType(), 1, doObj.getVariableValueLONG());
-        setTimestamp(ps, 7, doObj.getVariableValueDATE());
-        setBoolean(ps, 8, doObj.getVariableType(), 0, doObj.getVariableValueBOOL());
-        ps.setBoolean(9, doObj.getIsResult());
-        ps.setBigDecimal(10, doObj.get_OId().toBigDecimal());
-        ps.setInt(11, doObj.get_Version());
+        ps.setShort(2, doObj.getVariableType()); // the type must be rewritten too: Shark moves a String between VCHAR and BLOB when it crosses maxVARCHARSize (4000)
+        setBytes(ps, 3, doObj.getVariableValue());
+        setString(ps, 4, doObj.getStringVariableValueXML());
+        setString(ps, 5, doObj.getVariableValueVCHAR());
+        setDouble(ps, 6, doObj.getVariableType(), 2, doObj.getVariableValueDBL());
+        setLong(ps, 7, doObj.getVariableType(), 1, doObj.getVariableValueLONG());
+        setTimestamp(ps, 8, doObj.getVariableValueDATE());
+        setBoolean(ps, 9, doObj.getVariableType(), 0, doObj.getVariableValueBOOL());
+        ps.setBoolean(10, doObj.getIsResult());
+        ps.setBigDecimal(11, doObj.get_OId().toBigDecimal());
+        ps.setInt(12, doObj.get_Version());
     }
 
     // =========================================================================
@@ -680,7 +681,7 @@ public class VariableDataBatchAspect {
         try {
             conn = DataSourceUtils.getConnection(ds);
             String sql = "UPDATE SHKProcessData SET"
-                    + " version=?, VariableValue=?, VariableValueXML=?, VariableValueVCHAR=?,"
+                    + " version=?, VariableType=?, VariableValue=?, VariableValueXML=?, VariableValueVCHAR=?,"
                     + " VariableValueDBL=?, VariableValueLONG=?, VariableValueDATE=?,"
                     + " VariableValueBOOL=?"
                     + " WHERE oid=? AND version=?";
@@ -701,15 +702,16 @@ public class VariableDataBatchAspect {
 
     private void populateProcessDataUpdateStatement(PreparedStatement ps, ProcessDataDO doObj) throws Exception {
         ps.setInt(1, doObj.get_NewVersion());
-        setBytes(ps, 2, doObj.getVariableValue());
-        setString(ps, 3, doObj.getStringVariableValueXML());
-        setString(ps, 4, doObj.getVariableValueVCHAR());
-        setDouble(ps, 5, doObj.getVariableType(), 2, doObj.getVariableValueDBL());
-        setLong(ps, 6, doObj.getVariableType(), 1, doObj.getVariableValueLONG());
-        setTimestamp(ps, 7, doObj.getVariableValueDATE());
-        setBoolean(ps, 8, doObj.getVariableType(), 0, doObj.getVariableValueBOOL());
-        ps.setBigDecimal(9, doObj.get_OId().toBigDecimal());
-        ps.setInt(10, doObj.get_Version());
+        ps.setShort(2, doObj.getVariableType()); // the type must be rewritten too: Shark moves a String between VCHAR and BLOB when it crosses maxVARCHARSize (4000)
+        setBytes(ps, 3, doObj.getVariableValue());
+        setString(ps, 4, doObj.getStringVariableValueXML());
+        setString(ps, 5, doObj.getVariableValueVCHAR());
+        setDouble(ps, 6, doObj.getVariableType(), 2, doObj.getVariableValueDBL());
+        setLong(ps, 7, doObj.getVariableType(), 1, doObj.getVariableValueLONG());
+        setTimestamp(ps, 8, doObj.getVariableValueDATE());
+        setBoolean(ps, 9, doObj.getVariableType(), 0, doObj.getVariableValueBOOL());
+        ps.setBigDecimal(10, doObj.get_OId().toBigDecimal());
+        ps.setInt(11, doObj.get_Version());
     }
 
     // =========================================================================
