@@ -607,19 +607,37 @@ body.rtl .property-input > span.icon .property-icon-picker input.search{
     text-align: center;
 }
 
-.property-input > .hashFieldAction:has(.fa-share) {
-    right: 20px;
-}
-
 body.rtl .property-input > .hashFieldAction {
     right: unset;
     left: 40px;
     direction: ltr;
 }
 
-body.rtl .property-input > .hashFieldAction:has(.fa-share) {
-    right: unset;
-    left: 20px;
+/* Hash mode: center the share icon against the hash input itself */
+.property-input.hash {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.property-input.hash > :not(.hashField):not(.hashFieldAction) {
+    flex: 0 0 100%;
+}
+.property-input.hash > .hashField {
+    flex: 1 1 0;
+    min-width: 100%;
+}
+.property-input.hash > .hashField > input {
+    vertical-align: top;
+}
+.property-input.hash > .hashFieldAction {
+    position: static !important;
+    direction: inherit !important;
+    z-index: 0;
+    margin-inline-start: -50px;
+    margin-inline-end: 20px;
+}
+body.rtl .property-input.hash {
+    direction: rtl;
 }
 
 .property-input > .hashField {
@@ -1710,7 +1728,7 @@ body.rtl .tfiowrapper a.deletepost {
     top: 6px;
     margin-left: 8px;
 }
-body.rtl .builder-view .property-type-selectbox .property-input {
+body.rtl .builder-view .property-type-selectbox .property-input:not(.hash) {
     display: flex;
     flex-direction: row-reverse;
     align-items: center;
@@ -1847,6 +1865,9 @@ html .property-editor-container input[disabled] {
     max-width: var(--property-field-max-width);
     box-sizing: border-box;
 }
+body.rtl .property-editor-container:not(.editor-panel-mode) .property-input:has(.hashFieldAction) > .multiple_option{
+    margin-left: auto;
+}
 .property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > .chosen-container{
     width: 100% !important;
     min-width: 54%;
@@ -1872,6 +1893,15 @@ html .property-editor-container input[disabled] {
 body.rtl .property-editor-container:not(.editor-panel-mode) .property-input:is(:has(> .chosen-container), :has(> .multiple_option), .hash) > .hashFieldAction{
     margin-right: 0;
     margin-left: -30px;
+}
+/* Hash mode: must stay after the margin rules above to override them in both directions */
+.property-editor-container:not(.editor-panel-mode) .property-input.hash > .hashField {
+    flex: 0 1 auto;
+}
+.property-editor-container:not(.editor-panel-mode) .property-input.hash > .hashFieldAction,
+body.rtl .property-editor-container:not(.editor-panel-mode) .property-input.hash > .hashFieldAction{
+    margin-inline-start: -49px;
+    margin-inline-end: 0;
 }
 .property-view .property-editor-container input:not([type]) ~ .assist_icon,
 .property-view .property-editor-container input[type=text] ~ .assist_icon,
@@ -1927,6 +1957,14 @@ body.rtl.dataBinder-builder-view .property-editor-container textarea ~ .assist_i
 }
 body.rtl.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
     right: 80% !important;
+}
+/* Hash mode: keep the assist icon at the end of the hash input instead of the offsets above */
+.property-view .property-editor-container .property-input > .hashField > .assist_icon {
+    left: unset;
+}
+body.rtl.property-view .property-editor-container .property-input > .hashField > .assist_icon {
+    right: unset !important;
+    left: 0 !important;
 }
 .property-editor-container input[type=number].withUnitSlector{
     display: inline-block;
