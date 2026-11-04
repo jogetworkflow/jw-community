@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -2558,11 +2559,14 @@ public class FormUtil implements ApplicationContextAware {
             for (FormRow r : rows) {
                 JSONObject obj = new JSONObject();
 
+                // export: collapse identical-valued case-alias keys to one
+                Set<String> caseAliasKeysToSkip = isExport ? duplicateCaseAliasKeys(r) : Collections.<String>emptySet();
+
                 for (Object p : r.getCustomProperties().keySet()) {
                     String key = (p != null) ? p.toString().trim() : null;
-                    
+
                     // Skip empty or invalid keys
-                    if (key == null || key.isEmpty()) {
+                    if (key == null || key.isEmpty() || caseAliasKeysToSkip.contains(key)) {
                         continue;
                     }
 
@@ -2613,7 +2617,73 @@ public class FormUtil implements ApplicationContextAware {
         }
         return json;
     }
-    
+
+    /** Case-alias field ids in {@code row} sharing a value, minus one to keep per group; a mismatch is left alone. */
+    private static Set<String> duplicateCaseAliasKeys(FormRow row) {
+        Map<String, List<String>> groups = new HashMap<String, List<String>>();
+        for (Object p : row.getCustomProperties().keySet()) {
+            if (p == null) {
+                continue;
+            }
+            String key = p.toString().trim();
+            if (key.isEmpty()) {
+                continue;
+            }
+            String lower = key.toLowerCase();
+            List<String> group = groups.get(lower);
+            if (group == null) {
+                group = new ArrayList<String>();
+                groups.put(lower, group);
+            }
+            group.add(key);
+        }
+
+        Set<String> toSkip = new HashSet<String>();
+        for (List<String> members : groups.values()) {
+            if (members.size() < 2) {
+                continue;
+            }
+            // raw value, not getProperty() - it nulls non-String values, hiding a real mismatch
+            Object firstValue = row.getCustomProperties().get(members.get(0));
+            boolean sameValue = true;
+            for (String member : members) {
+                if (!Objects.equals(firstValue, row.getCustomProperties().get(member))) {
+                    sameValue = false;
+                    break;
+                }
+            }
+            if (sameValue) {
+                Collections.sort(members);
+                toSkip.addAll(members.subList(1, members.size()));
+            }
+        }
+        return toSkip;
+    }
+
+    /** Reserved row metadata keys; never treated as a case-alias of a user field. */
+    public static final Set<String> RESERVED_ROW_PROPERTIES = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+            PROPERTY_ID, PROPERTY_DATE_CREATED, PROPERTY_DATE_MODIFIED,
+            PROPERTY_CREATED_BY, PROPERTY_CREATED_BY_NAME, PROPERTY_MODIFIED_BY, PROPERTY_MODIFIED_BY_NAME)));
+
+    /** Removes every OTHER key in {@code row} that differs from {@code key} only by letter case. No-op if either arg is {@code null}. */
+    public static void discardCaseAliasesOf(FormRow row, String key) {
+        discardCaseAliasesOf(row, key, null);
+    }
+
+    /** Same as {@link #discardCaseAliasesOf(FormRow, String)}, but never removes a key present in {@code protectedKeys}. */
+    public static void discardCaseAliasesOf(FormRow row, String key, Collection<String> protectedKeys) {
+        if (row == null || key == null) {
+            return;
+        }
+        for (Object existing : new ArrayList<Object>(row.getCustomProperties().keySet())) {
+            if (existing instanceof String && !existing.equals(key) && ((String) existing).equalsIgnoreCase(key)
+                    && !RESERVED_ROW_PROPERTIES.contains(existing)
+                    && (protectedKeys == null || !protectedKeys.contains(existing))) {
+                row.remove(existing);
+            }
+        }
+    }
+
     public static FormRowSet jsonToFormRowSet (String json) {
         return jsonToFormRowSet (json, true);
     }

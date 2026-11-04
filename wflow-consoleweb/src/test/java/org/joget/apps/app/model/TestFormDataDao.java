@@ -84,13 +84,14 @@ public class TestFormDataDao {
             while (columns == null) {
                 columns = formDataDao.getFormDefinitionColumnNames(tableName);
             }
-            Assert.assertEquals(12, columns.size());
+            Assert.assertEquals(13, columns.size());
             Assert.assertTrue(columns.contains("field1"));
             Assert.assertTrue(columns.contains("field2"));
             Assert.assertTrue(columns.contains("field3"));
             Assert.assertTrue(columns.contains("field4"));
             Assert.assertTrue(columns.contains("field5"));
-            Assert.assertTrue(columns.contains("fielD6")); //here is different lettercase
+            Assert.assertTrue(columns.contains("field6")); //here is different lettercase, both must survive
+            Assert.assertTrue(columns.contains("fielD6")); //here is different lettercase, both must survive
             Assert.assertTrue(columns.contains("field7"));
             Assert.assertTrue(columns.contains("custom_field1"));
             Assert.assertTrue(columns.contains("custom_field2"));
@@ -108,13 +109,14 @@ public class TestFormDataDao {
             while (columns == null) {
                 columns = formDataDao.getFormDefinitionColumnNames(tableName);
             }
-            Assert.assertEquals(13, columns.size());
+            Assert.assertEquals(14, columns.size());
             Assert.assertTrue(columns.contains("field1"));
             Assert.assertTrue(columns.contains("field2"));
             Assert.assertTrue(columns.contains("field3"));
             Assert.assertTrue(columns.contains("field4"));
             Assert.assertTrue(columns.contains("field5"));
-            Assert.assertTrue(columns.contains("fielD6")); //here is different lettercase
+            Assert.assertTrue(columns.contains("field6")); //here is different lettercase, both must survive
+            Assert.assertTrue(columns.contains("fielD6")); //here is different lettercase, both must survive
             Assert.assertTrue(columns.contains("field7"));
             Assert.assertTrue(columns.contains("custom_field1"));
             Assert.assertTrue(columns.contains("custom_field2"));
@@ -133,13 +135,14 @@ public class TestFormDataDao {
             while (columns == null) {
                 columns = formDataDao.getFormDefinitionColumnNames(tableName);
             }
-            Assert.assertEquals(15, columns.size());
+            Assert.assertEquals(16, columns.size());
             Assert.assertTrue(columns.contains("field1"));
             Assert.assertTrue(columns.contains("field2"));
             Assert.assertTrue(columns.contains("field3"));
             Assert.assertTrue(columns.contains("field4"));
             Assert.assertTrue(columns.contains("field5"));
-            Assert.assertTrue(columns.contains("fielD6")); //here is different lettercase
+            Assert.assertTrue(columns.contains("field6")); //here is different lettercase, both must survive
+            Assert.assertTrue(columns.contains("fielD6")); //here is different lettercase, both must survive
             Assert.assertTrue(columns.contains("field7"));
             Assert.assertTrue(columns.contains("custom_field1"));
             Assert.assertTrue(columns.contains("custom_field2"));

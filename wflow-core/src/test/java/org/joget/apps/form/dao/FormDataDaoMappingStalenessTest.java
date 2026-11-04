@@ -1179,13 +1179,14 @@ public class FormDataDaoMappingStalenessTest {
      * by case and cannot be mapped.</p>
      */
     @Test
-    public void buildResolvesCaseOnlyDuplicatesInFavourOfTheLastSpelling() {
+    public void buildRetainsBothSpellingsOfCaseOnlyDuplicates() {
         columnCacheIsCold();
         builderDefsWithColumns("status", "Status");
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("exactly one spelling may survive: " + result, 1, result.size());
+        assertEquals("both spellings must be retained (#2256): " + result, 2, result.size());
+        assertTrue(result.contains("status"));
         assertTrue(result.contains("Status"));
     }
 
@@ -1302,8 +1303,9 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("case-only duplicates must collapse to one spelling: " + result, 1, result.size());
-        assertTrue("the LAST contributing row must win: " + result, result.contains("foo"));
+        assertEquals("case-only duplicates must both be retained (#2256): " + result, 2, result.size());
+        assertTrue(result.contains("foo"));
+        assertTrue(result.contains("Foo"));
     }
 
     /**
@@ -1603,7 +1605,7 @@ public class FormDataDaoMappingStalenessTest {
      * c_foo, which collide on a case-insensitive database.
      */
     @Test
-    public void incremental_caseOnlyDuplicatesStillCollapseAcrossBuilds() {
+    public void incremental_caseOnlyDuplicatesAreRetainedAcrossBuilds() {
         columnCacheIsCold();
         definitions(def("f1", "json1", 100L, 10, "Foo"));
         dao.getFormDefinitionColumnNames(TABLE);
@@ -1611,8 +1613,9 @@ public class FormDataDaoMappingStalenessTest {
         definitions(def("f1", "json1b", 200L, 11, "foo"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("exactly one spelling may survive: " + result, 1, result.size());
+        assertEquals("both spellings must be retained (#2256): " + result, 2, result.size());
         assertTrue(result.contains("foo"));
+        assertTrue(result.contains("Foo"));
     }
 
     /** Additive by design: a vanished definition's columns linger until the next full build. */

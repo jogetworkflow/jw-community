@@ -24,6 +24,11 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.Statement;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -171,6 +176,17 @@ public class FormDataDaoImpl implements FormDataDao {
      */
     private final Map<String, SessionFactoryProvenance> formSessionFactorySourceCache =
             Collections.synchronizedMap(new LRUMap(5000));
+
+    /**
+     * The writable/read-only casing split of the mapping each session factory was built from, keyed by
+     * the factory itself (weakly, so it goes when the factory does). Unlike
+     * {@code formSessionFactorySourceCache}, a cache clear ({@code clearFormTableCache}, {@code clearCache})
+     * never removes it, so a save that already holds a session can still tell which casing of a
+     * case-colliding field id that session's mapping writes through. Holds only the small resolution,
+     * not the {@link PersistentClass}, so it cannot keep a mapping (or its factory) reachable.
+     */
+    private final Map<SessionFactory, CasingResolution> sessionFactoryCasings =
+            Collections.synchronizedMap(new WeakHashMap<SessionFactory, CasingResolution>());
 
     private static final Document formRowDocument;
     static {
@@ -682,10 +698,16 @@ public class FormDataDaoImpl implements FormDataDao {
      * @param rowSet 
      */
     protected void internalSaveOrUpdate(String entityName, String tableName, FormRowSet rowSet) {
-        // get hibernate template
+        // get hibernate template; opened first so the mapping the save runs through is built/validated
+        // before the row keys are aligned to it
         Session session = getHibernateSession(entityName, tableName, rowSet, ACTION_TYPE_LOAD);
 
         try {
+            // resolve conflicting case-alias values before the row keys are aligned to the mapping
+            reconcileCaseAliasConflicts(rowSet, tableName);
+            // every row must use the casing the mapping in use writes through
+            normalizeCaseAliasKeys(rowSet, tableName, session);
+
             // save the form data
             for (FormRow row : rowSet) {
                 // check for bad keys
@@ -1522,6 +1544,418 @@ public class FormDataDaoImpl implements FormDataDao {
         return candidate.substring(0, prefixLength) + "_" + hash;
     }
 
+    /** Result of {@link #resolveCanonicalColumnCasing}: column suffix per field id, plus which are read-only aliases. */
+    static final class CasingResolution {
+        final Map<String, String> columnSuffix;
+        final Set<String> readOnlyAliases;
+
+        CasingResolution(Map<String, String> columnSuffix, Set<String> readOnlyAliases) {
+            this.columnSuffix = columnSuffix;
+            this.readOnlyAliases = readOnlyAliases;
+        }
+    }
+
+    /**
+     * Redirects every field id onto the casing already physically established for its column,
+     * even a lone field id with no in-mapping collision; a same-mapping collision between two
+     * live field ids keeps only one writable, marking the rest read-only aliases.
+     */
+    private CasingResolution resolveCanonicalColumnCasing(Collection<String> fields, String tableName) {
+        Map<String, String> columnSuffix = new HashMap<String, String>();
+        Set<String> readOnlyAliases = new HashSet<String>();
+        if (fields.isEmpty()) {
+            return new CasingResolution(columnSuffix, readOnlyAliases);
+        }
+
+        Map<String, List<String>> groups = groupByLowerCase(fields);
+        Map<String, String> physical = getPhysicalColumnCasing(tableName, groups.keySet());
+
+        for (Map.Entry<String, List<String>> e : groups.entrySet()) {
+            List<String> members = e.getValue();
+            String physicalSuffix = physical.get(e.getKey());
+
+            if (members.size() == 1) {
+                // no collision - still redirect onto the physically-established casing
+                String only = members.get(0);
+                columnSuffix.put(only, physicalSuffix != null ? physicalSuffix : only);
+                continue;
+            }
+
+            // must be a live field id - a stale column from a renamed/removed field must not
+            // be adopted, or none of the live field ids would remain writable
+            String canonicalSuffix = (physicalSuffix != null && members.contains(physicalSuffix))
+                    ? physicalSuffix : Collections.min(members);
+            assignCanonical(members, canonicalSuffix, columnSuffix, readOnlyAliases);
+        }
+        return new CasingResolution(columnSuffix, readOnlyAliases);
+    }
+
+    /** Points every member of a case group at one canonical casing; the others become read-only aliases. */
+    private static void assignCanonical(List<String> members, String canonicalSuffix,
+            Map<String, String> columnSuffix, Set<String> readOnlyAliases) {
+        for (String member : members) {
+            columnSuffix.put(member, canonicalSuffix);
+            if (!member.equals(canonicalSuffix)) {
+                readOnlyAliases.add(member);
+            }
+        }
+    }
+
+    /**
+     * Buckets values by their lowercased form, preserving original casing.
+     * @param values values to group
+     * @return map of lowercased value to the original-case values sharing that lowercase form
+     */
+    private static Map<String, List<String>> groupByLowerCase(Collection<String> values) {
+        Map<String, List<String>> groups = new HashMap<String, List<String>>();
+        for (String v : values) {
+            String lower = v.toLowerCase();
+            List<String> group = groups.get(lower);
+            if (group == null) {
+                group = new ArrayList<String>();
+                groups.put(lower, group);
+            }
+            group.add(v);
+        }
+        return groups;
+    }
+
+    private static final Pattern SAFE_TABLE_NAME_PATTERN = Pattern.compile("^[0-9a-zA-Z_]+$");
+
+    /** The raw JDBC lookups below splice the table name into SQL, so anything but a plain identifier is skipped. */
+    private static boolean isSafeTableName(String tableName) {
+        return tableName != null && SAFE_TABLE_NAME_PATTERN.matcher(tableName).matches();
+    }
+
+    /**
+     * Best-effort, never-throws lookup of as-stored column casing, keyed by lowercased field id.
+     * @param tableName physical table name to introspect
+     * @param lowerSuffixesOfInterest lowercased field ids to report casing for
+     * @return lowercased field id to as-stored column-name suffix, for whatever could be found
+     */
+    private Map<String, String> getPhysicalColumnCasing(String tableName, Set<String> lowerSuffixesOfInterest) {
+        Map<String, String> result = new HashMap<String, String>();
+        if (!isSafeTableName(tableName)) {
+            return result;
+        }
+        try {
+            DataSource dataSource = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
+            String workflowSchema = (String) getProperties().get("workflowSchema");
+            String qualifiedTableName = (workflowSchema != null && !workflowSchema.isEmpty())
+                    ? workflowSchema + "." + tableName : tableName;
+            try (Connection con = dataSource.getConnection();
+                 Statement st = con.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT * FROM " + qualifiedTableName + " WHERE 1=0")) {
+                ResultSetMetaData md = rs.getMetaData();
+                for (int i = 1; i <= md.getColumnCount(); i++) {
+                    String label = md.getColumnLabel(i);
+                    if (label != null && label.length() > FORM_PREFIX_COLUMN.length()
+                            && label.substring(0, FORM_PREFIX_COLUMN.length()).equalsIgnoreCase(FORM_PREFIX_COLUMN)) {
+                        String suffix = label.substring(FORM_PREFIX_COLUMN.length());
+                        String lower = suffix.toLowerCase();
+                        if (lowerSuffixesOfInterest.contains(lower)) {
+                            result.put(lower, suffix);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            if (isTableNotFoundException(e)) {
+                LogUtil.debug(FormDataDaoImpl.class.getName(), "Table \"" + tableName + "\" does not exist yet; no physical column casing to introspect.");
+            } else {
+                LogUtil.warn(FormDataDaoImpl.class.getName(), "Unable to introspect physical columns for table \"" + tableName + "\", falling back to alphabetical casing resolution: " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
+    /** @return true for a field id that could become a dynamic-component property */
+    private static boolean isStorableFieldId(String columnName) {
+        return columnName != null && !columnName.isEmpty() && !FormColumnResolver.PREDEFINED_COLUMNS.contains(columnName)
+                && FormColumnResolver.COLUMN_NAME_PATTERN.matcher(columnName).matches();
+    }
+
+    /**
+     * A property that is not insertable is a read-only alias of the insertable one in its case group;
+     * several insertable members resolve to the alphabetical minimum so the pick is deterministic.
+     */
+    static CasingResolution casingFromProperties(Iterable<?> properties) {
+        Set<String> insertable = new HashSet<String>();
+        List<String> all = new ArrayList<String>();
+        for (Object o : properties) {
+            Property property = (Property) o;
+            String name = property.getName();
+            if (name.startsWith("t__")) {
+                name = name.substring(3);
+            }
+            all.add(name);
+            if (property.isInsertable()) {
+                insertable.add(name);
+            }
+        }
+        Map<String, String> columnSuffix = new HashMap<String, String>();
+        Set<String> readOnlyAliases = new HashSet<String>();
+        for (List<String> members : groupByLowerCase(all).values()) {
+            List<String> writable = new ArrayList<String>();
+            for (String member : members) {
+                if (insertable.contains(member)) {
+                    writable.add(member);
+                }
+            }
+            if (writable.isEmpty()) {
+                for (String member : members) {
+                    columnSuffix.put(member, member);
+                }
+            } else {
+                assignCanonical(members, Collections.min(writable), columnSuffix, readOnlyAliases);
+            }
+        }
+        return new CasingResolution(columnSuffix, readOnlyAliases);
+    }
+
+    /**
+     * Reads the writable/read-only split of case-colliding field ids from the mapping the given
+     * session's own factory was built from, not from the DB: that mapping can predate the physical
+     * column (PostgreSQL folds the created column to lowercase), so re-resolving from the DB would
+     * route a value into a property the mapping marks {@code insert="false"} and silently lose it.
+     * The factory's own provenance is preferred over the shared persistent-class cache, which expires
+     * independently and can be repopulated by a concurrent rebuild with a different mapping.
+     * @return the resolution, or null when no mapping is known for the session's factory
+     */
+    private CasingResolution getCasingFromMapping(String tableName, Session session) {
+        try {
+            if (session != null) {
+                // only what the session's own factory was built from is trusted: the shared caches can
+                // be cleared, or repopulated with a different mapping, after the session was opened
+                CasingResolution own = sessionFactoryCasings.get(session.getSessionFactory());
+                if (own == null) {
+                    LogUtil.debug(FormDataDaoImpl.class.getName(), "No known mapping for the session factory of table \"" + tableName + "\"; case-alias keys fall back to the batch casing.");
+                }
+                return own;
+            }
+            PersistentClass pc = (PersistentClass) formPersistentClassCache.get(getPersistentClassCacheKey(tableName));
+            if (pc == null) {
+                LogUtil.debug(FormDataDaoImpl.class.getName(), "No cached mapping for table \"" + tableName + "\"; case-alias keys fall back to the batch casing.");
+                return null;
+            }
+            return casingOf(pc);
+        } catch (Exception e) {
+            LogUtil.warn(FormDataDaoImpl.class.getName(), "Unable to read the writable casing from the mapping of table \"" + tableName + "\": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static CasingResolution casingOf(PersistentClass pc) {
+        Property custom = pc.getProperty(FormUtil.PROPERTY_CUSTOM_PROPERTIES);
+        Component customComponent = (Component) custom.getValue();
+        return casingFromProperties(customComponent.getProperties());
+    }
+
+    /** Remembers the casing split of the mapping {@code sf} was built from; see {@link #sessionFactoryCasings}. */
+    void registerSessionFactoryCasing(SessionFactory sf, PersistentClass pc) {
+        try {
+            sessionFactoryCasings.put(sf, casingOf(pc));
+        } catch (Exception e) {
+            LogUtil.warn(FormDataDaoImpl.class.getName(), "Unable to record the writable casing of a session factory's mapping: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Renames each row's case-alias keys to the casing the mapping writes through, so a row carrying
+     * only the other casing is not saved as NULL. The store shares the table-level mapping, in which
+     * a colliding field id is a read-only alias of the canonical one, so a key that is a read-only
+     * alias is renamed to its canonical field id. Otherwise the casing {@link #getFormRowColumnNames}
+     * keeps for the batch is used. If a row holds several casings the kept one wins; the others
+     * (already reconciled) are dropped.
+     */
+    private void normalizeCaseAliasKeys(FormRowSet rowSet, String tableName, Session session) {
+        if (rowSet == null || rowSet.isEmpty()) {
+            return;
+        }
+        Collection<String> kept = getFormRowColumnNames(rowSet);
+        Map<String, String> keptByLower = new HashMap<String, String>();
+        for (String k : kept) {
+            keptByLower.put(k.toLowerCase(), k);
+        }
+
+        // the casing the cached mapping writes through wins over the batch pick when they differ
+        CasingResolution mapping = tableName != null ? getCasingFromMapping(tableName, session) : null;
+
+        for (FormRow row : rowSet) {
+            if (row == null || row.isEmpty()) {
+                continue;
+            }
+            for (Object k : new ArrayList<Object>(row.getCustomProperties().keySet())) {
+                if (!(k instanceof String)) {
+                    continue;
+                }
+                String key = (String) k;
+                // custom properties include reserved keys (id, dateCreated...); leave them alone
+                if (!isStorableFieldId(key)) {
+                    continue;
+                }
+                String target;
+                if (mapping != null && mapping.readOnlyAliases.contains(key)) {
+                    target = mapping.columnSuffix.get(key);
+                } else if (mapping != null && mapping.columnSuffix.containsKey(key)) {
+                    // a writable field of the mapping: it already writes through its own casing
+                    continue;
+                } else {
+                    target = keptByLower.get(key.toLowerCase());
+                }
+                if (target == null || target.equals(key)) {
+                    continue;
+                }
+                Object value = row.getCustomProperties().remove(key);
+                if (!row.getCustomProperties().containsKey(target)) {
+                    row.getCustomProperties().put(target, value);
+                }
+            }
+        }
+    }
+
+    private static final String SUPERSEDED_ATTRIBUTE = FormDataDaoImpl.class.getName() + ".supersededCaseAliasValues";
+
+    /** Request-scoped set of values already discarded as stale, or {@code null} when there is no request. */
+    @SuppressWarnings("unchecked")
+    private static Set<String> getSupersededValues() {
+        try {
+            jakarta.servlet.http.HttpServletRequest request = org.joget.workflow.util.WorkflowUtil.getHttpServletRequest();
+            if (request == null) {
+                return null;
+            }
+            Set<String> set = (Set<String>) request.getAttribute(SUPERSEDED_ATTRIBUTE);
+            if (set == null) {
+                set = new HashSet<String>();
+                request.setAttribute(SUPERSEDED_ATTRIBUTE, set);
+            }
+            return set;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String supersededKey(String tableName, String id, String lowerKey, Object value) {
+        return tableName + "|" + id + "|" + lowerKey + "|" + value;
+    }
+
+    /**
+     * Per row, discards whichever case-alias key still matches its currently-persisted value
+     * when two such keys disagree - that one is the stale leftover, not the deliberate edit.
+     * Only queries the DB when a row has an id and its colliding keys actually disagree.
+     */
+    private void reconcileCaseAliasConflicts(FormRowSet rowSet, String tableName) {
+        if (rowSet == null || rowSet.isEmpty()) {
+            return;
+        }
+        for (FormRow row : rowSet) {
+            String id = row.getId();
+            if (id == null || id.isEmpty()) {
+                continue;
+            }
+            Collection<String> candidates = new ArrayList<String>();
+            for (Object k : row.getCustomProperties().keySet()) {
+                if (k instanceof String && isStorableFieldId((String) k)) {
+                    candidates.add((String) k);
+                }
+            }
+            for (List<String> members : groupByLowerCase(candidates).values()) {
+                if (members.size() < 2) {
+                    continue;
+                }
+                Object firstValue = row.getCustomProperties().get(members.get(0));
+                boolean conflict = false;
+                for (String member : members) {
+                    if (!Objects.equals(firstValue, row.getCustomProperties().get(member))) {
+                        conflict = true;
+                        break;
+                    }
+                }
+                if (conflict) {
+                    String keep = resolveByCurrentPersistedValue(tableName, id, members, row);
+                    if (keep != null) {
+                        Set<String> superseded = getSupersededValues();
+                        if (superseded != null) {
+                            for (String member : members) {
+                                if (!member.equals(keep)) {
+                                    superseded.add(supersededKey(tableName, id, member.toLowerCase(), row.getProperty(member)));
+                                }
+                            }
+                        }
+                        FormUtil.discardCaseAliasesOf(row, keep);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Best-effort, never-throws: returns the member that DIFFERS from the persisted value (the
+     * edit to keep), or {@code null} if that can't be determined (missing column/row, or more
+     * than one member differs - too ambiguous to guess).
+     */
+    private String resolveByCurrentPersistedValue(String tableName, String id, List<String> members, FormRow row) {
+        String lowerKey = members.get(0).toLowerCase();
+
+        // a value discarded earlier in this request is stale even if the DB now holds the edit
+        Set<String> superseded = getSupersededValues();
+        if (superseded != null) {
+            String fresh = null;
+            int freshCount = 0;
+            for (String member : members) {
+                if (!superseded.contains(supersededKey(tableName, id, lowerKey, row.getProperty(member)))) {
+                    fresh = member;
+                    freshCount++;
+                }
+            }
+            if (freshCount == 1 && freshCount < members.size()) {
+                return fresh;
+            }
+        }
+
+        Map<String, String> physical = getPhysicalColumnCasing(tableName, Collections.singleton(lowerKey));
+        String physicalSuffix = physical.get(lowerKey);
+        if (physicalSuffix == null || !isSafeTableName(tableName)) {
+            return null;
+        }
+        try {
+            DataSource dataSource = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
+            String workflowSchema = (String) getProperties().get("workflowSchema");
+            String qualifiedTableName = (workflowSchema != null && !workflowSchema.isEmpty())
+                    ? workflowSchema + "." + tableName : tableName;
+            String columnName = FORM_PREFIX_COLUMN + physicalSuffix;
+            try (Connection con = dataSource.getConnection();
+                 PreparedStatement ps = con.prepareStatement("SELECT " + columnName + " FROM " + qualifiedTableName + " WHERE id = ?")) {
+                ps.setString(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return null;
+                    }
+                    String persisted = rs.getString(1);
+                    String keep = null;
+                    for (String member : members) {
+                        if (!Objects.equals(persisted, row.getProperty(member))) {
+                            if (keep != null) {
+                                // more than one member differs from what's currently persisted -
+                                // too ambiguous to resolve automatically
+                                return null;
+                            }
+                            keep = member;
+                        }
+                    }
+                    return keep;
+                }
+            }
+        } catch (Exception e) {
+            if (isTableNotFoundException(e)) {
+                LogUtil.debug(FormDataDaoImpl.class.getName(), "Table \"" + tableName + "\" does not exist yet; cannot resolve case-alias value conflict for row \"" + id + "\".");
+            } else {
+                LogUtil.warn(FormDataDaoImpl.class.getName(), "Unable to resolve case-alias value conflict for row \"" + id + "\" on table \"" + tableName + "\": " + e.getMessage());
+            }
+            return null;
+        }
+    }
+
     protected SessionFactory createSessionFactory(String entityName, String tableName, FormRowSet rowSet, int actionType) throws HibernateException {
         MetadataSources metadataSources = createMetadataSources();
         
@@ -1589,11 +2023,21 @@ public class FormDataDaoImpl implements FormDataDao {
             }
         }
 
+        // colliding-case field ids share one column instead of one being dropped
+        CasingResolution casing = resolveCanonicalColumnCasing(formFields, tableName);
+        Set<String> canonicalIndexesList = new HashSet<String>();
+        if (indexesList != null) {
+            for (String idx : indexesList) {
+                canonicalIndexesList.add(casing.columnSuffix.getOrDefault(idx, idx));
+            }
+        }
+
         // add dynamic components
         for (String field : formFields) {
             Element element = document.createElement("property");
             String propName = field;
-            String columnName = FORM_PREFIX_COLUMN + field;
+            String canonicalSuffix = casing.columnSuffix.getOrDefault(field, field);
+            String columnName = FORM_PREFIX_COLUMN + canonicalSuffix;
             if (propName != null && !propName.isEmpty()) {
                 String propType = "text";
                 if (actionType == ACTION_TYPE_LOAD && (Character.isDigit(propName.charAt(0)) || RESERVED_KEYWORDS.contains(propName.toLowerCase()))) {
@@ -1603,13 +2047,17 @@ public class FormDataDaoImpl implements FormDataDao {
                 element.setAttribute("column", columnName);
                 element.setAttribute("type", propType);
                 element.setAttribute("not-null", String.valueOf(false));
-                
-                if (indexesList != null && indexesList.contains(field)) {
+
+                if (casing.readOnlyAliases.contains(field)) {
+                    // readable alias; only the canonical field id may write to the column
+                    element.setAttribute("insert", "false");
+                    element.setAttribute("update", "false");
+                } else if (canonicalIndexesList.contains(canonicalSuffix)) {
                     element.setAttribute("index", getIndexName(tableName, columnName));
                 }
-                
+
                 node.appendChild(element);
-            }            
+            }
         }
 
         if (actionType == ACTION_TYPE_LOAD) {
@@ -1726,6 +2174,7 @@ public class FormDataDaoImpl implements FormDataDao {
         // keeps the common, uncontended case from paying a spurious fail-closed rebuild.
         if (pc != null) {
             formSessionFactorySourceCache.put(cacheKey, new SessionFactoryProvenance(sf, pc));
+            registerSessionFactoryCasing(sf, pc);
         } else {
             formSessionFactorySourceCache.remove(cacheKey);
         }
@@ -1862,30 +2311,26 @@ public class FormDataDaoImpl implements FormDataDao {
     @Override
     public Collection<String> getFormRowColumnNames(FormRowSet rowSet) {
         Collection<String> columnList = new ArrayList<String>();
-        Collection<String> lowerCaseColumnSet = new HashSet<String>();
         if (rowSet != null && !rowSet.isEmpty()) {
             Set columnsName = new HashSet();
-            
+
             for (FormRow row : rowSet) {
                 if (row != null && !row.isEmpty()) {
                     columnsName.addAll(row.keySet());
                 }
             }
-            // Same naming rules as the LOAD side (FormColumnResolver): the two must agree, or a
-            // column the store path accepts is one the load mapping does not carry.
+            Collection<String> candidates = new ArrayList<String>();
             for (Object column : columnsName) {
                 String columnName = (String) column;
-                if (columnName != null && !columnName.isEmpty()
-                        && !FormColumnResolver.PREDEFINED_COLUMNS.contains(columnName)) {
-                    String lowerCasePropName = columnName.toLowerCase();
-
-                    if (FormColumnResolver.COLUMN_NAME_PATTERN.matcher(columnName).matches() && !lowerCaseColumnSet.contains(lowerCasePropName) && !(columnName.startsWith(FORM_PREFIX_COLUMN) && columnsName.contains(columnName.substring(2)))) {
-                        columnList.add(columnName);
-                        lowerCaseColumnSet.add(lowerCasePropName);
-                    }
+                if (isStorableFieldId(columnName) && !(columnName.startsWith(FORM_PREFIX_COLUMN) && columnsName.contains(columnName.substring(2)))) {
+                    candidates.add(columnName);
                 }
             }
-            // No separate "remove predefined column" pass: the guard above already excluded them.
+            // a colliding casing within one save batch keeps the alphabetically-smallest,
+            // deterministically rather than by HashSet iteration order
+            for (List<String> group : groupByLowerCase(candidates).values()) {
+                columnList.add(Collections.min(group));
+            }
         }
         return columnList;
     }

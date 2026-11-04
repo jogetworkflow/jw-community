@@ -956,9 +956,8 @@ public class FormColumnResolver {
         }
         String exist = checkDuplicateMap.put(column.toLowerCase(), column);
         if (exist != null && !exist.equals(column)) {
-            LogUtil.warn(FormColumnResolver.class.getName(), "Detected duplicated column in " + source.get() + ": \""
-                    + exist + "\" and \"" + column + "\". Removed \"" + exist + "\" and replaced with \"" + column + "\".");
-            columnList.remove(exist);
+            LogUtil.warn(FormColumnResolver.class.getName(), "Detected field IDs differing only by letter case in " + source.get() + ": \""
+                    + exist + "\" and \"" + column + "\". Both will be retained and resolved to the same underlying column.");
         }
         columnList.add(column);
     }
