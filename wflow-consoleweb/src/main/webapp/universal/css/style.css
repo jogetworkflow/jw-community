@@ -1187,6 +1187,9 @@ body.horizontal_menu header.navbar {
     li.mm-profile.user-link {
         width: 100%;
     }
+    body.rtl.horizontal_menu header.navbar .header-nav .nav>li.user-link {
+       margin-right: 0.25rem;
+    }
     body.horizontal_menu #main {
         position: relative;
     }
