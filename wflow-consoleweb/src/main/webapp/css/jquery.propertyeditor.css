@@ -3163,14 +3163,22 @@ th:hover {
     left:unset;
     right: -24px;
 }
-.editor-panel-mode.narrow .switch_button{
+.editor-panel-mode.narrow:not(.wider) .switch_button{
     right:25px;
     left: unset;
-    top: -24px; 
+    top: -24px;
 }
-.rtl .editor-panel-mode.narrow .switch_button{
+.rtl .editor-panel-mode.narrow:not(.wider) .switch_button{
     left:25px;
     right: unset !important;
+}
+.editor-panel-mode.wider .switch_button{
+    right: 0px;
+    left: unset;
+}
+.rtl .editor-panel-mode.wider .switch_button{
+    left: 0px;
+    right: unset;
 }
 .grid_sorting_config {
     font-size: 16px;

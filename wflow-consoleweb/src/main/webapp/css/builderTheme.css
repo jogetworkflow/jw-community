@@ -2125,6 +2125,9 @@ body[builder-theme].right-panel-mode-window #element-properties-tab .property-ed
     width: 30%;
     float: left;
 }
+body[builder-theme].right-panel-mode-window.rtl #element-properties-tab .property-editor-container.narrow .property-label-container{
+    float: right;
+}
 body[builder-theme].right-panel-mode-window #element-properties-tab .property-editor-container.narrow .property-input {
     width: 70%;
     float: right;
