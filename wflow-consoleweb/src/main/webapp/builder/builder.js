@@ -3838,6 +3838,10 @@ window._CustomBuilder = {
             if ($(event.target).closest('.swal2-container, .swal2-popup').length > 0) {
                 return;
             }
+            //Ignore for autocomplete suggestion click
+            if ($(event.target).closest('.ui-autocomplete').length > 0) {
+                return;
+            }
             //Ignore for property assistant click
             if ($(event.target).closest('#propertyAssistantDialog').length > 0 || $('#propertyAssistantDialog').is(':visible')) {
                 return;
