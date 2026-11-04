@@ -5111,7 +5111,24 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             }
 
             if (wfa != null && (wfa.assignee() == null || (wfa.assignee() != null && !res.resource_key().equals(wfa.assignee().resource_key())))) {
+                WfResource previousAssignee = wfa.assignee();
                 wfa.set_assignee(res);
+
+                // keep the in-memory assignment cache in sync: unlike the normal create/complete
+                // lifecycle (CustomWfActivityImpl.addAssignment/removeAssignment), set_assignee()
+                // here does not go through Shark's assignment create/remove path, so the cache
+                // must be updated explicitly for both the replaced and the new assignee.
+                // the process ID and usernames are taken from the assignment and resources, as
+                // callers may not pass the process ID or may pass usernames in a different case.
+                if (SharkUtil.getWorkflowAssignmentCache() != null) {
+                    String assignmentProcessId = wfa.activity().container().key();
+                    String previousUsername = (previousAssignee != null) ? previousAssignee.resource_key() : replaceUser;
+                    SharkUtil.removeCacheWorkflowAssignment(assignmentProcessId, activityId, previousUsername);
+                    WorkflowAssignment mockAssignment = getMockAssignment(activityId);
+                    if (mockAssignment != null) {
+                        SharkUtil.addCacheWorkflowAssignment(mockAssignment, SharkUtil.getResourceUsername(sessionHandle, res.resource_key()));
+                    }
+                }
             }
             
             WorkflowUtil.addAuditTrail(this.getClass().getName(), "assignmentReassignUser", activityId, new Class[]{activityId.getClass()}, new Object[]{activityId}, null);

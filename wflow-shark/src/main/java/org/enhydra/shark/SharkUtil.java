@@ -6,6 +6,7 @@ import com.lutris.dods.builder.generator.query.DataObjectException;
 import com.lutris.util.ConfigException;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import org.enhydra.shark.api.client.wfmodel.WfProcess;
 import org.enhydra.shark.api.client.wfservice.AdminMisc;
 import org.enhydra.shark.api.client.wfservice.SharkConnection;
 import org.enhydra.shark.api.client.wfservice.WMEntity;
+import org.enhydra.shark.api.internal.working.WfResourceInternal;
 import org.enhydra.shark.instancepersistence.data.ActivityDO;
 import org.enhydra.shark.xpdl.XMLComplexElement;
 import org.enhydra.shark.xpdl.XMLInterface;
@@ -313,6 +315,11 @@ public class SharkUtil {
     static Cache sharkWorkflowAssignmentCache;
     
     /**
+     * Value stored in the user process cache while all the assignments of the user are being loaded.
+     */
+    public static final String CACHE_USER_LOADING = "---";
+
+    /**
      * Get in-memory grid cache for workflow assignments.
      * @return 
      */
@@ -350,31 +357,72 @@ public class SharkUtil {
     }
     
     /**
-     * Add an assignment to the in-memory grid cache.
+     * Returns the username of a workflow resource as stored. The resource is looked up regardless of
+     * the case of the given username, but the key of a resource wrapper is the given username.
+     * @param shandle
+     * @param username
+     * @return the stored username, or the given username if there is no such resource
+     * @throws Exception
+     */
+    public static String getResourceUsername(WMSessionHandle shandle, String username) throws Exception {
+        WfResourceInternal resource = SharkUtilities.getResource(shandle, username);
+        return (resource != null) ? resource.resource_key(shandle) : username;
+    }
+
+    /**
+     * Check whether all the assignments of a user are loaded in the user process cache.
+     * @param cachedProcessIds the cached process IDs of the user
+     * @return false if the user process cache is empty or still loading
+     */
+    public static boolean isUserAssignmentCacheLoaded(Collection<String> cachedProcessIds) {
+        return cachedProcessIds != null && !cachedProcessIds.isEmpty() && !cachedProcessIds.contains(CACHE_USER_LOADING);
+    }
+
+    /**
+     * Add an assignment to the in-memory grid cache. The assignment is always cached for its process,
+     * but the user process cache is only updated for a user whose assignments are already loaded.
      * @param assignment
      * @param username 
      */
     public static void addCacheWorkflowAssignment(WorkflowAssignment assignment, String username) {
         Cache cache = getWorkflowAssignmentCache();
-        if (cache != null) {
-            // add to assignment cache
+        if (cache != null && assignment != null) {
+            // add to assignment cache, replacing any cached copy of the same activity. this is done even
+            // while the user is not loaded yet, so an assignment missed by a load in progress is still found
             String processId = assignment.getProcessId();
+            String activityId = assignment.getActivityId();
             String key = getCacheKeyForAssignments(processId, username);
             List<WorkflowAssignment> cachedAssignments = (List<WorkflowAssignment>)cache.get(key);
-            if (cachedAssignments == null) {
-                cachedAssignments = new ArrayList<>();
+            List<WorkflowAssignment> assignments = new ArrayList<>();
+            if (cachedAssignments != null) {
+                assignments.addAll(cachedAssignments);
             }
-            cachedAssignments.add(assignment);
-            cache.put(key, cachedAssignments);
+            assignments.removeIf(x -> x.getActivityId().equals(activityId));
+            assignments.add(assignment);
+            cache.put(key, assignments);
             
             // add to user process cache
+            addLoadedUserProcessIds(username, Arrays.asList(processId));
+        }
+    }
+
+    /**
+     * Add process IDs to the user process cache, only if all the assignments of the user are loaded.
+     * Creating the user process cache otherwise would mark the user as loaded and hide the other
+     * assignments of the user.
+     * @param username
+     * @param processIds
+     */
+    public static void addLoadedUserProcessIds(String username, Collection<String> processIds) {
+        Cache cache = getWorkflowAssignmentCache();
+        if (cache != null && processIds != null && !processIds.isEmpty()) {
             String cacheKeyForUser = getCacheKeyForUser(username);
             Collection<String> cachedProcessIds = (Collection<String>)cache.get(cacheKeyForUser);
-            if (cachedProcessIds == null) {
-                cachedProcessIds = new HashSet<>();
+            if (isUserAssignmentCacheLoaded(cachedProcessIds) && !cachedProcessIds.containsAll(processIds)) {
+                Collection<String> newProcessIds = new HashSet<>(cachedProcessIds);
+                newProcessIds.addAll(processIds);
+                cache.put(cacheKeyForUser, newProcessIds);
             }
-            cachedProcessIds.add(processId);
-            cache.put(cacheKeyForUser, cachedProcessIds);
         }
     }
 

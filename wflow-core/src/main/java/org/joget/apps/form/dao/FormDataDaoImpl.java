@@ -1935,6 +1935,17 @@ public class FormDataDaoImpl implements FormDataDao {
         }
     }    
 
+    /**
+     * Checks whether the join tables include the workflow assignments. A query that reads them is
+     * not cached, because the workflow engine changes assignments without Hibernate, so a cached
+     * result is not invalidated when they change.
+     * @param joinTableNames
+     * @return
+     */
+    protected boolean hasWorkflowAssignment(String[] joinTableNames) {
+        return joinTableNames != null && Arrays.asList(joinTableNames).contains(WORKFLOW_ASSIGNMENT);
+    }
+
     public List<Map<String, Object>> findCustomQuery(Form form, final String[] fields, final String[] alias, final String[] joins, final String condition, final Object[] params, final String[] groupBys, final String havingCondition, final BigDecimal[] havingParams, final String sort, final Boolean desc, final Integer start, final Integer rows) {
         final String entityName = getFormEntityName(form);
         final String newTableName = getFormTableName(form);
@@ -2052,8 +2063,10 @@ public class FormDataDaoImpl implements FormDataDao {
             }
             
             Query q = session.createQuery(processQuery(query));
-            InMemoryCacheManager cacheManager = InMemoryCacheManager.getInMemoryCacheManager();
-            cacheManager.setCacheable(q, tableName);
+            if (!hasWorkflowAssignment(joinTableNames)) {
+                InMemoryCacheManager cacheManager = InMemoryCacheManager.getInMemoryCacheManager();
+                cacheManager.setCacheable(q, tableName);
+            }
 
             int s = (start == null) ? 0 : start;
             
@@ -2182,8 +2195,10 @@ public class FormDataDaoImpl implements FormDataDao {
             String query = "SELECT COUNT("+selectField+") FROM " + tableName + " e " + joinQuery + conditionQuery + groupByQuery;
             
             Query q = session.createQuery(processQuery(query));
-            InMemoryCacheManager cacheManager = InMemoryCacheManager.getInMemoryCacheManager();
-            cacheManager.setCacheable(q, tableName);
+            if (!hasWorkflowAssignment(joinTableNames)) {
+                InMemoryCacheManager cacheManager = InMemoryCacheManager.getInMemoryCacheManager();
+                cacheManager.setCacheable(q, tableName);
+            }
 
             int i = 1;
             if (params != null) {

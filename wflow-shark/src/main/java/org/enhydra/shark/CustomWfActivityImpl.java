@@ -503,10 +503,12 @@ public class CustomWfActivityImpl extends WfActivityImpl {
             getAssignmentResourceIds(shandle).add(username);
             
             // add to cache
-            if (assignment == null) {
-                assignment = workflowManager.getMockAssignment(activityId);
+            if (SharkUtil.getWorkflowAssignmentCache() != null) {
+                if (assignment == null) {
+                    assignment = workflowManager.getMockAssignment(activityId);
+                }
+                SharkUtil.addCacheWorkflowAssignment(assignment, username);
             }
-            SharkUtil.addCacheWorkflowAssignment(assignment, username);
         }
     }
 

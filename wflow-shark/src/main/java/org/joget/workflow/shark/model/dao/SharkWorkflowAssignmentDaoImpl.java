@@ -484,27 +484,32 @@ public class SharkWorkflowAssignmentDaoImpl extends AbstractSpringDao implements
                 if (cacheEmpty) {
                     // cache is empty, populate cache with all user assignments in the background, subject to a timeout to avoid blocking too long
                     // put dummy value first to prevent duplicate work
-                    String dummyValue = "---";
-                    cache.put(cacheKeyForUser, Arrays.asList(new String[] {dummyValue}));
+                    cache.put(cacheKeyForUser, Arrays.asList(new String[] {SharkUtil.CACHE_USER_LOADING}));
                     try {
                         long timeout = 5000;
                         WorkflowUtil.executeAsync(()-> {
-                            // load all user assignments from database
-                            LogUtil.info(getClass().getName(), "Loading all process IDs for " + username);
-                            Collection<WorkflowAssignment> userAssignments = loadAssignmentsByProcessIds(null, username, state, null, null, null, null);
+                            try {
+                                // load all user assignments from database
+                                LogUtil.info(getClass().getName(), "Loading all process IDs for " + username);
+                                Collection<WorkflowAssignment> userAssignments = loadAssignmentsByProcessIds(null, username, state, null, null, null, null);
 
-                            // store assignments in cache
-                            Collection<String> newCachedProcessIds = new HashSet<>();
-                            Map<String, List<WorkflowAssignment>> processAssignmentMap = userAssignments.stream()
-                                .collect(Collectors.groupingBy(WorkflowAssignment::getProcessId));
-                            processAssignmentMap.forEach((processId, assignments) -> {
-                                String key = SharkUtil.getCacheKeyForAssignments(processId, username);
-                                cache.put(key, assignments);
-                                newCachedProcessIds.add(processId);
-                            });
-                            cache.put(cacheKeyForUser, newCachedProcessIds);
-                            LogUtil.info(getClass().getName(), "Completed loading all process IDs for " + username);
-                            return null;
+                                // store assignments in cache
+                                Collection<String> newCachedProcessIds = new HashSet<>();
+                                Map<String, List<WorkflowAssignment>> processAssignmentMap = userAssignments.stream()
+                                    .collect(Collectors.groupingBy(WorkflowAssignment::getProcessId));
+                                processAssignmentMap.forEach((processId, assignments) -> {
+                                    String key = SharkUtil.getCacheKeyForAssignments(processId, username);
+                                    cache.put(key, assignments);
+                                    newCachedProcessIds.add(processId);
+                                });
+                                cache.put(cacheKeyForUser, newCachedProcessIds);
+                                LogUtil.info(getClass().getName(), "Completed loading all process IDs for " + username);
+                                return null;
+                            } catch (Exception e) {
+                                // the load can fail after the timeout below, so the loading value must not be left behind
+                                clearCacheUserLoading(cache, cacheKeyForUser);
+                                throw e;
+                            }
                         }, timeout);
                     } catch(TimeoutException e) {
                         // ignore timeout
@@ -528,15 +533,7 @@ public class SharkWorkflowAssignmentDaoImpl extends AbstractSpringDao implements
 
                     // load uncached user assignments from database
                     LogUtil.debug(getClass().getName(), "Loading uncached process IDs " + uncachedProcessIds);
-                    Collection<WorkflowAssignment> userAssignments = loadAssignmentsByProcessIds(uncachedProcessIds, username, state, sort, desc, start, rows);
-
-                    // store assignments in cache
-                    Map<String, List<WorkflowAssignment>> processAssignmentMap = userAssignments.stream()
-                        .collect(Collectors.groupingBy(WorkflowAssignment::getProcessId));
-                    processAssignmentMap.forEach((processId, assignments) -> {
-                        String key = SharkUtil.getCacheKeyForAssignments(processId, username);
-                        cache.put(key, assignments);
-                    });
+                    loadCacheAssignmentsByProcessIds(cache, uncachedProcessIds, username, state);
                 }
             }
             
@@ -553,11 +550,54 @@ public class SharkWorkflowAssignmentDaoImpl extends AbstractSpringDao implements
                     matchingAssignments.addAll(assignments);
                 }
             });
+
+            // load the processes missing from the cache, e.g. while the user assignments are still loading,
+            // or expired separately from the user process cache
+            Collection<String> missingProcessIds = processIds.stream()
+                .filter(processId -> !assignmentMap.containsKey(SharkUtil.getCacheKeyForAssignments(processId, username)))
+                .collect(Collectors.toCollection(TreeSet::new));
+            if (!missingProcessIds.isEmpty()) {
+                LogUtil.debug(getClass().getName(), "Loading process IDs missing from cache " + missingProcessIds);
+                matchingAssignments.addAll(loadCacheAssignmentsByProcessIds(cache, missingProcessIds, username, state));
+                SharkUtil.addLoadedUserProcessIds(username, missingProcessIds);
+            }
             return matchingAssignments;
         } else {
             // no cache available, load from database
             return loadAssignmentsByProcessIds(processIds, username, state, sort, desc, start, rows);
         }     
+    }
+
+    /**
+     * Load the assignments of a user for the process IDs from the database and store them in the cache.
+     * An empty list is stored for a process without assignments, so that it is not loaded again.
+     * @param cache
+     * @param processIds
+     * @param username
+     * @param state
+     * @return the loaded assignments
+     */
+    protected Collection<WorkflowAssignment> loadCacheAssignmentsByProcessIds(Cache cache, Collection<String> processIds, String username, String state) {
+        Collection<WorkflowAssignment> userAssignments = loadAssignmentsByProcessIds(processIds, username, state, null, null, null, null);
+        Map<String, List<WorkflowAssignment>> processAssignmentMap = userAssignments.stream()
+            .collect(Collectors.groupingBy(WorkflowAssignment::getProcessId));
+        for (String processId : processIds) {
+            List<WorkflowAssignment> assignments = processAssignmentMap.getOrDefault(processId, new ArrayList<>());
+            cache.put(SharkUtil.getCacheKeyForAssignments(processId, username), assignments);
+        }
+        return userAssignments;
+    }
+
+    /**
+     * Remove the user process cache if it still holds the loading value.
+     * @param cache
+     * @param cacheKeyForUser
+     */
+    protected void clearCacheUserLoading(Cache cache, String cacheKeyForUser) {
+        Collection<String> cachedProcessIds = (Collection<String>)cache.get(cacheKeyForUser);
+        if (cachedProcessIds != null && cachedProcessIds.contains(SharkUtil.CACHE_USER_LOADING)) {
+            cache.remove(cacheKeyForUser);
+        }
     }
 
     @Override
