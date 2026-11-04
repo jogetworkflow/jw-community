@@ -1051,6 +1051,7 @@ body.rtl #sidebar li ul>li>a > span:first-child{
         display: inline-block;
         font-size:13px;
         box-shadow:none;
+        border-right: 0;
     }
     body.horizontal_menu #sidebar .nav > li ul{
         overflow: visible;
@@ -1164,6 +1165,9 @@ body.rtl #sidebar li ul>li>a > span:first-child{
     body:not(.horizontal_menu) #category-container > li,
     li.mm-profile.user-link{
         width: 100%;
+    }
+    body.rtl.horizontal_menu header.navbar .header-nav .nav>li.user-link {
+       margin-right: 0.25rem;
     }
     body.horizontal_menu #main {
         position: relative;
