@@ -4399,40 +4399,48 @@ ProcessBuilder = {
             $(view).find(".builder-view-body").html('<div class="search-container"><input class="form-control form-control-sm component-search" placeholder="'+get_cbuilder_msg('cbuilder.search')+'" type="text"><button class="clear-backspace"><i class="la la-close"></i></button></div><ul class="nav nav-tabs nav-fill" id="process-list-tabs" role="tablist"></ul><div class="tab-content"></div>');
         
             //render participants
-            $(view).find('ul.nav').append('<li id="participants-tab-link" class="nav-item content-tab"><a class="nav-link show active" data-toggle="tab" href="#participants-list-tab" role="tab" aria-controls="participants-list-tab" aria-selected="true"><span>'+get_cbuilder_msg('pbuilder.label.participant')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="participants-list-tab" class="tab-pane fade active show"></div>');
+            $(view).find('ul.nav').append('<li id="participants-tab-link" data-cbuilder-type="participant" class="nav-item content-tab"><a class="nav-link show active" data-toggle="tab" href="#participants-list-tab" role="tab" aria-controls="participants-list-tab" aria-selected="true"><span>'+get_cbuilder_msg('pbuilder.label.participant')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="participants-list-tab" data-cbuilder-type="participant" class="tab-pane fade active show"></div>');
             
             //render activities
-            $(view).find('ul.nav').append('<li id="activities-tab-link" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#activities-list-tab" role="tab" aria-controls="activities-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.activity')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="activities-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="activities-tab-link" data-cbuilder-type="activity" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#activities-list-tab" role="tab" aria-controls="activities-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.activity')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="activities-list-tab" data-cbuilder-type="activity" class="tab-pane fade show"></div>');
             
             //render tools
-            $(view).find('ul.nav').append('<li id="tools-tab-link" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#tools-list-tab" role="tab" aria-controls="tools-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.tool')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="tools-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="tools-tab-link" data-cbuilder-type="tool" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#tools-list-tab" role="tab" aria-controls="tools-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.tool')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="tools-list-tab" data-cbuilder-type="tool" class="tab-pane fade show"></div>');
             
             //render subflow
-            $(view).find('ul.nav').append('<li id="subflows-tab-link" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#subflows-list-tab" role="tab" aria-controls="subflows-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.subflow')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="subflows-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="subflows-tab-link" data-cbuilder-type="subflow" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#subflows-list-tab" role="tab" aria-controls="subflows-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.subflow')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="subflows-list-tab" data-cbuilder-type="subflow" class="tab-pane fade show"></div>');
             
             //render routes
-            $(view).find('ul.nav').append('<li id="routes-tab-link" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#routes-list-tab" role="tab" aria-controls="routes-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.route')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="routes-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="routes-tab-link" data-cbuilder-type="route" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#routes-list-tab" role="tab" aria-controls="routes-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.route')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="routes-list-tab" data-cbuilder-type="route" class="tab-pane fade show"></div>');
             
             //render transitions
-            $(view).find('ul.nav').append('<li id="transitions-tab-link" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#transitions-list-tab" role="tab" aria-controls="transitions-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.transition')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="transitions-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="transitions-tab-link" data-cbuilder-type="transition" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#transitions-list-tab" role="tab" aria-controls="transitions-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.transition')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="transitions-list-tab" data-cbuilder-type="transition" class="tab-pane fade show"></div>');
             
             //render variables
-            $(view).find('ul.nav').append('<li id="variables-tab-link" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#variables-list-tab" role="tab" aria-controls="variables-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.workflowVariables')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="variables-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="variables-tab-link" data-cbuilder-type="variable" class="nav-item content-tab"><a class="nav-link show" data-toggle="tab" href="#variables-list-tab" role="tab" aria-controls="variables-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.workflowVariables')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="variables-list-tab" data-cbuilder-type="variable" class="tab-pane fade show"></div>');
             
             $(view).off("click", ".cbuilder-node-details-list");
             $(view).on("click", ".cbuilder-node-details-list", function(){
-                $(view).find(".cbuilder-node-details-list").removeClass("active");
-                $(this).addClass("active");
-                var id = $(this).attr("data-cbuilder-select");
-                var node = self.frameBody.find("[data-cbuilder-id='"+id+"']");
-                self.selectNode(node);
+                const target = $(this);
+                CustomBuilder.checkChangeBeforeCloseElementProperties(function(hasChange) {
+                    const id = target.attr("data-cbuilder-select");
+                    const type = target.attr("data-cbuilder-node-classname");
+                    const node = self.frameBody.find("[data-cbuilder-id='"+id+"'][data-cbuilder-classname='"+type+"']");
+                    if (node.length === 0) {
+                        return;
+                    }
+                    $(view).find(".cbuilder-node-details-list").removeClass("active");
+                    target.addClass("active");
+                    ProcessBuilder.selectedStartListId = (type === "start")?target.closest(".tab-pane").attr("id"):null;
+                    self.selectNode(node);
+                });
             });
             
             $(view).find('.search-container input').off("keyup");
@@ -4565,14 +4573,19 @@ ProcessBuilder = {
         $(list).append(detailsDiv);
         var dl = detailsDiv.find('dl');
         dl.attr("data-cbuilder-select", obj.properties.id);
-        
+        dl.attr("data-cbuilder-node-classname", (obj.className === "processStartWhitelist")?"start":obj.className);
+
         var id = obj.properties.id;
         if (self.selectedEl) {
             var selectedData = $(self.selectedEl).data("data");
-            if (selectedData.properties.id === id) {
+            var listId = $(list).attr("id");
+            var isSelected = selectedData.properties.id === id && selectedData.className === obj.className;
+            if (selectedData.className === "start" && ProcessBuilder.selectedStartListId) {
+                isSelected = selectedData.properties.id === id && (obj.className === "start" || obj.className === "processStartWhitelist") && ProcessBuilder.selectedStartListId === listId;
+            }
+            if (isSelected) {
                 $(detailsDiv).find(".cbuilder-node-details-list").addClass("active");
-                var listId = $(list).attr("id");
-                $('[aria-controls="'+listId+'"]').tab('show');
+                $(container).find('#process-list-tabs a[aria-controls="'+listId+'"]').tab('show');
             }
         }
         
