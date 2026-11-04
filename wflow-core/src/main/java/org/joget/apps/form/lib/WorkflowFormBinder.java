@@ -93,27 +93,27 @@ public class WorkflowFormBinder extends DefaultFormBinder implements FormLoadEle
     public FormRowSet store(Element element, FormRowSet rows, FormData formData) {
         FormRowSet result = rows;
         if (rows != null && !rows.isEmpty()) {
+            // capture workflow variable values before the store, which may drop case-variant keys from the row
+            Map<String, String> submittedVariables = null;
+            FormRow row = rows.isMultiRow() ? null : rows.iterator().next();
+            if (row != null && (formData.getActivityId() != null || formData.getProcessId() != null)) {
+                submittedVariables = storeWorkflowVariables(element, row, new HashMap<String, String>());
+            }
+
             // store form data to DB
             result = super.store(element, rows, formData);
 
             // handle workflow variables
-            if (!rows.isMultiRow()) {
-                String activityId = formData.getActivityId();
-                String processId = formData.getProcessId();
-                if (activityId != null || processId != null) {
-                    WorkflowManager workflowManager = (WorkflowManager) WorkflowUtil.getApplicationContext().getBean("workflowManager");
+            if (submittedVariables != null) {
+                // values only set by the store (e.g. a generated id) are picked up from the stored row
+                Map<String, String> variableMap = storeWorkflowVariables(element, row, new HashMap<String, String>());
+                variableMap.putAll(submittedVariables);
 
-                    // recursively find element(s) mapped to workflow variable
-                    FormRow row = rows.iterator().next();
-                    Map<String, String> variableMap = new HashMap<String, String>();
-                    variableMap = storeWorkflowVariables(element, row, variableMap);
-
-                    //handle by appServiceImpl.submitFormToStartProcess or completeAssignmentForm
-                    if (formData.getWorkflowVariables() == null) {
-                        formData.setWorkflowVariables(variableMap);
-                    } else {
-                        formData.getWorkflowVariables().putAll(variableMap);
-                    }
+                //handle by appServiceImpl.submitFormToStartProcess or completeAssignmentForm
+                if (formData.getWorkflowVariables() == null) {
+                    formData.setWorkflowVariables(variableMap);
+                } else {
+                    formData.getWorkflowVariables().putAll(variableMap);
                 }
             }
         }
