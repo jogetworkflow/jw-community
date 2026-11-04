@@ -28,7 +28,6 @@ import org.joget.apps.userview.model.CachedUserviewMenu;
 import org.joget.apps.userview.model.Userview;
 import org.joget.apps.userview.model.UserviewCategory;
 import org.joget.apps.userview.model.UserviewMenu;
-import org.joget.apps.userview.model.Permission;
 import org.joget.apps.userview.model.UserviewSetting;
 import org.joget.apps.userview.model.UserviewTheme;
 import org.joget.commons.spring.model.Setting;
@@ -124,27 +123,14 @@ public class UserviewService {
             } catch (Exception e) {
                 LogUtil.debug(getClass().getName(), "set theme error.");
             }
-            String permissionKey = Permission.DEFAULT;
             boolean userviewPermission = false;
             try {
                 if (!"true".equals(setting.getPropertyString("tempDisablePermissionChecking"))) {
                     if (settingObj.getJSONObject("properties").has("permission_rules")) {
                         JSONArray permissionRules = settingObj.getJSONObject("properties").getJSONArray("permission_rules");
-                        if (permissionRules != null && permissionRules.length() > 0) {
-                            for (int i = 0; i < permissionRules.length(); i++) {
-                                JSONObject rule = permissionRules.getJSONObject(i);
-                                if (rule.has("permission")) {
-                                    JSONObject permissionObj = rule.optJSONObject("permission");
-                                    userviewPermission = UserviewUtil.getPermisionResult(permissionObj, requestParameters, currentUser);
-                                    if (userviewPermission) {
-                                        permissionKey = rule.getString("permission_key");
-                                        break;
-                                    }
-                                }
-                            }
-                        }
+                        userviewPermission = UserviewUtil.isPermissionRuleSatisfied(permissionRules, requestParameters, currentUser);
                     }
-                    
+
                     if (!userviewPermission) {
                         if (settingObj.getJSONObject("properties").has("permission")) {
                             JSONObject permissionObj = settingObj.getJSONObject("properties").getJSONObject("permission");
@@ -157,7 +143,7 @@ public class UserviewService {
                     userviewPermission = true;
                 }
             } catch (Exception e) {
-                LogUtil.debug(getClass().getName(), "set permission error.");
+                LogUtil.warn(getClass().getName(), "set permission error: " + e.toString());
             }
             setting.setIsAuthorize(userviewPermission);
             userview.setSetting(setting);
@@ -182,8 +168,8 @@ public class UserviewService {
      * @return
      */
     public Userview createUserview(AppDefinition appDef, String json, String menuId, boolean preview, String contextPath, Map requestParameters, String key, Boolean embed) {
-        String permissionKey = Permission.DEFAULT;
-                
+        Set<String> satisfiedKeys = new HashSet<String>();
+
         if (key != null && key.trim().length() == 0) {
             key = null;
         }
@@ -200,6 +186,8 @@ public class UserviewService {
             requestParameters = new HashMap<String, Object>();
         }
         requestParameters = convertRequestParamMap(requestParameters);
+        // builder mode shows every page component regardless of permission, it is only set by the builder itself and never by a request
+        requestParameters.remove("isBuilder");
         requestParameters.put("contextPath", contextPath);
         requestParameters.put("isPreview", Boolean.toString(preview));
         requestParameters.put("embed", Boolean.toString(embed));
@@ -245,21 +233,10 @@ public class UserviewService {
                 if (!"true".equals(setting.getPropertyString("tempDisablePermissionChecking"))) {
                     if (settingObj.getJSONObject("properties").has("permission_rules")) {
                         JSONArray permissionRules = settingObj.getJSONObject("properties").getJSONArray("permission_rules");
-                        if (permissionRules != null && permissionRules.length() > 0) {
-                            for (int i = 0; i < permissionRules.length(); i++) {
-                                JSONObject rule = permissionRules.getJSONObject(i);
-                                if (rule.has("permission")) {
-                                    JSONObject permissionObj = rule.optJSONObject("permission");
-                                    userviewPermission = UserviewUtil.getPermisionResult(permissionObj, requestParameters, currentUser);
-                                    if (userviewPermission) {
-                                        permissionKey = rule.getString("permission_key");
-                                        break;
-                                    }
-                                }
-                            }
-                        }
+                        satisfiedKeys = UserviewUtil.getSatisfiedPermissionKeys(permissionRules, requestParameters, currentUser);
+                        userviewPermission = !satisfiedKeys.isEmpty();
                     }
-                    
+
                     if (!userviewPermission) {
                         if (settingObj.getJSONObject("properties").has("permission")) {
                             JSONObject permissionObj = settingObj.getJSONObject("properties").getJSONObject("permission");
@@ -273,11 +250,11 @@ public class UserviewService {
                 }
                 setting.setIsAuthorize(userviewPermission);
             } catch (Exception e) {
-                LogUtil.debug(getClass().getName(), "set permission error.");
+                LogUtil.warn(getClass().getName(), "set permission error: " + e.toString());
             }
             setting.setIsAuthorize(userviewPermission);
             userview.setSetting(setting);
-            userview.setPermissionKey(permissionKey);
+            userview.setSatisfiedPermissionKeys(satisfiedKeys);
 
             //set categories
             Collection<UserviewCategory> categories = new ArrayList<UserviewCategory>();
@@ -292,15 +269,22 @@ public class UserviewService {
                     
                     //check for permission
                     JSONObject ruleObj = null;
-                    if (Permission.DEFAULT.equals(permissionKey)) {
+                    Set<String> categoryKeys = satisfiedKeys;
+                    Set<String> categoryAccessibleKeys = satisfiedKeys;
+                    if (satisfiedKeys.isEmpty()) {
                         ruleObj = categoryObj.getJSONObject("properties");
-                    } else if (categoryObj.getJSONObject("properties").has("permission_rules")) {
+                    } else if (!preview && categoryObj.getJSONObject("properties").has("permission_rules")) {
                         JSONObject permissionRules = categoryObj.getJSONObject("properties").getJSONObject("permission_rules");
-                        if (permissionRules != null && permissionRules.has(permissionKey)) {
-                            ruleObj = permissionRules.getJSONObject(permissionKey);
+                        // menus only consider the rules under which this category is reachable, including the permission plugin
+                        // of each rule. Preview ignores the category permission, so its menus consider every satisfied rule
+                        categoryKeys = UserviewUtil.getReachableKeys(permissionRules, satisfiedKeys, requestParameters, currentUser);
+                        if (categoryKeys.isEmpty()) {
+                            continue;
                         }
+                        categoryAccessibleKeys = UserviewUtil.getAccessibleKeys(permissionRules, categoryKeys);
+                        ruleObj = UserviewUtil.resolveEffectiveRule(permissionRules, categoryKeys);
                     }
-                        
+
                     boolean hasPermis = false;
                     if (preview || "true".equals(setting.getPropertyString("tempDisablePermissionChecking"))) {
                         hasPermis = true;
@@ -308,7 +292,8 @@ public class UserviewService {
                         if (ruleObj != null) {
                             if (ruleObj.has("permissionDeny") && "true".equals(ruleObj.get("permissionDeny").toString())) {
                                 hasPermis = false;
-                            } else if (ruleObj.has("permission")){
+                            } else if (satisfiedKeys.isEmpty() && ruleObj.has("permission")) {
+                                // with permission rules, the permission plugin of each rule was already evaluated by getReachableKeys
                                 try {
                                     JSONObject permissionObj = ruleObj.getJSONObject("permission");
                                     hasPermis = UserviewUtil.getPermisionResult(permissionObj, requestParameters, currentUser);
@@ -350,12 +335,17 @@ public class UserviewService {
                                 
                                 //check for deny
                                 JSONObject menuRuleObj = null;
-                                if (Permission.DEFAULT.equals(permissionKey)) {
+                                Set<String> menuKeys = categoryKeys;
+                                boolean menuListed = true;
+                                if (satisfiedKeys.isEmpty()) {
                                     menuRuleObj = menuObj.getJSONObject("properties");
                                 } else if (menuObj.getJSONObject("properties").has("permission_rules")) {
                                     JSONObject permissionRules = menuObj.getJSONObject("properties").getJSONObject("permission_rules");
-                                    if (permissionRules != null && permissionRules.has(permissionKey)) {
-                                        menuRuleObj = permissionRules.getJSONObject(permissionKey);
+                                    menuRuleObj = UserviewUtil.resolveEffectiveRule(permissionRules, categoryKeys);
+                                    menuKeys = UserviewUtil.getReachableKeys(permissionRules, categoryKeys);
+                                    // a rule under which the category is hidden also hides its menus, so it cannot list a menu in the sidebar
+                                    if (!categoryAccessibleKeys.isEmpty() && categoryAccessibleKeys.size() < categoryKeys.size()) {
+                                        menuListed = UserviewUtil.isRuleAccessible(UserviewUtil.resolveEffectiveRule(permissionRules, categoryAccessibleKeys));
                                     }
                                 }
                                 if (menuRuleObj != null && menuRuleObj.has("permissionDeny") && "true".equals(menuRuleObj.get("permissionDeny").toString())) {
@@ -392,6 +382,7 @@ public class UserviewService {
                                         || (menuId != null && menuId.equals(mId))) {
                                     userview.setCurrent(new CachedUserviewMenu(menu));
                                     userview.setCurrentCategory(category);
+                                    userview.setCurrentPermissionKeys(menuKeys);
                                 }
 
                                 //set home menu Id
@@ -404,7 +395,7 @@ public class UserviewService {
                                     menu.setProperty("REFERENCE_PAGE", menuObj.getJSONObject("referencePage"));
                                 }
                                 
-                                if (menuRuleObj == null || !menuRuleObj.has("permissionHidden") || !"true".equals(menuRuleObj.get("permissionHidden").toString())) {
+                                if (menuListed && (menuRuleObj == null || !menuRuleObj.has("permissionHidden") || !"true".equals(menuRuleObj.get("permissionHidden").toString()))) {
                                     menu = new CachedUserviewMenu(menu);
                                     menus.add(menu);
                                 }
