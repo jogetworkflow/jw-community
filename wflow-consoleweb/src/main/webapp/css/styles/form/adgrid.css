@@ -49,6 +49,16 @@
     border: 1px solid #ced4da;
     border-radius: 2px;
     padding: 5px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.grid.adgrid .editor-cell .chosen-container {
+    max-width: 100%;
+}
+
+.grid.adgrid .editor-cell .chosen-container[style*="%"] {
+    width: 300px !important;
 }
 
 .grid.adgrid .editor-cell .hasDatepicker+a {
