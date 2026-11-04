@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.jsp.JspWriter;
 import jakarta.servlet.jsp.PageContext;
 import org.apache.commons.lang.ObjectUtils;
@@ -151,7 +152,26 @@ public class DataListDecorator extends CheckboxTableDecorator {
         // handle formatting
         String text = formatColumn(column, row, columnValue);
 
+        // For the ListGrid picker popup only, also carry the true pre-formatter raw value
+        // alongside the formatted display, so the picker can recover the original value even
+        // for formatters that transform the text (not just visually decorate it).
+        if (isEmbedPopupRequest()) {
+            // Decrypt to match what formatColumn renders; otherwise an encrypted source column
+            // hands the picker a security envelope and the grid stores ciphertext.
+            String raw = (columnValue != null) ? SecurityUtil.decrypt(columnValue.toString()) : "";
+            text = "<span class=\"dl-raw-value\" data-raw-value=\"" + StringEscapeUtils.escapeHtml(raw) + "\">" + text + "</span>";
+        }
+
         return text;
+    }
+
+    protected boolean isEmbedPopupRequest() {
+        try {
+            HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+            return request != null && "true".equals(request.getAttribute("isEmbedPopup"));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**

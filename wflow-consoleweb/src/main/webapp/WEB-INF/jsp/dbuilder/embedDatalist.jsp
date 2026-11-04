@@ -22,6 +22,7 @@
         </style>
         <div id="listGridPopup">
             <c:set scope="request" var="dataListId" value="${dataList.id}"/>
+            <c:set scope="request" var="isEmbedPopup" value="true"/>
             <jsp:include page="/WEB-INF/jsp/dbuilder/dataListView.jsp" flush="true" />
         </div>
         <script src="${pageContext.request.contextPath}/js/json2.js"></script>
@@ -158,7 +159,24 @@
                 return input;
             }
         }
-        
+
+        function extractCellValue(html) {
+            var val = $('<div>' + html.replace(/<br class="nl2br"\s*[\/]*>/gi, "\n") + '</div>');
+            $(val).find(".label").remove();
+
+            if ($(val).find("*").length > 0) { //check if html
+                return $(val).html();
+            } else {
+                return htmlDecode($(val).text());
+            }
+        }
+
+        function extractCellHtml(html) {
+            var val = $('<div>' + html + '</div>');
+            $(val).find(".label").remove();
+            return $(val).html();
+        }
+
         function getSelectedData() {
             // find columns in datalist
             var columns = new Array();
@@ -192,13 +210,15 @@
                         var col = $(row).find(".column_body.column_"+columns[i].name+".body_"+columns[i].id);
                         if (col.length > 0) {
                             var prop = columns[i].name;
-                            var val = $('<div>'+$(col).html().replace(/<br class="nl2br"\s*[\/]*>/gi, "\n")+'</div>');
-                            $(val).find(".label").remove();
-                            
-                            if ($(val).find("*").length > 0) { //check if html
-                                result[prop] = $(val).html();
+                            var wrapper = $(col).children("span.dl-raw-value").first();
+
+                            if (wrapper.length > 0) {
+                                result[prop + "__raw"] = wrapper.attr("data-raw-value");
+                                result[prop + "__html"] = extractCellHtml(wrapper.html());
+                                result[prop] = extractCellValue(wrapper.html());
                             } else {
-                                result[prop] = htmlDecode($(val).text());
+                                result[prop + "__html"] = extractCellHtml($(col).html());
+                                result[prop] = extractCellValue($(col).html());
                             }
                         }
                     }
