@@ -6027,14 +6027,23 @@ ProcessBuilder = {
             
             if (showProperties) {
                 let self = CustomBuilder.Builder;
+                ProcessBuilder.pendingSelectId = id;
                 try {
-                    CustomBuilder.checkChangeBeforeCloseElementProperties(function (hasChange) {
-                        if (!hasChange) {
-                            selectNode();
-                            CustomBuilder.Builder.selectNodeAndShowProperties(CustomBuilder.Builder.selectedEl, false, true);
-                        }
+                    CustomBuilder.checkChangeBeforeCloseElementProperties(function () {
+                        selectNode();
+                        CustomBuilder.Builder.selectNodeAndShowProperties(CustomBuilder.Builder.selectedEl, false, true);
+                        ProcessBuilder.selectedListId = ProcessBuilder.pendingListId || null;
+                        ProcessBuilder.pendingSelectId = null;
+                        ProcessBuilder.pendingListId = null;
+                    }, function () {
+                        ProcessBuilder.pendingSelectId = null;
+                        ProcessBuilder.pendingListId = null;
+                        ProcessBuilder.renderListViewer();
                     });
-                } catch (err) { }
+                } catch (err) {
+                    ProcessBuilder.pendingSelectId = null;
+                    ProcessBuilder.pendingListId = null;
+                }
             } else {
                 selectNode();
             }
@@ -7391,38 +7400,39 @@ ProcessBuilder = {
             $(view).find(".builder-view-body").html('<div class="search-container"><input class="form-control form-control-sm component-search" placeholder="'+get_cbuilder_msg('cbuilder.search')+'" type="text"><button class="clear-backspace"><i class="la la-close"></i></button></div><ul class="nav nav-tabs nav-fill" id="process-list-tabs" role="tablist"></ul><div class="tab-content"></div>');
         
             //render participants
-            $(view).find('ul.nav').append('<li id="participants-tab-link" class="nav-item content-tab"><a class="nav-link show active" data-bs-toggle="tab" href="#participants-list-tab" role="tab" aria-controls="participants-list-tab" aria-selected="true"><span>'+get_cbuilder_msg('pbuilder.label.participant')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="participants-list-tab" class="tab-pane fade active show"></div>');
+            $(view).find('ul.nav').append('<li id="participants-tab-link" data-cbuilder-type="participant" class="nav-item content-tab"><a class="nav-link show active" data-bs-toggle="tab" data-cbuilder-type="participant" href="#participants-list-tab" role="tab" aria-controls="participants-list-tab" aria-selected="true"><span>'+get_cbuilder_msg('pbuilder.label.participant')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="participants-list-tab" data-cbuilder-type="participant" class="tab-pane fade active show"></div>');
             
             //render activities
-            $(view).find('ul.nav').append('<li id="activities-tab-link" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" href="#activities-list-tab" role="tab" aria-controls="activities-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.activity')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="activities-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="activities-tab-link" data-cbuilder-type="activity" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" data-cbuilder-type="activity" href="#activities-list-tab" role="tab" aria-controls="activities-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.activity')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="activities-list-tab" data-cbuilder-type="activity" class="tab-pane fade show"></div>');
             
             //render tools
-            $(view).find('ul.nav').append('<li id="tools-tab-link" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" href="#tools-list-tab" role="tab" aria-controls="tools-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.tool')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="tools-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="tools-tab-link" data-cbuilder-type="tool" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" data-cbuilder-type="tool" href="#tools-list-tab" role="tab" aria-controls="tools-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.tool')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="tools-list-tab" data-cbuilder-type="tool" class="tab-pane fade show"></div>');
             
             //render subflow
-            $(view).find('ul.nav').append('<li id="subflows-tab-link" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" href="#subflows-list-tab" role="tab" aria-controls="subflows-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.subflow')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="subflows-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="subflows-tab-link" data-cbuilder-type="subflow" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" data-cbuilder-type="subflow" href="#subflows-list-tab" role="tab" aria-controls="subflows-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.subflow')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="subflows-list-tab" data-cbuilder-type="subflow" class="tab-pane fade show"></div>');
             
             //render routes
-            $(view).find('ul.nav').append('<li id="routes-tab-link" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" href="#routes-list-tab" role="tab" aria-controls="routes-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.route')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="routes-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="routes-tab-link" data-cbuilder-type="route" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" data-cbuilder-type="route" href="#routes-list-tab" role="tab" aria-controls="routes-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.route')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="routes-list-tab" data-cbuilder-type="route" class="tab-pane fade show"></div>');
             
             //render transitions
-            $(view).find('ul.nav').append('<li id="transitions-tab-link" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" href="#transitions-list-tab" role="tab" aria-controls="transitions-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.transition')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="transitions-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="transitions-tab-link" data-cbuilder-type="transition" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" data-cbuilder-type="transition" href="#transitions-list-tab" role="tab" aria-controls="transitions-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.transition')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="transitions-list-tab" data-cbuilder-type="transition" class="tab-pane fade show"></div>');
             
             //render variables
-            $(view).find('ul.nav').append('<li id="variables-tab-link" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" href="#variables-list-tab" role="tab" aria-controls="variables-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.workflowVariables')+'</span></a></li>');
-            $(view).find('.tab-content').append('<div id="variables-list-tab" class="tab-pane fade show"></div>');
+            $(view).find('ul.nav').append('<li id="variables-tab-link" data-cbuilder-type="variable" class="nav-item content-tab"><a class="nav-link show" data-bs-toggle="tab" data-cbuilder-type="variable" href="#variables-list-tab" role="tab" aria-controls="variables-list-tab"><span>'+get_cbuilder_msg('pbuilder.label.workflowVariables')+'</span></a></li>');
+            $(view).find('.tab-content').append('<div id="variables-list-tab" data-cbuilder-type="variable" class="tab-pane fade show"></div>');
             
             $(view).off("click", ".cbuilder-node-details-list");
             $(view).on("click", ".cbuilder-node-details-list", function(){
                 $(view).find(".cbuilder-node-details-list").removeClass("active");
                 $(this).addClass("active");
                 var id = $(this).attr("data-cbuilder-select");
+                ProcessBuilder.pendingListId = $(this).closest(".tab-pane").attr("id");
                 
                 //set the selected node
                 ProcessBuilder.selectElementById(id);
@@ -7568,13 +7578,19 @@ ProcessBuilder = {
         
         var id = obj.properties.id;
         
-        //the process object is not lofig flow data, need to check to prevent it
-        if (self.selectedEl && self.selectedEl.length > 0 && self.selectedEl[0].data) {
-            var selectedData = self.selectedEl[0].data;
-            if (selectedData.properties.id === id) {
-                $(detailsDiv).find(".cbuilder-node-details-list").addClass("active");
-                var listId = $(list).attr("id");
-                $('[aria-controls="'+listId+'"]').tab('show');
+        // Use the requested node while auto-apply is still saving the previously selected node.
+        var selectedId = ProcessBuilder.pendingSelectId;
+        if (!selectedId && self.selectedEl && self.selectedEl.length > 0 && self.selectedEl[0].data) {
+            selectedId = self.selectedEl[0].data.properties.id;
+        }
+        var listId = $(list).attr("id");
+        var targetListId = ProcessBuilder.pendingListId || ProcessBuilder.selectedListId;
+        var isSelectedList = !targetListId || targetListId === listId;
+        if ((selectedId === id || selectedId === selectId) && isSelectedList) {
+            $(detailsDiv).find(".cbuilder-node-details-list").addClass("active");
+            var tab = $(container).find('#process-list-tabs a[aria-controls="'+listId+'"]');
+            if (tab.length > 0) {
+                new bootstrap.Tab(tab[0]).show();
             }
         }
         

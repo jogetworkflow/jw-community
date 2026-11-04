@@ -2400,7 +2400,7 @@ window._CustomBuilder = {
     /*
      * Save element properties/styles changes when apply button (tick icon) in right panel is pressed
      */
-    applyElementProperties : function(callback) {
+    applyElementProperties : function(callback, errorCallback) {
         var button = $(this);
         button.attr("disabled", "");
         $(".element-properties .nav-tabs .nav-link").removeClass("has-properties-errors");
@@ -2495,6 +2495,9 @@ window._CustomBuilder = {
                 
             } else {
                 CustomBuilder.showMessage(get_cbuilder_msg("cbuilder.pleaseCorrectErrors"), "danger");
+                if (errorCallback && $.isFunction(errorCallback)) {
+                    errorCallback();
+                }
             }
             button.removeAttr("disabled");
         });
@@ -2524,8 +2527,13 @@ window._CustomBuilder = {
                     if (callback){
                         callback(hasChange);
                     }
+                }, function(){
+                    if (abortCallback){
+                        abortCallback(hasChange);
+                    }
                 });
-            } else {    
+                return;
+            } else {
                 const result = await UI.asyncConfirm(get_cbuilder_msg("cbuilder.discardChanges"));
                 
                 isContinue = result;
