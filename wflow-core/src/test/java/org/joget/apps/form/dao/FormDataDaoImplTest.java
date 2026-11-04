@@ -19,10 +19,16 @@ import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Property;
 import org.hibernate.SessionFactory;
 import org.hibernate.HibernateException;
+import org.hibernate.Session;
+import org.hibernate.query.Query;
+import org.joget.commons.cache.InMemoryCacheManager;
+import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -826,6 +832,60 @@ public class FormDataDaoImplTest {
                     wired instanceof net.sf.ehcache.Cache);
             assertTrue(fieldName + " must be registered read-sensitive with ManagedCacheRegistry",
                     org.joget.commons.util.ManagedCacheRegistry.isReadSensitive(wired));
+        }
+    }
+
+    /**
+     * Returns the query created by the join session of the dao.
+     */
+    @SuppressWarnings("rawtypes")
+    private Query mockJoinQuery(List<?> result) {
+        Session session = mock(Session.class);
+        Query query = mock(Query.class);
+        when(session.createQuery(anyString())).thenReturn(query);
+        when(query.list()).thenReturn(result);
+        doReturn(session).when(dao).getJoinHibernateSession(anyString(), any());
+        return query;
+    }
+
+    @Test
+    public void findCustomQuery_isNotCached_whenItReadsWorkflowAssignments() {
+        mockJoinQuery(new ArrayList<>());
+        try (MockedStatic<InMemoryCacheManager> cacheStatic = mockStatic(InMemoryCacheManager.class)) {
+            InMemoryCacheManager cacheManager = mock(InMemoryCacheManager.class);
+            cacheStatic.when(InMemoryCacheManager::getInMemoryCacheManager).thenReturn(cacheManager);
+
+            dao.internalFindCustom("assignForm", "app_fd_test", null, null, new String[]{FormDataDaoImpl.WORKFLOW_ASSIGNMENT},
+                    "WHERE 1=1", null, null, null, null, null, false, 0, 10);
+
+            verify(cacheManager, never()).setCacheable(any(), any());
+        }
+    }
+
+    @Test
+    public void countCustomQuery_isNotCached_whenItReadsWorkflowAssignments() {
+        mockJoinQuery(Arrays.asList(0L));
+        try (MockedStatic<InMemoryCacheManager> cacheStatic = mockStatic(InMemoryCacheManager.class)) {
+            InMemoryCacheManager cacheManager = mock(InMemoryCacheManager.class);
+            cacheStatic.when(InMemoryCacheManager::getInMemoryCacheManager).thenReturn(cacheManager);
+
+            dao.internalCountCustom("assignForm", "app_fd_test", new String[]{FormDataDaoImpl.WORKFLOW_ASSIGNMENT},
+                    "WHERE 1=1", null, null, null, null);
+
+            verify(cacheManager, never()).setCacheable(any(), any());
+        }
+    }
+
+    @Test
+    public void countCustomQuery_isCached_withoutWorkflowAssignments() {
+        Query query = mockJoinQuery(Arrays.asList(0L));
+        try (MockedStatic<InMemoryCacheManager> cacheStatic = mockStatic(InMemoryCacheManager.class)) {
+            InMemoryCacheManager cacheManager = mock(InMemoryCacheManager.class);
+            cacheStatic.when(InMemoryCacheManager::getInMemoryCacheManager).thenReturn(cacheManager);
+
+            dao.internalCountCustom("assignForm", "app_fd_test", null, "WHERE 1=1", null, null, null, null);
+
+            verify(cacheManager).setCacheable(query, "app_fd_test");
         }
     }
 }
