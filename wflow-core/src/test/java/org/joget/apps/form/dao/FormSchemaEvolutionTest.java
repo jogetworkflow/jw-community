@@ -1,5 +1,7 @@
 package org.joget.apps.form.dao;
 
+import java.io.File;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -16,6 +18,7 @@ import org.joget.apps.app.model.TestUtil;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
+import org.joget.commons.util.SetupManager;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Assume;
@@ -395,6 +398,262 @@ public class FormSchemaEvolutionTest {
         Assert.assertEquals("b", rawColumnValue(TABLE, "c_onlyInB", "rowB"));
     }
 
+    // ------------------------------------------------------------------ 7. case-differing field ids
+
+    /**
+     * Field ids differing only by case (e.g. {@code name}/{@code NAME}), defined by different
+     * forms sharing a table, must resolve to the same column and both stay readable (#2256).
+     * Only writes through {@code name} here; other write scenarios are covered by the tests below.
+     */
+    @Test
+    public void caseDifferingFieldIdsShareAColumnAndBothStayReadable() throws Exception {
+        createForm("schemaEvoA", "title", "name");
+        createForm("schemaEvoB", "title", "NAME");
+        Assert.assertFalse("app_fd_" + TABLE + " exists before this test created anything — the"
+                + " assertion would be measuring a previous run",
+                tableExists(FormDataDaoImpl.FORM_PREFIX_TABLE_NAME + TABLE));
+
+        store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"name", "lowercase-value"});
+
+        Collection<String> defined = formDataDao.getFormDefinitionColumnNames(TABLE);
+        Assert.assertTrue("\"name\" was dropped from the resolved column set " + defined, defined.contains("name"));
+        Assert.assertTrue("\"NAME\" was dropped from the resolved column set " + defined, defined.contains("NAME"));
+
+        // only one physical column backs both casings
+        Set<String> columns = physicalColumns(TABLE);
+        Assert.assertTrue("c_name missing; columns were " + columns, columns.contains("c_name"));
+        Assert.assertEquals("lowercase-value", rawColumnValue(TABLE, "c_name", "row1"));
+
+        // read the same value back through the OTHER form's differently-cased field id
+        FormRow viaAlias = formDataDao.load("schemaEvoB", TABLE, "row1");
+        Assert.assertNotNull("row1 could not be loaded through schemaEvoB's mapping", viaAlias);
+        Assert.assertEquals("the \"NAME\" alias did not resolve to the same column as \"name\"",
+                "lowercase-value", viaAlias.getProperty("NAME"));
+    }
+
+    /**
+     * A stale column casing left by a renamed/removed field ({@code SchemaUpdate} never
+     * renames/drops columns) must not be adopted as canonical for two OTHER, live colliding
+     * field ids, or the generated mapping marks neither writable instead of exactly one. Asserted
+     * against the {@code .hbm.xml} directly, since the standard save path builds its own separate
+     * mapping unaffected by this.
+     */
+    @Test
+    public void staleColumnCasingFromARemovedFieldDoesNotBlockLiveCollidingFields() throws Exception {
+        createForm("schemaEvoC", "title", "Name");
+        store("schemaEvoC", "rowC", new String[]{"title", "C"}, new String[]{"Name", "stale-value"});
+
+        Assume.assumeTrue("this dialect folds unquoted identifiers (e.g. PostgreSQL lower-cases, "
+                + "Oracle upper-cases), so a stale \"Name\"-cased column distinct from \"name\"/\"NAME\" "
+                + "cannot be constructed here — the scenario this test targets is only reachable on a "
+                + "case-preserving dialect such as MySQL/MariaDB/SQL Server",
+                rawPhysicalColumnLabels(TABLE).contains("c_Name"));
+
+        // the form that created the stale column is gone; the physical column outlives it
+        formDefinitionDao.delete("schemaEvoC", appDef);
+        formDataDao.clearFormTableCache(TABLE);
+
+        // two OTHER, live forms now collide on the same lowercase field id
+        createForm("schemaEvoA", "title", "name");
+        createForm("schemaEvoB", "title", "NAME");
+
+        // LOAD is table-scoped: entity name is the physical table name, not the form's own
+        formDataDao.find("schemaEvoA", TABLE, null, null, null, null, null, null);
+
+        String loadEntityName = FormDataDaoImpl.FORM_PREFIX_TABLE_NAME + TABLE;
+        boolean nameWritable = mappingPropertyIsWritable(loadEntityName, "name");
+        boolean nameUpperWritable = mappingPropertyIsWritable(loadEntityName, "NAME");
+        Assert.assertTrue("exactly one of \"name\"/\"NAME\" must remain writable in the generated "
+                + "mapping even though a stale \"Name\" column matches neither; got name=" + nameWritable
+                + ", NAME=" + nameUpperWritable,
+                nameWritable ^ nameUpperWritable);
+    }
+
+    /** A lone field id with no in-batch collision must still land on the column already established elsewhere */
+    @Test
+    public void storingThroughANonCanonicalCasingAloneStillLandsOnTheEstablishedColumn() throws Exception {
+        createForm("schemaEvoA", "title", "name");
+        store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"name", "first-value"});
+
+        Set<String> columnsBefore = rawPhysicalColumnLabels(TABLE);
+        Assert.assertTrue("c_name missing; columns were " + columnsBefore, columnsBefore.contains("c_name"));
+
+        createForm("schemaEvoB", "title", "NAME");
+        // this store's rowSet carries ONLY "NAME" - "name" is not present in the same batch
+        store("schemaEvoB", "row2", new String[]{"title", "B"}, new String[]{"NAME", "second-value"});
+
+        Set<String> columnsAfter = rawPhysicalColumnLabels(TABLE);
+        Assert.assertEquals("a lone alias-cased write must not create a second, differently-cased "
+                + "column; columns were " + columnsAfter, columnsBefore, columnsAfter);
+        Assert.assertEquals("second-value", rawColumnValue(TABLE, "c_name", "row2"));
+
+        FormRow viaCanonical = formDataDao.load("schemaEvoA", TABLE, "row2");
+        Assert.assertNotNull("row2 could not be loaded through schemaEvoA's mapping", viaCanonical);
+        Assert.assertEquals("value written through \"NAME\" alone did not resolve to the "
+                + "established \"name\" column", "second-value", viaCanonical.getProperty("name"));
+    }
+
+    /** Editing only the alias casing of a row that carries both must still persist */
+    @Test
+    public void savingARowCarryingBothCasingsPersistsTheValueSetOnlyOnTheAliasCasing() throws Exception {
+        createForm("schemaEvoA", "title", "name");
+        store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"name", "old-value"});
+        createForm("schemaEvoB", "title", "NAME");
+
+        FormRow loaded = formDataDao.load("schemaEvoA", TABLE, "row1");
+        Assert.assertEquals("old-value", loaded.getProperty("name"));
+        Assert.assertEquals("the alias must already be readable before this scenario is meaningful",
+                "old-value", loaded.getProperty("NAME"));
+        loaded.setProperty("NAME", "new-value");
+
+        FormRowSet rowSet = new FormRowSet();
+        rowSet.add(loaded);
+        formDataDao.saveOrUpdate("schemaEvoA", TABLE, rowSet);
+
+        Assert.assertEquals("value set on the alias field id was silently dropped instead of "
+                + "persisted", "new-value", rawColumnValue(TABLE, "c_name", "row1"));
+    }
+
+    /** Same as above, editing "name" instead - alphabetically not the tie-break winner - must still persist. */
+    @Test
+    public void savingARowCarryingBothCasingsPersistsTheValueSetRegardlessOfAlphabeticalOrder() throws Exception {
+        createForm("schemaEvoA", "title", "name");
+        store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"name", "old-value"});
+        createForm("schemaEvoB", "title", "NAME");
+
+        FormRow loaded = formDataDao.load("schemaEvoA", TABLE, "row1");
+        Assert.assertEquals("old-value", loaded.getProperty("name"));
+        Assert.assertEquals("the alias must already be readable before this scenario is meaningful",
+                "old-value", loaded.getProperty("NAME"));
+        // edit the CANONICAL casing this time, leaving "NAME" as the stale, untouched alias
+        loaded.setProperty("name", "new-value");
+
+        FormRowSet rowSet = new FormRowSet();
+        rowSet.add(loaded);
+        formDataDao.saveOrUpdate("schemaEvoA", TABLE, rowSet);
+
+        Assert.assertEquals("value set on \"name\" was discarded in favor of the stale \"NAME\" "
+                + "purely because of alphabetical tie-break order", "new-value", rawColumnValue(TABLE, "c_name", "row1"));
+    }
+
+    /** Several rows in one batch, only one with conflicting casings: it must not be saved as NULL (#2256). */
+    @Test
+    public void savingMultipleRowsWhereOnlyOneCarriesBothCasingsKeepsEveryRowsValue() throws Exception {
+        createForm("schemaEvoA", "title", "addr");
+        store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"addr", "old1"});
+        store("schemaEvoA", "row2", new String[]{"title", "B"}, new String[]{"addr", "old2"});
+        createForm("schemaEvoB", "title", "ADDR");
+
+        FormRow r1 = formDataDao.load("schemaEvoA", TABLE, "row1");
+        FormRow r2 = formDataDao.load("schemaEvoA", TABLE, "row2");
+        r1.setProperty("addr", "new1");   // r1 now carries stale ADDR=old1 as well
+        r2.setProperty("addr", "new2");   // r2 carries both casings with the same value - no conflict
+        r2.setProperty("ADDR", "new2");
+
+        FormRowSet rowSet = new FormRowSet();
+        rowSet.add(r1);
+        rowSet.add(r2);
+        formDataDao.saveOrUpdate("schemaEvoA", TABLE, rowSet);
+
+        Assert.assertEquals("new1", rawColumnValue(TABLE, "c_addr", "row1"));
+        Assert.assertEquals("row without both casings was saved as NULL", "new2", rawColumnValue(TABLE, "c_addr", "row2"));
+    }
+
+    /** Saving the same record twice in one request must not bring the stale value back (#2256). */
+    @Test
+    public void savingTheSameRecordTwiceInOneRequestKeepsTheEdit() throws Exception {
+        org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(request));
+        try {
+            createForm("schemaEvoA", "title", "name");
+            store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"name", "old-value"});
+            createForm("schemaEvoB", "title", "NAME");
+
+            for (int i = 0; i < 2; i++) {
+                FormRow row = new FormRow();
+                row.setId("row1");
+                row.setProperty("name", "new-value");
+                row.setProperty("NAME", "old-value");   // stale alias, rebuilt for each save
+                FormRowSet rowSet = new FormRowSet();
+                rowSet.add(row);
+                formDataDao.saveOrUpdate("schemaEvoA", TABLE, rowSet);
+            }
+            Assert.assertEquals("new-value", rawColumnValue(TABLE, "c_name", "row1"));
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    /** Exact #2256 comment repro, issue 1: physical column is c_ADDR, import saves both rows in one batch. */
+    @Test
+    public void reproIssue1PhysicalUpperColumn() throws Exception {
+        createForm("schemaEvoB", "title", "ADDR");
+        store("schemaEvoB", "row1", new String[]{"title", "A"}, new String[]{"ADDR", "OLD1"});
+        store("schemaEvoB", "row2", new String[]{"title", "B"}, new String[]{"ADDR", "X2"});
+        createForm("schemaEvoA", "title", "addr");
+
+        FormRow r1 = new FormRow(); r1.setId("row1");
+        r1.setProperty("addr", "NEW1"); r1.setProperty("ADDR", "OLD1");
+        FormRow r2 = new FormRow(); r2.setId("row2");
+        r2.setProperty("addr", "X2"); r2.setProperty("ADDR", "X2");
+        FormRowSet rowSet = new FormRowSet();
+        rowSet.add(r1); rowSet.add(r2);
+        formDataDao.saveOrUpdate("schemaEvoA", TABLE, rowSet);
+
+        Assert.assertEquals("NEW1", rawColumnValue(TABLE, "c_ADDR", "row1"));
+        Assert.assertEquals("X2", rawColumnValue(TABLE, "c_ADDR", "row2"));
+    }
+
+    /** Exact #2256 comment repro, issue 2: binder-merged rows saved twice; second row carries stale alias, DB holds first edit. */
+    @Test
+    public void reproIssue2TwoSheetsSameRow() throws Exception {
+        org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(request));
+        try {
+            createForm("schemaEvoA", "title", "addr");
+            store("schemaEvoA", "row1", new String[]{"title", "A"}, new String[]{"addr", "R-OLD"});
+            createForm("schemaEvoB", "title", "ADDR");
+
+            FormRow s1 = formDataDao.load("schemaEvoA", TABLE, "row1");
+            s1.setProperty("addr", "V1");   // loaded row: ADDR=R-OLD stale
+            FormRowSet rs1 = new FormRowSet(); rs1.add(s1);
+            formDataDao.saveOrUpdate("schemaEvoA", TABLE, rs1);
+
+            FormRow s2 = new FormRow(); s2.setId("row1");
+            s2.setProperty("addr", "V2"); s2.setProperty("ADDR", "R-OLD");
+            FormRowSet rs2 = new FormRowSet(); rs2.add(s2);
+            formDataDao.saveOrUpdate("schemaEvoA", TABLE, rs2);
+
+            Assert.assertEquals("V2", rawColumnValue(TABLE, "c_addr", "row1"));
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    /**
+     * Whether the generated {@code <property>} element for {@code propertyName} in
+     * {@code <entityName>.hbm.xml} is writable (no {@code insert="false"} attribute).
+     */
+    private boolean mappingPropertyIsWritable(String entityName, String propertyName) throws IOException {
+        String path = SetupManager.getBaseDirectory();
+        if (!path.endsWith(File.separator)) {
+            path += File.separator;
+        }
+        File mappingFile = new File(path + "app_forms", entityName + ".hbm.xml");
+        Assert.assertTrue("mapping file missing: " + mappingFile, mappingFile.exists());
+        String xml = new String(java.nio.file.Files.readAllBytes(mappingFile.toPath()));
+        String marker = "name=\"" + propertyName + "\"";
+        int idx = xml.indexOf(marker);
+        Assert.assertTrue("property \"" + propertyName + "\" not found in " + mappingFile, idx >= 0);
+        // attributes serialize alphabetically, so "insert" can precede "name" in the same tag
+        int tagStart = xml.lastIndexOf("<property", idx);
+        int tagEnd = xml.indexOf("/>", idx);
+        String tag = xml.substring(tagStart, tagEnd);
+        return !tag.contains("insert=\"false\"");
+    }
+
     // ================================================================== helpers
 
     private void createForm(String formId, String... fieldIds) throws Exception {
@@ -478,6 +737,31 @@ public class FormSchemaEvolutionTest {
             ResultSetMetaData md = rs.getMetaData();
             for (int i = 1; i <= md.getColumnCount(); i++) {
                 columns.add(md.getColumnLabel(i).toLowerCase());
+            }
+        } finally {
+            close(rs, stmt, conn);
+        }
+        return columns;
+    }
+
+    /**
+     * The physical column names of a form data table, AS STORED (not lower-cased) — unlike
+     * {@link #physicalColumns(String)}, which deliberately loses casing for existence checks, this
+     * is for tests that need to know a dialect's actual, case-preserved column name.
+     */
+    private Set<String> rawPhysicalColumnLabels(String tableName) throws SQLException {
+        Set<String> columns = new LinkedHashSet<String>();
+        DataSource ds = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
+        Connection conn = null;
+        Statement stmt = null;
+        ResultSet rs = null;
+        try {
+            conn = ds.getConnection();
+            stmt = conn.createStatement();
+            rs = stmt.executeQuery("SELECT * FROM " + FormDataDaoImpl.FORM_PREFIX_TABLE_NAME + tableName + " WHERE 1=0");
+            ResultSetMetaData md = rs.getMetaData();
+            for (int i = 1; i <= md.getColumnCount(); i++) {
+                columns.add(md.getColumnLabel(i));
             }
         } finally {
             close(rs, stmt, conn);
