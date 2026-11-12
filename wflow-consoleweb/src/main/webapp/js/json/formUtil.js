@@ -303,6 +303,37 @@ FormUtil = {
                 }
             });
         }
+    },
+
+    /**
+     * Moves shared stylesheets rendered by an element template to the head.
+     *
+     * An element template renders its shared assets only once per request, so the only
+     * copy on the page sits inside the markup of the first element of that type. A link
+     * or style node stops applying its rules the moment it is detached from the document,
+     * so removing that element (e.g. deleting the first row of a subform repeater) leaves
+     * every other element of the same type unstyled. Moving the node to the head keeps the
+     * styles alive regardless of what happens to the element that rendered them.
+     *
+     * Call it from within the shared assets block, after the nodes are rendered. Every node
+     * must carry a unique id, so that a copy rendered by a later request (an ajax added row
+     * renders the block again) is discarded instead of piling up in the head.
+     *
+     * @param selector Selector of the nodes to move, e.g. "#form-fileupload-dropzone-css"
+     */
+    moveSharedAssetsToHead : function(selector) {
+        //querySelectorAll, not jQuery: a lone "#id" selector takes jQuery's getElementById
+        //fast path and returns just the first match, which hides the redundant copies
+        document.querySelectorAll(selector).forEach(function(node) {
+            if (node.parentNode === document.head) {
+                return; //already moved by an earlier element on the page
+            }
+            if (node.id !== "" && document.head.querySelector("[id='" + node.id + "']") !== null) {
+                node.remove(); //a copy is already in the head, this one is redundant
+            } else {
+                document.head.appendChild(node);
+            }
+        });
     }
 }
 

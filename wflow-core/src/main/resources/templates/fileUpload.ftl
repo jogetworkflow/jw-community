@@ -1,10 +1,14 @@
 <div class="form-cell" ${elementMetaData!}>
     <#if !(request.getAttribute("org.joget.apps.form.lib.FileUpload")?? || request.getAttribute("org.joget.plugin.enterprise.ImageUpload")??)  >
-        <link rel="stylesheet" href="${request.contextPath}/js/dropzone/dropzone.css" />
+        <link id="form-fileupload-dropzone-css" rel="stylesheet" href="${request.contextPath}/js/dropzone/dropzone.css" />
         <script type="text/javascript" src="${request.contextPath}/js/dropzone/dropzone.js"></script>
         <script src="${request.contextPath}/plugin/org.joget.apps.form.lib.FileUpload/js/jquery.fileupload.js"></script>
         <script type="text/javascript">// Immediately after the js include
             Dropzone.autoDiscover = false;
+
+            $(function(){
+                FormUtil.moveSharedAssetsToHead("#form-fileupload-dropzone-css");
+            });
         </script>
     </#if>
 

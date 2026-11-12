@@ -5,11 +5,16 @@
             <script type="text/javascript" src="${request.contextPath}/js/jquery/ui/i18n/jquery.ui.datepicker-${locale}.js"></script>
         </#if>
         <script type="text/javascript" src="${request.contextPath}/plugin/org.joget.apps.form.lib.DatePicker/js/jquery.placeholder.min.js"></script>
-        <link rel="stylesheet" href="${request.contextPath}/plugin/org.joget.apps.form.lib.DatePicker/css/jquery-ui-timepicker-addon.css" />
+        <link id="form-datepicker-timepicker-addon-css" rel="stylesheet" href="${request.contextPath}/plugin/org.joget.apps.form.lib.DatePicker/css/jquery-ui-timepicker-addon.css" />
         <script type="text/javascript" src="${request.contextPath}/plugin/org.joget.apps.form.lib.DatePicker/js/jquery-ui-timepicker-addon.js"></script>
         <#if isBE!>
             <script type="text/javascript" src="${request.contextPath}/js/jquery/ui/i18n/jquery.ui.datepicker.ext.be.js"></script>
         </#if>
+        <script type="text/javascript">
+            $(function(){
+                FormUtil.moveSharedAssetsToHead("#form-datepicker-timepicker-addon-css");
+            });
+        </script>
     </#if>
 <script type="text/javascript">
     $(document).ready(function() {
