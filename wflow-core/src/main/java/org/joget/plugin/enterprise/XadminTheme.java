@@ -770,6 +770,12 @@ public class XadminTheme extends UniversalTheme {
         return "_index";
     }
     
+    @Override
+    public boolean isSystemAlertDeferred() {
+        //the _index page is only the tab shell, content.ftl moves the alerts into the page loaded in its first tab
+        return isIndex();
+    }
+    
     protected boolean isIndex() {
         return "_index".equals(userview.getParamString("menuId"))
                 || ("true".equalsIgnoreCase(userview.getParamString("isPreview")) && "".equals(userview.getParamString("menuId")));

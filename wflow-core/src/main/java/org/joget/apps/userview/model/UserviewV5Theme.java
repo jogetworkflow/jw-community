@@ -373,6 +373,17 @@ public abstract class UserviewV5Theme extends UserviewTheme {
     }
     
     /**
+     * Whether pending system alerts should be shown in the content page this page frames instead
+     * of in this page. When true, the alerts are rendered as an inert
+     * {@code <template id="pending_system_alert">} and the theme is responsible for moving it
+     * into the content page. Not applied to login pages or when the userview is not authorized.
+     * @return true if the theme moves the pending alerts into the content page it frames
+     */
+    public boolean isSystemAlertDeferred() {
+        return false;
+    }
+    
+    /**
      * To get custom content
      * @param data
      * @return 
