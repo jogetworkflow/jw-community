@@ -471,7 +471,13 @@ public class UserviewThemeProcesser {
                 + "        </script>\n";
         }
 
-        html += AppUtil.getSystemAlert() + "\n";
+        //drained here even if the theme moves them into the content page it frames, so no background request (e.g. PWA caching) can take them
+        //never moved on a login page, its popups (e.g. MFA, password change) must show there
+        String systemAlert = AppUtil.getSystemAlert();
+        if (!systemAlert.isEmpty() && !isLoginPage && isAuthorized && theme.isSystemAlertDeferred()) {
+            systemAlert = "<template id=\"pending_system_alert\">" + systemAlert + "</template>";
+        }
+        html += systemAlert + "\n";
         
         //handle the html injected using UiHtmlInjectorPlugin
         html += "<div data-injected-htmls>" + AppUtil.getInjectionHtml() + "</div>\n";
