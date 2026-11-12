@@ -7,7 +7,7 @@ CALL .\mariadb-stop.bat
 ECHO.
 
 REM Stop Tomcat
-set JAVA_HOME=.\jre11.0.18
+set JAVA_HOME=.\jre11.0.33_10
 set CATALINA_HOME=.\apache-tomcat-9.0.123
 ECHO == Stopping Tomcat from %CATALINA_HOME% ==
 ECHO.
