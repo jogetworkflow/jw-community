@@ -3,6 +3,7 @@ package org.joget.apps.app.web;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import jakarta.servlet.http.HttpSession;
 import jakarta.websocket.OnClose;
 import jakarta.websocket.OnError;
@@ -29,8 +30,13 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 @ServerEndpoint(value = "/web/socket/plugin/{className}", configurator = WebSocketPluginConfigurator.class)
 public class WebSocketPluginEndpoint {
 
-    //the WebSocketPluginEndpoint is not a singleton, each connection is a new instance. 
-    private PluginWebSocket plugin;
+    //the WebSocketPluginEndpoint is not a singleton, each connection is a new instance.
+    //Only onClose clears the plugin reference. Every container path that reports an error on an open session also
+    //dispatches onClose, possibly on another thread (e.g. a plugin thread whose write failed) or nested inside the
+    //plugin's onError, and the plugin's onClose is where it releases the session. Clearing the reference in onError
+    //made the onClose that follows throw an NPE and skip that cleanup, leaking the session on abrupt disconnects.
+    //AtomicReference keeps the reads and the clear safe across those threads.
+    private final AtomicReference<PluginWebSocket> plugin = new AtomicReference<>();
     private final String profile = HostManager.getCurrentProfile();
 
     @OnOpen
@@ -44,11 +50,12 @@ public class WebSocketPluginEndpoint {
             throw new IOException("Error loading plugin");
         }
         
-        plugin = (PluginWebSocket) p;
+        PluginWebSocket ws = (PluginWebSocket) p;
+        plugin.set(ws);
 
         setSecurityContext(session);
         try {
-            plugin.onOpen(session);
+            ws.onOpen(session);
         } finally {
             clearSecurityContext();
         }
@@ -56,9 +63,14 @@ public class WebSocketPluginEndpoint {
 
     @OnMessage
     public void onMessage(String message, Session session) throws IOException {
+        PluginWebSocket p = plugin.get();
+        if (p == null) {
+            //session already closed by onClose
+            return;
+        }
         setSecurityContext(session);
         try {
-            plugin.onMessage(message, session);
+            p.onMessage(message, session);
         } finally {
             clearSecurityContext();
         }
@@ -66,24 +78,31 @@ public class WebSocketPluginEndpoint {
 
     @OnClose
     public void onClose(Session session) throws IOException {
+        //getAndSet(null) so the plugin's onClose runs at most once. The container already dispatches onClose once per
+        //session; this is defensive.
+        PluginWebSocket p = plugin.getAndSet(null);
+        if (p == null) {
+            return;
+        }
         setSecurityContext(session);
         try {
-            plugin.onClose(session);
+            p.onClose(session);
         } finally {
             clearSecurityContext();
-            plugin = null;
         }
     }
 
     @OnError
     public void onError(Session session, Throwable throwable) {
-
-        setSecurityContext(session);
-        try {
-            plugin.onError(session, throwable);
-        } finally {
-            clearSecurityContext();
-            plugin = null;
+        //read without clearing, so the container's onClose for this session still reaches the plugin
+        PluginWebSocket p = plugin.get();
+        if (p != null) {
+            setSecurityContext(session);
+            try {
+                p.onError(session, throwable);
+            } finally {
+                clearSecurityContext();
+            }
         }
 
         // Do error handling here
