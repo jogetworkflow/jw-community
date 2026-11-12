@@ -2,7 +2,7 @@
     <#if !(request.getAttribute("org.joget.apps.form.lib.PasswordField")??)>
         <script type="text/javascript" src="${request.contextPath}/js/zxcvbn/zxcvbn.js"></script>
         <script src="${request.contextPath}/plugin/org.joget.apps.form.lib.PasswordField/js/jquery.passwordfield.js"></script>
-        <style>
+        <style id="form-passwordfield-css">
             .password-container { display: flex; flex-direction: column; position: relative; max-width: 70%;}
             .label-top.form-cell .password-container, .label-top.subform-cell .password-container { max-width: 100%;}
             .password-container div.input-group { max-width: unset; width: 100%;}
@@ -51,6 +51,11 @@
                 outline: 5px auto -webkit-focus-ring-color !important;
             }
         </style>
+        <script type="text/javascript">
+            $(function(){
+                FormUtil.moveSharedAssetsToHead("#form-passwordfield-css");
+            });
+        </script>
     </#if>
     <label field-tooltip="${elementParamName!}" class="label${classIdentifier!}" for="${elementParamName!}_${element.properties.elementUniqueKey!}">${label} <span class="form-cell-validator">${decoration}</span><#if error??> <span class="form-error-message">${error}</span></#if></label>
     <#if ((element.properties.readonly! == 'true' || element.properties.readonly! == 'readonly') && element.properties.readonlyLabel! == 'true')>
