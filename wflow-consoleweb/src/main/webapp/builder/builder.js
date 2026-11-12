@@ -1014,7 +1014,8 @@ window._CustomBuilder = {
                     isUndoRedoShortcut = event.data.keys === "ctrl+z" || event.data.keys === "ctrl+shift+z";
                 }
 
-                if (isShortcut && (isUndoRedoShortcut || isCopyShortcut) && CustomBuilder.Builder &&
+                var isInlineRichTextPaste = isPasteShortcut && $(event.target).closest('.mce-content-body[contenteditable]').length > 0;
+                if (isShortcut && (isUndoRedoShortcut || isCopyShortcut || isInlineRichTextPaste) && CustomBuilder.Builder &&
                         CustomBuilder.Builder.isTextEditingSurface(event.target)) {
                     return; //let native/CodeMirror/TinyMCE handling proceed
                 }
