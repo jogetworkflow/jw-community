@@ -315,6 +315,7 @@ body .editor-cell select:not([class^=ui]),
     .form-cell > label.label + .ui-screen-hidden + *:is(.input-group, .datepicker-wrapper), 
     .subform-cell > label.label + .ui-screen-hidden + *:is(.input-group, .datepicker-wrapper) {
         max-width: 100%;
+        width: 100%;
     }
 }
 .label-top.form-cell > label.label + *:is(.input-group, .datepicker-wrapper), 
@@ -1189,6 +1190,10 @@ form.label-top .subform-cell:not(.label-left) .numeric_field_wrapper input {
     body .form-container textarea[cols] {
         width: 100%;
         min-width: 0;
+    }
+    body .form-container .password-container {
+        width: 100%;
+        max-width: 100%;
     }
     body .form .form-row > label, body #form-canvas .form-cell .label, body #form-canvas .subform-cell .label{
         text-align: left;
