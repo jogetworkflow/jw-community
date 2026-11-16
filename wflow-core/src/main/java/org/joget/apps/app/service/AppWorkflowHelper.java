@@ -56,7 +56,8 @@ import org.springframework.util.ClassUtils;
 @Lazy
 public class AppWorkflowHelper implements WorkflowHelper {
     
-    protected Map<String, AppDefinition> deadlineAppDefinitionCache = new HashMap<String, AppDefinition>();
+    // written by the deadline thread, cleared by request threads
+    protected Map<String, AppDefinition> deadlineAppDefinitionCache = new java.util.concurrent.ConcurrentHashMap<String, AppDefinition>();
     
     @Override
     public boolean executeTool(WorkflowAssignment assignment) {
@@ -910,7 +911,9 @@ public class AppWorkflowHelper implements WorkflowHelper {
         PackageDefinitionDao packageDefinitionDao = (PackageDefinitionDao) WorkflowUtil.getApplicationContext().getBean("packageDefinitionDao");
         AppDefinition appDef = packageDefinitionDao.getAppDefinitionByPackage(packageId, Long.parseLong(packageVersion));
         AppDefinition cachedAppDef = deadlineAppDefinitionCache.get(HostManager.getCurrentProfile() + ":" + packageId + ":" + packageVersion);
-        if (cachedAppDef == null || !cachedAppDef.getDateModified().equals(appDef.getDateModified())) {
+        if (appDef == null) {
+            // nothing to cache (the map takes no null)
+        } else if (cachedAppDef == null || !cachedAppDef.getDateModified().equals(appDef.getDateModified())) {
             deadlineAppDefinitionCache.put(HostManager.getCurrentProfile() + ":" + packageId + ":" + packageVersion, appDef);
         } else {
             appDef = cachedAppDef;

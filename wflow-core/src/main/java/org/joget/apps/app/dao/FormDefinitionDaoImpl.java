@@ -167,7 +167,11 @@ public class FormDefinitionDaoImpl extends AbstractAppVersionedObjectDao<FormDef
             FormDefinition formDef = load(id, appDefinition);
 
             if (formDef != null) {
-                cache.put(cacheKey, formDef, appDefinition);
+                boolean shared = prepareForSharedCache(formDef);
+                cache.put(cacheKey, formDef, appDefinition, shared);
+                if (!shared) {
+                    cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+                }
             }
             return formDef;
         } else {

@@ -77,7 +77,11 @@ public class UserviewDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Use
         if (cachedDef == null) {
             UserviewDefinition uvDef = super.loadById(id, appDefinition);
             if (uvDef != null) {
-                cache.put(cacheKey, uvDef, appDefinition);
+                boolean shared = prepareForSharedCache(uvDef);
+                cache.put(cacheKey, uvDef, appDefinition, shared);
+                if (!shared) {
+                    cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+                }
             }
             return uvDef;
         } else {

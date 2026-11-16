@@ -77,7 +77,11 @@ public class DatalistDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Dat
         if (dataListDef == null) {
             DatalistDefinition listDef = super.loadById(id, appDefinition);            
             if (listDef != null) {
-                cache.put(cacheKey, listDef, appDefinition);
+                boolean shared = prepareForSharedCache(listDef);
+                cache.put(cacheKey, listDef, appDefinition, shared);
+                if (!shared) {
+                    cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+                }
             }
             return listDef;
         } else {

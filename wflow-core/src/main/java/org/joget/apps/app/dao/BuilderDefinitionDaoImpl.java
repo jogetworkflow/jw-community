@@ -93,7 +93,11 @@ public class BuilderDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Buil
         
         if (cacheElement == null) {
             BuilderDefinition def = super.loadById(id, appDefinition);           
-            cache.put(cacheKey, def, appDefinition); //Store to cache even it is null. It is used by Userview to check for page components design           
+            boolean shared = prepareForSharedCache(def) || def == null;
+            cache.put(cacheKey, def, appDefinition, shared); //Store to cache even it is null. It is used by Userview to check for page components design
+            if (!shared) {
+                cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+            }
             return def;
         }else{
             return (BuilderDefinition) cacheElement.getObjectValue();
@@ -162,7 +166,7 @@ public class BuilderDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Buil
     
     @Override
     public boolean delete(String id, AppDefinition appDef) {
-        BuilderDefinition obj = loadById(id, appDef);
+        BuilderDefinition obj = super.loadById(id, appDef);
         return delete(obj);
     }
 
