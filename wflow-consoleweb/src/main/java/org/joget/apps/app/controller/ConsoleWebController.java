@@ -1731,7 +1731,12 @@ public class ConsoleWebController {
                     copy = appService.getAppDefinition(copyAppId, (copyVersion != null)?copyVersion.toString():null);
                 }
 
-                errors = appService.createAppDefinition(appDefinition, copy, tablePrefix);
+                try {
+                    errors = appService.createAppDefinition(appDefinition, copy, tablePrefix);
+                } catch (ImportAppException e) {
+                    // the copy was rolled back and the transaction could not commit; the service logged it
+                    errors.add("console.app.error.label.create");
+                }
             }
             if (errors != null && !errors.isEmpty()) {
                 model.addAttribute("errors", errors);
@@ -1925,15 +1930,25 @@ public class ConsoleWebController {
         AppUtil.writeJson(writer, jsonObject, callback);
     }
 
+    // Not @Transactional: the service is the transaction boundary, so a failed import is rolled
+    // back there and reported here instead of failing this method's commit
     @RequestMapping(value = "/console/app/(*:appId)/version/new", method = RequestMethod.POST)
-    @Transactional
     public void consoleAppCreate(Writer writer, @RequestParam(value = "appId") String appId, @RequestParam(value = "version", required = false) Long version)  throws IOException, JSONException {
-        AppDefinition appDef = appService.createNewAppDefinitionVersion(appId, version);
-        
         JSONObject jsonObject = new JSONObject();
-        jsonObject.put("appId", appDef.getAppId());
-        jsonObject.put("appVersion", appDef.getVersion().toString());
-        
+        try {
+            AppDefinition appDef = appService.createNewAppDefinitionVersion(appId, version);
+            if (appDef != null) {
+                jsonObject.put("appId", appDef.getAppId());
+                jsonObject.put("appVersion", appDef.getVersion().toString());
+            } else {
+                // the service logged the failure
+                jsonObject.put("error", ResourceBundleUtil.getMessage("general.error.error500"));
+            }
+        } catch (ImportAppException e) {
+            // the new version was rolled back; the message names the definition or table that failed
+            jsonObject.put("error", e.getMessage());
+        }
+
         AppUtil.writeJson(writer, jsonObject, null);
     }
 

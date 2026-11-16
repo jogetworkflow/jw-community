@@ -50,6 +50,7 @@ import org.apache.commons.lang.StringUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.hibernate.SessionFactory;
 import org.hibernate.exception.SQLGrammarException;
 import org.hibernate.proxy.HibernateProxy;
 import org.joget.apps.app.dao.AppDefinitionDao;
@@ -127,8 +128,15 @@ import org.simpleframework.xml.Serializer;
 import org.simpleframework.xml.core.Persister;
 import org.simpleframework.xml.transform.RegistryMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -166,6 +174,11 @@ public class AppServiceImpl implements AppService {
     PluginManager pluginManager;
     @Autowired
     FormDataDao formDataDao;
+    @Autowired(required = false)
+    PlatformTransactionManager transactionManager;
+    @Autowired(required = false)
+    @Qualifier("app")
+    SessionFactory appSessionFactory;
     @Autowired
     UserviewService userviewService;
     @Autowired
@@ -1364,6 +1377,15 @@ public class AppServiceImpl implements AppService {
                     if (templateConfig != null) {
                         updateTemplateFile(newAppDef, templateConfig);
                     }
+                } catch (ImportAppException ex) {
+                    // the import rolled back the copy, report it instead of creating an empty app
+                    LogUtil.error(getClass().getName(), ex, "");
+                    if (isCurrentTransactionRollbackOnly()) {
+                        // a failed DAO call of a builder callback marked this transaction, so it
+                        // cannot commit: an error list would end in UnexpectedRollbackException
+                        throw ex;
+                    }
+                    errors.add("console.app.error.label.create");
                 } catch (Exception ex) {
                     LogUtil.error(getClass().getName(), ex, "");
                     appDefinitionDao.saveOrUpdate(appDefinition);
@@ -1740,6 +1762,10 @@ public class AppServiceImpl implements AppService {
             appDefinitionDao.saveOrUpdate(newAppDef);
 
             return newAppDef;
+        } catch (ImportAppException e) {
+            // the import rolled the new version back; its message names what failed
+            LogUtil.error(AppServiceImpl.class.getName(), e, appId);
+            throw e;
         } catch (Exception e) {
             LogUtil.error(AppServiceImpl.class.getName(), e, appId);
             return null;
@@ -2982,6 +3008,10 @@ public class AppServiceImpl implements AppService {
 
     /**
      * Import an app definition object and XPDL content into the system.
+     * Builder definitions are persisted by the cascading save, then
+     * CustomBuilderCallback.addDefinition runs on the persisted instances before their git files
+     * are written (same order as BuilderDefinitionDaoImpl.add). A callback failure aborts the
+     * import and rolls back the imported app version.
      * @param appDef
      * @param appVersion
      * @param xpdl
@@ -3042,8 +3072,9 @@ public class AppServiceImpl implements AppService {
             // into newAppDef and rely on a single cascading saveOrUpdate further below. The
             // collections are pre-initialized so the loops can populate them while newAppDef is
             // still transient; the cascade is configured via "all-delete-orphan" in
-            // AppDefinition.hbm.xml. Git artifacts are produced per definition via the DAO
-            // addToGit helpers since the per-definition add() is bypassed.
+            // AppDefinition.hbm.xml. Since the per-definition add() is bypassed, git artifacts are
+            // produced via the DAO addToGit helpers: in these loops for forms, lists and userviews,
+            // and after the save for builder definitions, once their builder callback has run.
             newAppDef.setFormDefinitionList(new ArrayList<FormDefinition>());
             newAppDef.setDatalistDefinitionList(new ArrayList<DatalistDefinition>());
             newAppDef.setUserviewDefinitionList(new ArrayList<UserviewDefinition>());
@@ -3124,9 +3155,7 @@ public class AppServiceImpl implements AppService {
                     o.setDateCreated(date);
                     o.setDateModified(date);
 
-                    // The custom builder callback (which creates the custom form data table) and
-                    // the table initialization run after the cascading save - see below.
-                    BuilderDefinitionDaoImpl.addToGit(o);
+                    // callback, git file and custom table init run after the cascading save - see below
                     newAppDef.getBuilderDefinitionList().add(o);
                     LogUtil.debug(getClass().getName(), "Added " + o.getType() + " " + o.getId());
                 }
@@ -3219,13 +3248,13 @@ public class AppServiceImpl implements AppService {
 
             // Initialize the form data tables now that the definitions are persisted. Done after
             // the cascading save so that a table-creation failure can roll back the whole app.
+            // Each load runs outside the import transaction, see initFormDataTable.
             String currentTable = "";
             try {
-                String dummyKey = "xyz123";
                 for (String name : tableNames) {
                     currentTable = name;
                     // initialize db table by making a dummy load
-                    formDataDao.loadWithoutTransaction(currentTable, currentTable, dummyKey);
+                    initFormDataTable(currentTable);
                     LogUtil.debug(getClass().getName(), "Initialized form table " + currentTable);
                 }
             } catch (EntityNotFoundException e) {
@@ -3235,41 +3264,11 @@ public class AppServiceImpl implements AppService {
                 LogUtil.error(getClass().getName(), e, "Error creating form data table " + currentTable + " while importing " + appDef.getAppId());
 
                 // error creating form data table, rollback the imported app
-                String errorMessage = "";
-                ImportAppException importAppException = null;
-                try {
-                    // reset git working copy so GitRequestFilter does not commit the partial import
-                    if (!AppDevUtil.isGitDisabled()) {
-                        GitCommitHelper gch = AppDevUtil.getGitCommitHelper(newAppDef);
-                        if (gch != null) {
-                            Git git = gch.getGit();
-                            if (git != null) {
-                                git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call();
-                            }
-                            gch.setCommitMessage(null);
-                        }
-                    }
-                } catch (Exception gitResetException) {
-                    errorMessage = "Failed to rollback, unable to reset Git; ";
-                } finally {
-                    // always attempt to delete the imported appDef. Re-fetch a fresh instance bound
-                    // to the current session first: the form-table load above runs in a separate
-                    // session and detaches newAppDef's collections, so deleting newAppDef directly
-                    // fails with "collection associated with two open sessions".
-                    try {
-                        AppDefinition toDelete = newAppDef;
-                        Collection<AppDefinition> appDefinitions = appDefinitionDao.findByVersion(newAppDef.getId(), newAppDef.getAppId(), newAppDef.getVersion(), newAppDef.getName(), null, null, null, null);
-                        if (appDefinitions != null && !appDefinitions.isEmpty()) {
-                            toDelete = appDefinitions.iterator().next();
-                        }
-                        appDefinitionDao.delete(toDelete);
-                    } catch (Exception deleteAppDefException) {
-                        errorMessage += "Failed to rollback, unable to delete AppDefinition";
-                        importAppException = new ImportAppException(ResourceBundleUtil.getMessage("console.app.import.error.createTable", new Object[]{currentTable, errorMessage}), deleteAppDefException);
-                    }
-                    if (importAppException != null) {
-                        throw importAppException;
-                    }
+                StringBuilder rollbackErrors = new StringBuilder();
+                Exception deleteAppDefException = rollbackImportedApp(newAppDef, rollbackErrors);
+                String errorMessage = rollbackErrors.toString();
+                if (deleteAppDefException != null) {
+                    throw new ImportAppException(ResourceBundleUtil.getMessage("console.app.import.error.createTable", new Object[]{currentTable, errorMessage}), deleteAppDefException);
                 }
                 if (currentTable.length() > 20) {
                     errorMessage = ": " + ResourceBundleUtil.getMessage("form.form.invalidId");
@@ -3279,28 +3278,7 @@ public class AppServiceImpl implements AppService {
                 throw new ImportAppException(ResourceBundleUtil.getMessage("console.app.import.error.createTable", new Object[]{currentTable, errorMessage}), e);
             }
 
-            // Invoke custom builder callbacks (mirrors BuilderDefinitionDaoImpl.add(), which the
-            // cascading import bypasses) now that the builder definitions are persisted. For custom
-            // form data tables the callback is what actually creates the table; the dummy load then
-            // just initializes it. Best-effort, matching the original import - a failure here is
-            // logged but must not roll back the import.
-            if (appDef.getBuilderDefinitionList() != null) {
-                for (BuilderDefinition o : appDef.getBuilderDefinitionList()) {
-                    try {
-                        CustomBuilder builder = CustomBuilderUtil.getBuilder(o.getType());
-                        if (builder instanceof CustomBuilderCallback) {
-                            ((CustomBuilderCallback) builder).addDefinition(o);
-                        }
-                        if (CustomFormDataTableUtil.TYPE.equals(o.getType())) {
-                            String name = o.getId().substring(FormDataDaoImpl.FORM_PREFIX_TABLE_NAME.length());
-                            formDataDao.loadWithoutTransaction(name, name, "xyz123");
-                            LogUtil.debug(getClass().getName(), "Initialized builder data table " + name);
-                        }
-                    } catch (Exception e) {
-                        LogUtil.error(getClass().getName(), e, "Failed to import " + o.getType() + " builder : " + o.getId());
-                    }
-                }
-            }
+            runBuilderDefinitionCallbacks(newAppDef);
 
             try {
                 if (xpdl != null) {
@@ -3398,6 +3376,215 @@ public class AppServiceImpl implements AppService {
         } finally {
             AppDevUtil.setImportApp(null);
         }
+    }
+
+    /**
+     * Runs the custom builder callbacks and writes the git files of the builder definitions of an
+     * imported app version, in the order BuilderDefinitionDaoImpl.add() uses for these steps,
+     * which the cascading save in importAppDefinition bypasses: persist,
+     * CustomBuilderCallback.addDefinition, addToGit. The other steps of add() are not repeated:
+     * the dates are stamped in the pre-save loop, and its app date-modified update and cache
+     * eviction are not needed for a newly imported version. A callback may change the definition,
+     * e.g. regenerate a colliding id, so its git file is written after it. Custom form data tables
+     * (formdata_table) are created by FormDataDaoImpl from the definition json on the dummy load,
+     * not by a callback; that load is best-effort, runs outside the import transaction (see
+     * initFormDataTable) and is skipped with a warning for an id that is not "app_fd_" followed
+     * by the table name, which FormDataDaoImpl could never read.
+     * @param newAppDef the imported app version, after the cascading save
+     * @throws ImportAppException when a callback or a git write fails; the imported app version
+     * is rolled back first. A callback also fails when a database statement it ran failed without
+     * an exception reaching it (see checkCallbackDatabaseWork). addToGit does not throw for
+     * ordinary file errors, which AppDevUtil logs; it fails e.g. when the git working copy cannot
+     * be set up.
+     */
+    void runBuilderDefinitionCallbacks(AppDefinition newAppDef) throws ImportAppException {
+        Collection<BuilderDefinition> builderDefinitions = newAppDef.getBuilderDefinitionList();
+        if (builderDefinitions == null || builderDefinitions.isEmpty()) {
+            return;
+        }
+        // a rollback-only mark set before the callbacks is not blamed on them
+        boolean rollbackOnlyBefore = isCurrentTransactionRollbackOnly();
+        // The elements are the persisted instances. The list is copied because a callback may
+        // remove and re-add its definition in newAppDef's list (the API Builder does when it
+        // regenerates an id), and because AppDefinitionDaoImpl.updateDateModified may refresh
+        // newAppDef and replace its collections.
+        for (BuilderDefinition o : new ArrayList<>(builderDefinitions)) {
+            try {
+                CustomBuilder builder = CustomBuilderUtil.getBuilder(o.getType());
+                if (builder instanceof CustomBuilderCallback) {
+                    ((CustomBuilderCallback) builder).addDefinition(o);
+                    checkCallbackDatabaseWork(rollbackOnlyBefore);
+                }
+                BuilderDefinitionDaoImpl.addToGit(o);
+            } catch (Exception | LinkageError e) {
+                // LinkageError: e.g. a builder plugin that is not compatible with this platform
+                LogUtil.error(getClass().getName(), e, "Error importing the " + o.getType() + " builder definition " + o.getId() + " while importing " + newAppDef.getAppId());
+
+                // rollback the imported app, the same way as a form data table failure
+                StringBuilder rollbackErrors = new StringBuilder();
+                Exception deleteAppDefException = rollbackImportedApp(newAppDef, rollbackErrors);
+                if (deleteAppDefException != null) {
+                    e.addSuppressed(deleteAppDefException);
+                }
+                // the type and id come from the imported app and the message is shown as html
+                String errors = rollbackErrors.toString();
+                throw new ImportAppException(ResourceBundleUtil.getMessage("console.app.import.error.builderCallback", new Object[]{
+                    StringUtil.escapeString(o.getType(), StringUtil.TYPE_HTML, null),
+                    StringUtil.escapeString(o.getId(), StringUtil.TYPE_HTML, null),
+                    errors.isEmpty() ? "" : " (" + errors + ")"}), e);
+            }
+
+            if (CustomFormDataTableUtil.TYPE.equals(o.getType())) {
+                try {
+                    // FormDataDaoImpl reads custom form data table definitions by the id
+                    // "app_fd_" + table name only; any other id would create a stray table
+                    String id = o.getId();
+                    if (id != null && id.startsWith(FormDataDaoImpl.FORM_PREFIX_TABLE_NAME) && id.length() > FormDataDaoImpl.FORM_PREFIX_TABLE_NAME.length()) {
+                        String name = id.substring(FormDataDaoImpl.FORM_PREFIX_TABLE_NAME.length());
+                        // initialize db table by making a dummy load
+                        initFormDataTable(name);
+                        LogUtil.debug(getClass().getName(), "Initialized builder data table " + name);
+                    } else {
+                        LogUtil.warn(getClass().getName(), "Skipped initializing the custom form data table of builder definition " + id + " while importing " + newAppDef.getAppId() + ": the id must be " + FormDataDaoImpl.FORM_PREFIX_TABLE_NAME + " followed by the table name");
+                    }
+                } catch (EntityNotFoundException e) {
+                    // table exists but the dummy record is absent - not a failure
+                } catch (Exception e) {
+                    LogUtil.error(getClass().getName(), e, "Error initializing custom form data table " + o.getId() + " while importing " + newAppDef.getAppId());
+                }
+            }
+        }
+    }
+
+    /**
+     * Fails a builder callback whose database work failed although no exception reached
+     * runBuilderDefinitionCallbacks. A DAO call that failed inside a transactional DAO proxy
+     * marks the import transaction rollback-only even when the exception is caught, by the
+     * callback or by the DAO (BuilderDefinitionDao.add returns false), and the import would
+     * otherwise fail at its commit with its rows kept. A statement that failed outside such a
+     * proxy, e.g. on the session itself, stays queued in the import's Hibernate session and fails
+     * again at its next flush, which is done here so that the failure is reported for this
+     * callback while the import can still be rolled back.
+     * @param rollbackOnlyBefore whether the transaction was already rollback-only before the
+     * callbacks ran
+     */
+    void checkCallbackDatabaseWork(boolean rollbackOnlyBefore) {
+        if (!rollbackOnlyBefore && isCurrentTransactionRollbackOnly()) {
+            throw new IllegalStateException("A database operation of the builder callback failed and marked the import transaction rollback-only");
+        }
+        if (appSessionFactory != null) {
+            appSessionFactory.getCurrentSession().flush();
+        }
+    }
+
+    /**
+     * @return whether the current transaction is marked rollback-only, e.g. by a failed call of a
+     * transactional DAO; false without a transaction manager or an active transaction, as in the
+     * unit tests. The transaction manager is asked rather than TransactionAspectSupport, whose
+     * currentTransactionStatus() throws NoTransactionException inside a @Transactional method
+     * that the AspectJ weaver wraps with Spring's AnnotationTransactionAspect when that aspect
+     * has no transaction manager.
+     */
+    boolean isCurrentTransactionRollbackOnly() {
+        if (transactionManager == null || !TransactionSynchronizationManager.isActualTransactionActive()) {
+            return false;
+        }
+        // joins the current transaction; completing this participating status does not commit,
+        // flush or end anything
+        TransactionStatus status = transactionManager.getTransaction(new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_SUPPORTS));
+        boolean rollbackOnly = status.isRollbackOnly();
+        if (rollbackOnly) {
+            transactionManager.rollback(status);
+        } else {
+            transactionManager.commit(status);
+        }
+        return rollbackOnly;
+    }
+
+    /**
+     * Rolls back an app version whose import failed after the cascading save by deleting it.
+     * The git writes of the import are queued in the request's GitCommitHelper and only applied
+     * when GitRequestFilter commits after the request. Deleting the app version queues
+     * AppDevUtil.dirDelete, which is applied after the queued saves and removes the forms, lists,
+     * userviews, plugins, builder and resources folders and the .json, .xml, .xpdl and .jar files
+     * of the working copy, so the partial import is not committed. The git reset beforehand only
+     * reverts files already written to the working copy, not the queued writes, and clearing the
+     * commit message only prevents a commit when the delete fails, because a successful delete
+     * queues its own message; both are kept as a safeguard for that case.
+     * @param newAppDef the imported app version
+     * @param errors receives the description of the rollback steps that failed, separated by "; "
+     * @return the exception thrown when deleting the app version, or null when it was deleted
+     */
+    private Exception rollbackImportedApp(AppDefinition newAppDef, StringBuilder errors) {
+        try {
+            // safeguard only: the delete below queues the deletion of the whole working copy
+            if (!AppDevUtil.isGitDisabled()) {
+                GitCommitHelper gch = AppDevUtil.getGitCommitHelper(newAppDef);
+                if (gch != null) {
+                    gch.setCommitMessage(null);
+                    Git git = gch.getGit();
+                    // the repository of a new app has no commit to reset to yet
+                    if (git != null && git.getRepository().resolve("HEAD") != null) {
+                        git.reset().setMode(ResetCommand.ResetType.HARD).setRef("HEAD").call();
+                    }
+                }
+            }
+        } catch (Exception gitResetException) {
+            errors.append("Failed to rollback, unable to reset Git");
+        }
+
+        // always attempt to delete the imported appDef. Once a failed DAO call has marked the
+        // transaction rollback-only (e.g. a callback's exception that passed through a
+        // transactional DAO proxy), later DAO calls use another Hibernate session than the one
+        // newAppDef is bound to, and deleting newAppDef directly fails with "collection
+        // associated with two open sessions"; so a fresh instance from the current session is
+        // re-fetched first. Without that mark the current session is the import's own, and a
+        // statement that failed in it (e.g. one a callback ran on the session) is still queued
+        // and would fail again at the re-fetch or the delete; clearing the session drops it and
+        // the definitions of the failed import, which are deleted from the database below.
+        try {
+            if (appSessionFactory != null) {
+                appSessionFactory.getCurrentSession().clear();
+            }
+            AppDefinition toDelete = newAppDef;
+            Collection<AppDefinition> appDefinitions = appDefinitionDao.findByVersion(newAppDef.getId(), newAppDef.getAppId(), newAppDef.getVersion(), newAppDef.getName(), null, null, null, null);
+            if (appDefinitions != null && !appDefinitions.isEmpty()) {
+                toDelete = appDefinitions.iterator().next();
+            }
+            appDefinitionDao.delete(toDelete);
+        } catch (Exception deleteAppDefException) {
+            if (errors.length() > 0) {
+                errors.append("; ");
+            }
+            errors.append("Failed to rollback, unable to delete AppDefinition");
+            return deleteAppDefException;
+        }
+        return null;
+    }
+
+    /**
+     * Initializes a form data table by making a dummy load, outside the import transaction.
+     * formDataDao is a transactional proxy: a load that fails inside the import transaction marks
+     * it rollback-only even when the caller catches the failure, and the import then fails at
+     * commit with UnexpectedRollbackException, after its rows and git writes were made (a generic
+     * error page on Import App, HTTP 500 on Clone App and New Version). With
+     * PROPAGATION_NOT_SUPPORTED the import transaction is suspended and the template runs the
+     * load without one; the form DAO proxy's own advice (load* = REQUIRED) then begins a
+     * transaction for the load, and a failure only rolls back that one; the caller decides what
+     * the failure means. The load reads the definitions the import has just written: this relies
+     * on the DAO flushes autocommitting, since no resource is enlisted in the JTA transaction.
+     * Without a transaction manager, as in the unit tests, the load runs directly.
+     * @param tableName the form data table name without the app_fd_ prefix
+     */
+    void initFormDataTable(String tableName) {
+        String dummyKey = "xyz123";
+        if (transactionManager == null) {
+            formDataDao.loadWithoutTransaction(tableName, tableName, dummyKey);
+            return;
+        }
+        TransactionTemplate outsideImportTransaction = new TransactionTemplate(transactionManager);
+        outsideImportTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+        outsideImportTransaction.execute(status -> formDataDao.loadWithoutTransaction(tableName, tableName, dummyKey));
     }
 
     private void prepareAndAddEnvironmentVariable(EnvironmentVariable o, AppDefinition newAppDef) {

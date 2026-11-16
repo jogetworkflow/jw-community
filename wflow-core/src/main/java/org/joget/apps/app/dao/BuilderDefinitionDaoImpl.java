@@ -127,7 +127,8 @@ public class BuilderDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Buil
      * Extracted from {@link #add} so the app import flow, which persists definitions via a
      * single cascading save instead of calling {@link #add} per definition, can still produce
      * the same git artifacts. Note: this does not invoke the {@link CustomBuilderCallback};
-     * callers that bypass {@link #add} must invoke the callback themselves where required.
+     * callers that bypass {@link #add} must invoke the callback before calling this method, as
+     * {@link #add} does, because the callback may change the id or json that is written.
      * @param object
      */
     public static void addToGit(BuilderDefinition object) {

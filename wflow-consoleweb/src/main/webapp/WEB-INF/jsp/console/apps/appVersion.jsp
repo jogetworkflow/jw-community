@@ -66,15 +66,27 @@
                     showLoading();
                     var callback = {
                         success : function(data) {
+                            const CustomBuilder = parent.CustomBuilder;
+                            const get_cbuilder_msg = parent.get_cbuilder_msg;
                             try {
                                 data = JSON.parse(data);
                             } catch (e) {
+                                parent.$.unblockUI();
                                 CustomBuilder.showMessage(get_cbuilder_msg("abuilder.invalidServerResponse"), "danger", false)
                                 console.error("Unable to parse data as JSON");
                                 return;
                             }
                             parent.$.unblockUI();
+                            if (data.error || !data.appVersion) {
+                                // the new version was not created (e.g. a builder definition or form data table failed)
+                                CustomBuilder.showMessage(data.error || get_cbuilder_msg("abuilder.invalidServerResponse"), "danger", false);
+                                return;
+                            }
                             parent.CustomBuilder.ajaxRenderBuilder('${pageContext.request.contextPath}/web/console/app/<c:out value="${appId}"/>/'+data.appVersion+'/builders');
+                        },
+                        error : function() {
+                            parent.$.unblockUI();
+                            parent.CustomBuilder.showMessage(parent.get_cbuilder_msg("abuilder.invalidServerResponse"), "danger", false);
                         }
                     };
                     ConnectionManager.post('${pageContext.request.contextPath}/web/console/app/<c:out value="${appId}"/>/version/new?version='+version, callback, '');
