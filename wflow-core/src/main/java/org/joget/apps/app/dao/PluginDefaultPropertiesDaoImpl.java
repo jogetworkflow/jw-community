@@ -51,12 +51,16 @@ public class PluginDefaultPropertiesDaoImpl extends AbstractAppVersionedObjectDa
         if (element == null) {
             PluginDefaultProperties props = super.loadById(id, appDefinition);
             
+            boolean shared = prepareForSharedCache(props) || props == null;
             if (props != null) {
                 findSession().evict(props);
             }
             
             element = new Element(cacheKey, (Serializable) props); //for PluginDefaultProperties, store to cache even it is null. It is used by audit trail & hash variable
-            cache.put(element, appDefinition);
+            cache.put(element, appDefinition, shared);
+            if (!shared) {
+                cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+            }
             
             return props;
         }else{

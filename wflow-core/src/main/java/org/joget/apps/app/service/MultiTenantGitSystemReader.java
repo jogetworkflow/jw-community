@@ -7,8 +7,8 @@ import java.net.UnknownHostException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.internal.JGitText;
@@ -28,9 +28,17 @@ import org.joget.commons.util.LogUtil;
 public class MultiTenantGitSystemReader extends SystemReader {
 
     private volatile String hostname;
-    private Map<String, AtomicReference<FileBasedConfig>> systemConfigs = new HashMap<>();
-    private Map<String, AtomicReference<FileBasedConfig>> userConfigs = new HashMap<>();
-    private Map<String, AtomicReference<FileBasedConfig>> jgitConfigs = new HashMap<>();
+    private final Map<String, AtomicReference<FileBasedConfig>> systemConfigs = new ConcurrentHashMap<>();
+    private final Map<String, AtomicReference<FileBasedConfig>> userConfigs = new ConcurrentHashMap<>();
+    private final Map<String, AtomicReference<FileBasedConfig>> jgitConfigs = new ConcurrentHashMap<>();
+
+    /**
+     * The profile's config holder, created once even when two threads ask at the same time. A
+     * null profile (no tenant resolved) has an entry of its own.
+     */
+    private static AtomicReference<FileBasedConfig> configRef(Map<String, AtomicReference<FileBasedConfig>> configs, String profile) {
+        return configs.computeIfAbsent(profile == null ? "" : profile, p -> new AtomicReference<FileBasedConfig>());
+    }
 
     @Override
     public String getenv(String variable) {
@@ -139,14 +147,11 @@ public class MultiTenantGitSystemReader extends SystemReader {
     public StoredConfig getUserConfig() throws ConfigInvalidException, IOException {
         String profile = HostManager.getCurrentProfile();
         
-        if (!userConfigs.containsKey(profile)) {
-            userConfigs.put(profile, new AtomicReference<FileBasedConfig>());
-        }
-        
-        FileBasedConfig c = userConfigs.get(profile).get();
+        AtomicReference<FileBasedConfig> ref = configRef(userConfigs, profile);
+        FileBasedConfig c = ref.get();
         if (c == null) {
-            userConfigs.get(profile).compareAndSet(null, openUserConfig(getSystemConfig(), FS.DETECTED));
-            c = userConfigs.get(profile).get();
+            ref.compareAndSet(null, openUserConfig(getSystemConfig(), FS.DETECTED));
+            c = ref.get();
         }
         // on the very first call this will check a second time if the system
         // config is outdated
@@ -170,14 +175,11 @@ public class MultiTenantGitSystemReader extends SystemReader {
     public StoredConfig getJGitConfig() throws ConfigInvalidException, IOException {
         String profile = HostManager.getCurrentProfile();
         
-        if (!jgitConfigs.containsKey(profile)) {
-            jgitConfigs.put(profile, new AtomicReference<FileBasedConfig>());
-        }
-        
-        FileBasedConfig c = jgitConfigs.get(profile).get();
+        AtomicReference<FileBasedConfig> ref = configRef(jgitConfigs, profile);
+        FileBasedConfig c = ref.get();
         if (c == null) {
-            jgitConfigs.get(profile).compareAndSet(null, openJGitConfig(null, FS.DETECTED));
-            c = jgitConfigs.get(profile).get();
+            ref.compareAndSet(null, openJGitConfig(null, FS.DETECTED));
+            c = ref.get();
         }
         updateAllConfig(c);
         return c;
@@ -199,14 +201,11 @@ public class MultiTenantGitSystemReader extends SystemReader {
     public StoredConfig getSystemConfig() throws ConfigInvalidException, IOException {
         String profile = HostManager.getCurrentProfile();
         
-        if (!systemConfigs.containsKey(profile)) {
-            systemConfigs.put(profile, new AtomicReference<FileBasedConfig>());
-        }
-        
-        FileBasedConfig c = systemConfigs.get(profile).get();
+        AtomicReference<FileBasedConfig> ref = configRef(systemConfigs, profile);
+        FileBasedConfig c = ref.get();
         if (c == null) {
-            systemConfigs.get(profile).compareAndSet(null, openSystemConfig(getJGitConfig(), FS.DETECTED));
-            c = systemConfigs.get(profile).get();
+            ref.compareAndSet(null, openSystemConfig(getJGitConfig(), FS.DETECTED));
+            c = ref.get();
         }
         updateAllConfig(c);
         return c;

@@ -52,9 +52,13 @@ public class AppResourceDaoImpl extends AbstractAppVersionedObjectDao<AppResourc
             AppResource r = super.loadById(id, appDefinition);
             
             if (r != null) {
+                boolean shared = prepareForSharedCache(r);
                 findSession().evict(r);
                 element = new Element(cacheKey, (Serializable) r);
-                cache.put(element, appDefinition);
+                cache.put(element, appDefinition, shared);
+                if (!shared) {
+                    cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+                }
             }
             return r;
         }else{

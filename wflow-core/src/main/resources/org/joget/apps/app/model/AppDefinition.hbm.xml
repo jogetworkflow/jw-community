@@ -13,63 +13,63 @@
         <property name="meta" type="text"/>
         <property name="dateCreated" type="timestamp"/>
         <property name="dateModified" type="timestamp"/>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="formDefinitionList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="formDefinitionList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="FormDefinition"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="datalistDefinitionList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="datalistDefinitionList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="DatalistDefinition"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="userviewDefinitionList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="userviewDefinitionList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="UserviewDefinition"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="builderDefinitionList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="builderDefinitionList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="BuilderDefinition"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="packageDefinitionList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="packageDefinitionList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="PackageDefinition"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="pluginDefaultPropertiesList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="pluginDefaultPropertiesList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="PluginDefaultProperties"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="environmentVariableList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="environmentVariableList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="EnvironmentVariable"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="messageList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="messageList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>
             </key>
             <one-to-many entity-name="Message"/>
         </bag>
-        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="resourceList">
+        <bag cascade="all-delete-orphan" inverse="true" lazy="true" name="resourceList" access="field">
             <key>
                 <column name="appId"/>
                 <column name="appVersion"/>

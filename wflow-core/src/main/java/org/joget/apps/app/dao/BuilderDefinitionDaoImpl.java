@@ -93,9 +93,13 @@ public class BuilderDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Buil
             BuilderDefinition def = super.loadById(id, appDefinition);
             
             if (def != null) {
+                boolean shared = prepareForSharedCache(def);
                 findSession().evict(def);
                 element = new Element(cacheKey, (Serializable) def);
-                cache.put(element, appDefinition);
+                cache.put(element, appDefinition, shared);
+                if (!shared) {
+                    cache.loadForSharing(app -> loadById(id, app), appDefinition.getAppId(), appDefinition.getVersion());
+                }
             }
             return def;
         }else{

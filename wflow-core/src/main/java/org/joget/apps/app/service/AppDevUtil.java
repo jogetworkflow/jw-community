@@ -11,6 +11,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.NotLinkException;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
@@ -36,13 +37,19 @@ import org.eclipse.jgit.api.PullResult;
 import org.eclipse.jgit.api.RemoteAddCommand;
 import org.eclipse.jgit.api.RemoteListCommand;
 import org.eclipse.jgit.api.RemoteRemoveCommand;
+import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.errors.*;
 import org.eclipse.jgit.diff.DiffEntry;
+import org.eclipse.jgit.lib.ConfigConstants;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RepositoryCache;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.merge.MergeStrategy;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.transport.FetchResult;
 import org.eclipse.jgit.transport.PushResult;
 import org.eclipse.jgit.transport.RefSpec;
@@ -52,6 +59,9 @@ import org.eclipse.jgit.transport.TrackingRefUpdate;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.eclipse.jgit.util.FS;
+import org.eclipse.jgit.util.FS_POSIX;
+import org.eclipse.jgit.util.FS_Win32;
+import org.eclipse.jgit.util.FS_Win32_Cygwin;
 import org.eclipse.jgit.util.SystemReader;
 import org.hibernate.proxy.HibernateProxy;
 import org.joget.apps.app.dao.*;
@@ -92,6 +102,8 @@ import org.simpleframework.xml.core.Persister;
 import org.springframework.beans.BeansException;
 import org.springframework.util.ClassUtils;
 import java.nio.file.Path;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -586,31 +598,374 @@ public class AppDevUtil {
     public static void gitClone(String gitUri, String gitUsername, String gitPassword, File targetDir) throws GitAPIException {
         // clone git project into the specified target directory
         LogUtil.debug(AppDevUtil.class.getName(), "Clone Git repository: " + gitUri);
-        Git.cloneRepository()
+        // clone without checkout, so symbolic links are disabled before any file is written
+        Git cloned = Git.cloneRepository()
                 .setURI(gitUri)
                 .setDirectory(targetDir)
                 .setCredentialsProvider(new UsernamePasswordCredentialsProvider(gitUsername, gitPassword))
+                .setFs(withoutSymlinks(FS.DETECTED))
+                .setNoCheckout(true)
                 .call();
+        try (Git git = reopen(cloned, FS.DETECTED)) {
+            gitDisableSymlinks(git, true);
+            if (git.getRepository().resolve(Constants.HEAD) != null) {
+                git.reset().setMode(ResetCommand.ResetType.HARD).call();
+            }
+        } catch (IOException e) {
+            throw new JGitInternalException(e.getMessage(), e);
+        }
+    }
+
+    /**
+     * A copy of {@code fs} that reports no symbolic link support. When JGit creates a repository on
+     * a file system that supports links it probes by creating {@code .git/tmplink}, and only
+     * catches an IOException. On Joget Cloud tenant code may not create links, so the probe threw
+     * a SecurityException that aborted the init or clone before the repository's config was
+     * written. With this file system JGit skips the probe and writes core.symlinks=false itself.
+     * Only for creating the repository: see {@link #reopen(Git, FS)}.
+     */
+    protected static FS withoutSymlinks(FS fs) {
+        return withLinkSupport(fs, false);
+    }
+
+    /**
+     * The copies of {@link FS#DETECTED} made by {@link #withLinkSupport}, one per answer and user
+     * home. JGit reads the umask with a shell process once per file system instance, so a fresh
+     * copy for every repository started one process per app save. Keyed by the user home because
+     * {@link #gitInit} points it at the calling profile's directory on Joget Cloud, and a copy
+     * keeps the home it was made with.
+     */
+    private static final Map<String, FS> detectedCopies = new ConcurrentHashMap<String, FS>();
+
+    /**
+     * A copy of {@code fs} whose {@link FS#supportsSymlinks()} always answers {@code supported}. A
+     * file system of a type JGit does not ship is returned unchanged. Copies of
+     * {@link FS#DETECTED} are reused (see {@link #detectedCopies}).
+     */
+    protected static FS withLinkSupport(FS fs, boolean supported) {
+        if (fs != FS.DETECTED) {
+            return newLinkSupportCopy(fs, supported);
+        }
+        File home = fs.userHome();
+        String key = supported + "|" + (home == null ? "" : home.getAbsolutePath());
+        FS copy = detectedCopies.get(key);
+        if (copy == null) {
+            FS created = newLinkSupportCopy(fs, supported);
+            // The home the key was built from: another profile's gitInit may have changed
+            // DETECTED's since, and the copy would keep that one for good.
+            if (home != null) {
+                created.setUserHome(home);
+            }
+            copy = detectedCopies.putIfAbsent(key, created);
+            if (copy == null) {
+                copy = created;
+            }
+        }
+        return copy;
+    }
+
+    private static FS newLinkSupportCopy(FS fs, boolean supported) {
+        // the subclass keeps the platform's own behaviour; FS_Win32_Cygwin extends FS_Win32
+        if (fs instanceof FS_Win32_Cygwin) {
+            return new FixedLinkSupportCygwinFS(fs, supported);
+        } else if (fs instanceof FS_Win32) {
+            return new FixedLinkSupportWin32FS(fs, supported);
+        } else if (fs instanceof FS_POSIX) {
+            return new FixedLinkSupportPosixFS(fs, supported);
+        }
+        return fs;
+    }
+
+    /**
+     * Closes a repository created with {@link #withoutSymlinks(FS)} and opens it again with a copy
+     * of {@code fs} that reports link support. JGit keeps a repository's file system for every
+     * later checkout, pull and merge, and checkout removes a link standing in place of a parent
+     * directory before writing below it only on a file system that reports link support.
+     * {@link FS#DETECTED} answers that once per JVM, and caches "unsupported" if the first check
+     * runs on a thread that may not create links (tenant code on Joget Cloud), which would let
+     * every later checkout on the node write through such a link. Deleting a link needs no right
+     * to create one, and core.symlinks=false still stops checkout from creating links.
+     *
+     * <p>The work tree stays the one {@code git} was created with. Opened by its Git folder alone,
+     * a repository takes its work tree from {@code core.worktree} in its own config, a file tenant
+     * code may write on Joget Cloud: the platform's next checkout would then write the committed
+     * files into whichever folder that named, another profile's included.
+     */
+    protected static Git reopen(Git git, FS fs) throws IOException {
+        Repository created = git.getRepository();
+        File gitDir = created.getDirectory();
+        File workTree = created.isBare() ? null : created.getWorkTree();
+        git.close();
+        FileRepositoryBuilder builder = new FileRepositoryBuilder()
+                .setFS(withLinkSupport(fs, true))
+                .setGitDir(gitDir)
+                .setMustExist(true);
+        if (workTree != null) {
+            builder.setWorkTree(workTree);
+        } else {
+            builder.setBare();
+        }
+        return new RepositoryOwningGit(builder.build());
+    }
+
+    /** A {@link Git} that closes its repository when closed, as one from {@link Git#open} does. */
+    private static final class RepositoryOwningGit extends Git {
+        RepositoryOwningGit(Repository repository) {
+            super(repository);
+        }
+
+        @Override
+        public void close() {
+            getRepository().close();
+        }
+    }
+
+    // JGit's own file system for each platform with a fixed answer to supportsSymlinks();
+    // newInstance() keeps that answer too, should anything copy one (JGit itself does not).
+    private static final class FixedLinkSupportPosixFS extends FS_POSIX {
+        private final boolean supported;
+
+        FixedLinkSupportPosixFS(FS src, boolean supported) {
+            super(src);
+            this.supported = supported;
+        }
+
+        @Override
+        public boolean supportsSymlinks() {
+            return supported;
+        }
+
+        @Override
+        public FS newInstance() {
+            return new FixedLinkSupportPosixFS(this, supported);
+        }
+    }
+
+    private static final class FixedLinkSupportWin32FS extends FS_Win32 {
+        private final boolean supported;
+
+        FixedLinkSupportWin32FS(FS src, boolean supported) {
+            super(src);
+            this.supported = supported;
+        }
+
+        @Override
+        public boolean supportsSymlinks() {
+            return supported;
+        }
+
+        @Override
+        public FS newInstance() {
+            return new FixedLinkSupportWin32FS(this, supported);
+        }
+    }
+
+    private static final class FixedLinkSupportCygwinFS extends FS_Win32_Cygwin {
+        private final boolean supported;
+
+        FixedLinkSupportCygwinFS(FS src, boolean supported) {
+            super(src);
+            this.supported = supported;
+        }
+
+        @Override
+        public boolean supportsSymlinks() {
+            return supported;
+        }
+
+        @Override
+        public FS newInstance() {
+            return new FixedLinkSupportCygwinFS(this, supported);
+        }
+    }
+
+    /** Joget's own repository config section and key recording a completed link sweep. */
+    static final String CONFIG_JOGET_SECTION = "joget";
+    static final String CONFIG_KEY_SYMLINKS_SWEPT = "symlinksSwept";
+
+    /**
+     * Stops checkout, pull and merge from creating the symbolic links committed in the repository.
+     * The Git URI is set by the app admin, so a committed link would let the app's source files
+     * point at any file on the server. Git then writes the link target as a plain file instead, as
+     * on a file system without symbolic links.
+     *
+     * <p>Links already on disk are replaced the same way, once per repository: a walk that
+     * completes records {@code joget.symlinksSwept=true} in the repository's config, and one that
+     * could not replace every link records nothing, so the next gitInit walks again. The marker
+     * is Joget's own, not {@code core.symlinks=false}, which JGit also writes by itself (a
+     * repository created on a file system it believes has no links). Only a working directory
+     * inside the calling profile's app_src is walked, since gitInit can be called on any folder.
+     * The walk runs at the first gitInit of the repository after the upgrade, which can be a read
+     * (the builder, the branch list) as well as a save.
+     */
+    protected static void gitDisableSymlinks(Git git, boolean newRepository) throws IOException {
+        StoredConfig config = git.getRepository().getConfig();
+        if (!"false".equals(config.getString(ConfigConstants.CONFIG_CORE_SECTION, null, ConfigConstants.CONFIG_KEY_SYMLINKS))) {
+            config.setBoolean(ConfigConstants.CONFIG_CORE_SECTION, null, ConfigConstants.CONFIG_KEY_SYMLINKS, false);
+            try {
+                config.save();
+            } catch (IOException e) {
+                // e.g. config locked by a concurrent init of the same repo; this instance keeps the setting in memory and the next init saves it
+                LogUtil.warn(AppDevUtil.class.getName(), "Could not save core.symlinks=false for " + git.getRepository().getDirectory() + ": " + e.getMessage());
+                return;
+            }
+        }
+        if (!newRepository && config.getBoolean(CONFIG_JOGET_SECTION, null, CONFIG_KEY_SYMLINKS_SWEPT, false)) {
+            return;
+        }
+
+        File workTree = git.getRepository().isBare() ? null : git.getRepository().getWorkTree();
+        if (workTree == null || !workTree.isDirectory()) {
+            return;
+        }
+        if (!isFileInDirectory(new File(getAppDevBaseDirectory()), workTree)) {
+            LogUtil.debug(AppDevUtil.class.getName(), "Symbolic links left in place, not inside this profile's app_src: " + workTree);
+            return;
+        }
+        final Path gitDir = git.getRepository().getDirectory().toPath();
+        final Path dotGit = workTree.toPath().resolve(Constants.DOT_GIT);
+        final boolean[] incomplete = {false};
+        Files.walkFileTree(workTree.toPath(), new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return dir.equals(gitDir) || dir.equals(dotGit) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                // The work tree's own .git, whatever it is (a folder, a gitdir file, or an
+                // administrator's link to the repository), is Git's, not app content.
+                if (attrs.isSymbolicLink() && !file.equals(dotGit) && !file.equals(gitDir)) {
+                    try {
+                        String target = Files.readSymbolicLink(file).toString();
+                        Files.delete(file);
+                        Files.write(file, target.getBytes("UTF-8"));
+                        LogUtil.warn(AppDevUtil.class.getName(), "Replaced symbolic link in Git working directory: " + file);
+                    } catch (NoSuchFileException | NotLinkException e) {
+                        // a concurrent gitInit of the same folder has already replaced it
+                    } catch (IOException e) {
+                        incomplete[0] = true;
+                        LogUtil.warn(AppDevUtil.class.getName(), "Could not replace symbolic link in Git working directory: " + file + ": " + e);
+                    }
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException e) {
+                if (!(e instanceof NoSuchFileException)) {
+                    // NoSuchFileException: removed by a concurrent gitInit after the folder was listed
+                    incomplete[0] = true;
+                    LogUtil.warn(AppDevUtil.class.getName(), "Could not check for symbolic links: " + file + ": " + e);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException e) {
+                if (e != null) {
+                    incomplete[0] = true;
+                    LogUtil.warn(AppDevUtil.class.getName(), "Could not check for symbolic links: " + dir + ": " + e);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        if (incomplete[0]) {
+            // not recorded: the next gitInit walks again
+            return;
+        }
+        config.setBoolean(CONFIG_JOGET_SECTION, null, CONFIG_KEY_SYMLINKS_SWEPT, true);
+        try {
+            config.save();
+        } catch (IOException e) {
+            LogUtil.warn(AppDevUtil.class.getName(), "Could not save joget.symlinksSwept for " + git.getRepository().getDirectory() + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * Checks that a file in a Git working directory is no symbolic link and really lies inside that
+     * directory, so a link (on the file itself or on a parent directory) cannot redirect a read.
+     */
+    protected static boolean isFileInDirectory(File dir, File file) {
+        try {
+            return isFileInRealDirectory(dir.toPath().toRealPath(), file);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** As {@link #isFileInDirectory}, for a directory whose real path the caller resolved once. */
+    private static boolean isFileInRealDirectory(java.nio.file.Path realDir, File file) {
+        try {
+            if (Files.isSymbolicLink(file.toPath())) {
+                return false;
+            }
+            return file.toPath().toRealPath().startsWith(realDir);
+        } catch (IOException e) {
+            return false;
+        }
     }
     
+    /** Refuses {@code projectDir} unless it lies inside {@code appSrc}, links resolved. */
+    protected static void checkInsideAppSrc(File projectDir, File appSrc) {
+        if (!isFileInDirectory(appSrc, projectDir)) {
+            throw new IllegalStateException("Git repository folder is not inside this profile's app_src, or does not exist: " + projectDir);
+        }
+    }
+
     public static Git gitInit(File projectDir) throws GitAPIException, IllegalStateException {
         // init git directory
 //        LogUtil.debug(GitUtil.class.getName(), "Init Git repository");
-        FS fs = null;
         if (HostManager.isVirtualHostEnabled()) {
-            fs = FS.DETECTED;
+            // With virtual hosts (Joget Cloud) each profile has its own app_src, and every
+            // platform caller passes a folder in it; a script must not create or configure a
+            // repository in another profile's folder or outside every profile.
+            File appSrc = new File(getAppDevBaseDirectory());
+            checkInsideAppSrc(projectDir, appSrc);
+            // The work tree's .git may be a link (an administrator's, or a tenant's from before
+            // links were denied); it must not lead to another profile's repository.
+            Path dotGit = new File(projectDir, Constants.DOT_GIT).toPath();
+            if (Files.isSymbolicLink(dotGit)) {
+                boolean inside;
+                try {
+                    inside = dotGit.toRealPath().startsWith(appSrc.toPath().toRealPath());
+                } catch (IOException e) {
+                    inside = false;
+                }
+                if (!inside) {
+                    throw new IllegalStateException("Git repository folder is not inside this profile's app_src, or does not exist: " + dotGit);
+                }
+            }
+        }
+        FS fs = FS.DETECTED;
+        if (HostManager.isVirtualHostEnabled()) {
             fs.setUserHome(new File(getAppDevBaseDirectory()));
-            
-            //to support multitenant read config 
+
+            //to support multitenant read config
             if (!(SystemReader.getInstance() instanceof MultiTenantGitSystemReader)) {
                 SystemReader.setInstance(new MultiTenantGitSystemReader());
             }
         }
 
-        Git git = Git.init()
-                .setFs(fs)
+        // Whether Git.init() creates the repository, which the config cannot tell afterwards; a
+        // .git folder alone (an empty one, say) does not make a repository.
+        boolean newRepository = !RepositoryCache.FileKey.isGitRepository(new File(projectDir, Constants.DOT_GIT), fs);
+        Git created = Git.init()
+                .setFs(withoutSymlinks(fs))
                 .setDirectory(projectDir)
                 .call();
+        Git git;
+        try {
+            git = reopen(created, fs);
+        } catch (IOException e) {
+            throw new JGitInternalException(e.getMessage(), e);
+        }
+        try {
+            gitDisableSymlinks(git, newRepository);
+        } catch (IOException e) {
+            git.close();
+            throw new JGitInternalException(e.getMessage(), e);
+        }
         return git;
     }
 
@@ -1289,10 +1644,12 @@ public class AppDevUtil {
         String baseDir = AppDevUtil.getAppDevBaseDirectory();
         String projectDirName = getAppGitDirectory(appDef);
         File projectWorkingDir = null;
+        Git localGit = null;
+        Git git = null;
 
         try {
             File projectDir = AppDevUtil.dirSetup(baseDir, projectDirName);
-            Git localGit = AppDevUtil.gitInit(projectDir);
+            localGit = AppDevUtil.gitInit(projectDir);
             try {
                 AppDevUtil.gitCheckout(localGit, gitBranch);
 
@@ -1346,7 +1703,7 @@ public class AppDevUtil {
             //create temporary git working folder
             String projectWorkingDirName = getWorkingGitDirectory(appDef);
             projectWorkingDir = AppDevUtil.dirSetup(baseDir, projectWorkingDirName);
-            Git git = AppDevUtil.gitInit(projectWorkingDir);
+            git = AppDevUtil.gitInit(projectWorkingDir);
             RemoteAddCommand remoteAddCommand = git.remoteAdd();
             remoteAddCommand.setName("local");
             remoteAddCommand.setUri(new URIish(projectDir.getAbsolutePath()));
@@ -1388,13 +1745,28 @@ public class AppDevUtil {
 
         } catch (IOException | IllegalStateException | GitAPIException | URISyntaxException ex) {
             LogUtil.error(AppDevUtil.class.getName(), ex, ex.getMessage());
-            // Clean up orphaned temp working directory on failure
-            if (projectWorkingDir != null && projectWorkingDir.exists()) {
-                try {
-                    FileUtils.deleteDirectory(projectWorkingDir);
-                } catch (IOException ioe) {
-                    LogUtil.warn(AppDevUtil.class.getName(), "Failed to clean orphaned git temp directory: " + projectWorkingDir.getAbsolutePath());
-                }
+            closeAndCleanUp(git, localGit, projectWorkingDir);
+        } catch (RuntimeException ex) {
+            // e.g. JGitInternalException or SecurityException from gitInit: propagated, but
+            // without leaving the repositories open or the working folder behind
+            closeAndCleanUp(git, localGit, projectWorkingDir);
+            throw ex;
+        }
+    }
+
+    /** Closes the repositories initGitCommitHelper opened and removes its temporary working folder. */
+    private static void closeAndCleanUp(Git git, Git localGit, File projectWorkingDir) {
+        if (git != null) {
+            git.close();
+        }
+        if (localGit != null) {
+            localGit.close();
+        }
+        if (projectWorkingDir != null && projectWorkingDir.exists()) {
+            try {
+                FileUtils.deleteDirectory(projectWorkingDir);
+            } catch (IOException ioe) {
+                LogUtil.warn(AppDevUtil.class.getName(), "Failed to clean orphaned git temp directory: " + projectWorkingDir.getAbsolutePath());
             }
         }
     }
@@ -1526,7 +1898,7 @@ public class AppDevUtil {
             }
 
             File file = new File(gitCommitHelper.getWorkingDir(), path);
-            if (file != null && file.isFile()) {
+            if (file != null && file.isFile() && isFileInDirectory(gitCommitHelper.getWorkingDir(), file)) {
                 try {
                     return FileUtils.readFileToString(file, "UTF-8");
                 } catch (NoSuchFileException ex) {
@@ -1568,78 +1940,90 @@ public class AppDevUtil {
         String baseDir = AppDevUtil.getAppDevBaseDirectory();
         String projectDirName = getAppGitDirectory(appDefinition);
         File projectDir = AppDevUtil.dirSetup(baseDir, projectDirName);
-        Git git = AppDevUtil.gitInit(projectDir);
-        String gitBranch = getGitBranchName(appDefinition);
-        boolean checkedOut = true;
+        Git git;
         try {
-            AppDevUtil.gitCheckout(git, gitBranch);
-        } catch(RefNotFoundException rnfe) {
-            // set flag to checkout after pull for newly initialized repos "Ref HEAD cannot be resolved" error 
-            checkedOut = false;
+            git = AppDevUtil.gitInit(projectDir);
+        } catch (IllegalStateException e) {
+            // Refused on Joget Cloud: the app's folder resolves outside this profile's app_src
+            // (e.g. a link to another volume). Treated as no Git for this app.
+            LogUtil.debug(AppDevUtil.class.getName(), e.getMessage());
+            return null;
         }
         try {
-            Properties gitProperties = getAppDevProperties(appDefinition);
-            boolean alwaysPull = Boolean.parseBoolean(gitProperties.getProperty(PROPERTY_GIT_CONFIG_PULL));
-            if (pull || alwaysPull) {
-                // ensure git pull only done once per request
-                String appId = appDefinition.getAppId();
-                HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
-                boolean gitPullRequestDone = request != null && "true".equals(request.getAttribute(ATTRIBUTE_GIT_PULL_REQUEST + appId));
-                if (!gitPullRequestDone) {
-                    String pullKey = pullLockKey(projectDirName);
-                    boolean withinCooldown = GIT_PULL_COOLDOWN_MS > 0
-                            && (System.currentTimeMillis() - lastPullTimeMap.getOrDefault(pullKey, 0L)) < GIT_PULL_COOLDOWN_MS;
-                    if (!withinCooldown) {
-                        ReentrantReadWriteLock lock = getPullLock(projectDirName);
-                        if (lock.writeLock().tryLock()) {
-                            try {
-                                // re-check after acquiring lock (another thread may have just pulled)
-                                boolean stillNeeded = GIT_PULL_COOLDOWN_MS <= 0
-                                        || (System.currentTimeMillis() - lastPullTimeMap.getOrDefault(pullKey, 0L)) >= GIT_PULL_COOLDOWN_MS;
-                                if (stillNeeded) {
-                                    // perform git pull
-                                    String gitUri = gitProperties.getProperty(PROPERTY_GIT_URI);
-                                    String gitUsername = gitProperties.getProperty(PROPERTY_GIT_USERNAME);
-                                    String gitPassword = gitProperties.getProperty(PROPERTY_GIT_PASSWORD);
-                                    AppDevUtil.gitAddRemote(git, gitUri);
-                                    AppDevUtil.gitPull(projectDir, git, gitBranch, gitUri, gitUsername, gitPassword, MergeStrategy.RECURSIVE, appDefinition);
-                                    lastPullTimeMap.put(pullKey, System.currentTimeMillis());
+            String gitBranch = getGitBranchName(appDefinition);
+            boolean checkedOut = true;
+            try {
+                AppDevUtil.gitCheckout(git, gitBranch);
+            } catch(RefNotFoundException rnfe) {
+                // set flag to checkout after pull for newly initialized repos "Ref HEAD cannot be resolved" error 
+                checkedOut = false;
+            }
+            try {
+                Properties gitProperties = getAppDevProperties(appDefinition);
+                boolean alwaysPull = Boolean.parseBoolean(gitProperties.getProperty(PROPERTY_GIT_CONFIG_PULL));
+                if (pull || alwaysPull) {
+                    // ensure git pull only done once per request
+                    String appId = appDefinition.getAppId();
+                    HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+                    boolean gitPullRequestDone = request != null && "true".equals(request.getAttribute(ATTRIBUTE_GIT_PULL_REQUEST + appId));
+                    if (!gitPullRequestDone) {
+                        String pullKey = pullLockKey(projectDirName);
+                        boolean withinCooldown = GIT_PULL_COOLDOWN_MS > 0
+                                && (System.currentTimeMillis() - lastPullTimeMap.getOrDefault(pullKey, 0L)) < GIT_PULL_COOLDOWN_MS;
+                        if (!withinCooldown) {
+                            ReentrantReadWriteLock lock = getPullLock(projectDirName);
+                            if (lock.writeLock().tryLock()) {
+                                try {
+                                    // re-check after acquiring lock (another thread may have just pulled)
+                                    boolean stillNeeded = GIT_PULL_COOLDOWN_MS <= 0
+                                            || (System.currentTimeMillis() - lastPullTimeMap.getOrDefault(pullKey, 0L)) >= GIT_PULL_COOLDOWN_MS;
+                                    if (stillNeeded) {
+                                        // perform git pull
+                                        String gitUri = gitProperties.getProperty(PROPERTY_GIT_URI);
+                                        String gitUsername = gitProperties.getProperty(PROPERTY_GIT_USERNAME);
+                                        String gitPassword = gitProperties.getProperty(PROPERTY_GIT_PASSWORD);
+                                        AppDevUtil.gitAddRemote(git, gitUri);
+                                        AppDevUtil.gitPull(projectDir, git, gitBranch, gitUri, gitUsername, gitPassword, MergeStrategy.RECURSIVE, appDefinition);
+                                        lastPullTimeMap.put(pullKey, System.currentTimeMillis());
+                                    }
+                                } finally {
+                                    lock.writeLock().unlock();
                                 }
-                            } finally {
-                                lock.writeLock().unlock();
-                            }
-                        } else {
-                            // another pull in progress for the same repo; wait up to 2s for it to finish
-                            try {
-                                if (lock.readLock().tryLock(2, TimeUnit.SECONDS)) {
-                                    lock.readLock().unlock();
-                                } else {
-                                    LogUtil.warn(AppDevUtil.class.getName(), "Timed out waiting for in-progress pull for " + projectDirName);
+                            } else {
+                                // another pull in progress for the same repo; wait up to 2s for it to finish
+                                try {
+                                    if (lock.readLock().tryLock(2, TimeUnit.SECONDS)) {
+                                        lock.readLock().unlock();
+                                    } else {
+                                        LogUtil.warn(AppDevUtil.class.getName(), "Timed out waiting for in-progress pull for " + projectDirName);
+                                    }
+                                } catch (InterruptedException ie) {
+                                    Thread.currentThread().interrupt();
+                                    LogUtil.warn(AppDevUtil.class.getName(), "Interrupted while waiting for in-progress pull for " + projectDirName);
                                 }
-                            } catch (InterruptedException ie) {
-                                Thread.currentThread().interrupt();
-                                LogUtil.warn(AppDevUtil.class.getName(), "Interrupted while waiting for in-progress pull for " + projectDirName);
                             }
                         }
-                    }
-                    // set flag to prevent further pulls in the same request
-                    if (request != null) {
-                        request.setAttribute(ATTRIBUTE_GIT_PULL_REQUEST + appId, "true");
-                    }
-                    // if checkout not successful earlier before pull, checkout now
-                    if (!checkedOut) {
-                        AppDevUtil.gitCheckout(git, gitBranch);
+                        // set flag to prevent further pulls in the same request
+                        if (request != null) {
+                            request.setAttribute(ATTRIBUTE_GIT_PULL_REQUEST + appId, "true");
+                        }
+                        // if checkout not successful earlier before pull, checkout now
+                        if (!checkedOut) {
+                            AppDevUtil.gitCheckout(git, gitBranch);
+                        }
                     }
                 }
+            } catch(Exception re) {
+                LogUtil.debug(AppDevUtil.class.getName(), "Fail to pull from Git remote repo " + appDefinition.getAppId() + ". Reason :" + re.getMessage());
             }
-        } catch(Exception re) {
-            LogUtil.debug(AppDevUtil.class.getName(), "Fail to pull from Git remote repo " + appDefinition.getAppId() + ". Reason :" + re.getMessage());
-        }
-        File file = new File(projectDir, path);
-        if (file.exists()) {
-            return file;
-        } else {
-            return null;
+            File file = new File(projectDir, path);
+            if (file.exists() && isFileInDirectory(projectDir, file)) {
+                return file;
+            } else {
+                return null;
+            }
+        } finally {
+            git.close();
         }
     }
     
@@ -1651,9 +2035,13 @@ public class AppDevUtil {
         String baseDir = AppDevUtil.getAppDevBaseDirectory();
         String projectDirName = getAppGitDirectory(appDef);
         File projectDir = AppDevUtil.dirSetup(baseDir, projectDirName);
-        Git git = AppDevUtil.gitInit(projectDir);
-        List<String> branchList = AppDevUtil.gitBranches(git);
-        return branchList;
+        try (Git git = AppDevUtil.gitInit(projectDir)) {
+            return AppDevUtil.gitBranches(git);
+        } catch (IllegalStateException e) {
+            // refused on Joget Cloud, see fileGetFileObject
+            LogUtil.debug(AppDevUtil.class.getName(), e.getMessage());
+            return new ArrayList<String>();
+        }
     }
 
     public static String getAppDefinitionXml(AppDefinition appDefinition) {
@@ -1664,69 +2052,35 @@ public class AppDevUtil {
             appDef = (AppDefinition)((HibernateProxy)appDef).getHibernateLazyInitializer().getImplementation();
         }
 
-        // Synchronize on the resolved appDef instance to prevent concurrent threads from
-        // observing the temporarily-nulled collections during XML serialization
-        synchronized (appDef) {
-            Collection<FormDefinition> formDefinitionList = appDef.getFormDefinitionList();
-            Collection<DatalistDefinition> datalistDefinitionList = appDef.getDatalistDefinitionList();
-            Collection<UserviewDefinition> userviewDefinitionList = appDef.getUserviewDefinitionList();
-            Collection<BuilderDefinition> builderDefinitionList = appDef.getBuilderDefinitionList();
-            Collection<PluginDefaultProperties> pluginDefaultProperties = appDef.getPluginDefaultPropertiesList();
-            Collection<EnvironmentVariable> envVariableList = appDef.getEnvironmentVariableList();
-            Collection<PackageDefinition> packageDefinitionList = appDef.getPackageDefinitionList();
-            Date appDateCreated = appDef.getDateCreated();
-            Date appDateModified = appDef.getDateModified();
-            PackageDefinition origPackageDef = appDef.getPackageDefinition();
-            PackageDefinition packageDef = origPackageDef;
-            if (origPackageDef instanceof HibernateProxy) {
-                packageDef = (PackageDefinition)((HibernateProxy)origPackageDef).getHibernateLazyInitializer().getImplementation();
-            }
-            Date packageDateCreated = (packageDef != null) ? packageDef.getDateCreated() : null;
-            Date packageDateModiDate = (packageDef != null) ? packageDef.getDateModified() : null;
-            Long packageVersion = (packageDef != null) ? packageDef.getVersion() : null;
+        // written from copies: the app and its package may be shared with other threads, which
+        // must not see them changed; the lists left out of the XML are not loaded
+        AppDefinition copy = appDef.copyForXml();
+        copy.setMessageList(appDef.getMessageList());
+        copy.setResourceList(appDef.getResourceList());
+        copy.setDateCreated(null);
+        copy.setDateModified(null);
+        PackageDefinition packageDef = appDef.getPackageDefinition();
+        if (packageDef instanceof HibernateProxy) {
+            packageDef = (PackageDefinition)((HibernateProxy)packageDef).getHibernateLazyInitializer().getImplementation();
+        }
+        PackageDefinition packageCopy = null;
+        if (packageDef != null) {
+            packageCopy = packageDef.copyForXml();
+            packageCopy.setVersion(null);
+            packageCopy.setDateCreated(null);
+            packageCopy.setDateModified(null);
+        }
+        Collection<PackageDefinition> packageList = new ArrayList<>();
+        packageList.add(packageCopy);
+        copy.setPackageDefinitionList(packageList);
 
-            try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                // remove unneeded elements
-                appDef.setFormDefinitionList(null);
-                appDef.setDatalistDefinitionList(null);
-                appDef.setUserviewDefinitionList(null);
-                appDef.setBuilderDefinitionList(null);
-                appDef.setDateCreated(null);
-                appDef.setDateModified(null);
-                if (packageDef != null) {
-                    packageDef.setVersion(null);
-                    packageDef.setDateCreated(null);
-                    packageDef.setDateModified(null);
-                }
-                Collection<PackageDefinition> tempPackageDefinitionList = new ArrayList<>();
-                tempPackageDefinitionList.add(packageDef);
-                appDef.setPackageDefinitionList(tempPackageDefinitionList);
-                appDef.setPluginDefaultPropertiesList(null);
-                appDef.setEnvironmentVariableList(null);
-
-                // generate XML
-                Serializer serializer = new Persister();
-                serializer.write(appDef, baos);
-                appDefinitionXml = baos.toString("UTF-8");
-                appDefinitionXml = appDefinitionXml.replace("<version>"+appDef.getVersion()+"</version>", "<version></version>");
-            } catch (Exception ex) {
-                LogUtil.error(AppDevUtil.class.getName(), ex, ex.getMessage());
-            } finally {
-                appDef.setFormDefinitionList(formDefinitionList);
-                appDef.setDatalistDefinitionList(datalistDefinitionList);
-                appDef.setUserviewDefinitionList(userviewDefinitionList);
-                appDef.setBuilderDefinitionList(builderDefinitionList);
-                appDef.setPluginDefaultPropertiesList(pluginDefaultProperties);
-                appDef.setEnvironmentVariableList(envVariableList);
-                appDef.setDateCreated(appDateCreated);
-                appDef.setDateModified(appDateModified);
-                if (packageDef != null) {
-                    packageDef.setDateCreated(packageDateCreated);
-                    packageDef.setDateModified(packageDateModiDate);
-                    packageDef.setVersion(packageVersion);
-                }
-                appDef.setPackageDefinitionList(packageDefinitionList);
-            }
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Serializer serializer = new Persister();
+            serializer.write(copy, baos);
+            appDefinitionXml = baos.toString("UTF-8");
+            appDefinitionXml = appDefinitionXml.replace("<version>"+copy.getVersion()+"</version>", "<version></version>");
+        } catch (Exception ex) {
+            LogUtil.error(AppDevUtil.class.getName(), ex, ex.getMessage());
         }
         return appDefinitionXml;
     }
@@ -1739,53 +2093,21 @@ public class AppDevUtil {
             appDef = (AppDefinition)((HibernateProxy)appDef).getHibernateLazyInitializer().getImplementation();
         }
 
-        // Synchronize on the resolved appDef instance to prevent concurrent threads from
-        // observing the temporarily-nulled collections during XML serialization
-        synchronized (appDef) {
-            Collection<FormDefinition> formDefinitionList = appDef.getFormDefinitionList();
-            Collection<DatalistDefinition> datalistDefinitionList = appDef.getDatalistDefinitionList();
-            Collection<UserviewDefinition> userviewDefinitionList = appDef.getUserviewDefinitionList();
-            Collection<BuilderDefinition> builderDefinitionList = appDef.getBuilderDefinitionList();
-            Collection<PluginDefaultProperties> pluginDefaultProperties = appDef.getPluginDefaultPropertiesList();
-            Collection<EnvironmentVariable> envVariableList = appDef.getEnvironmentVariableList();
-            Collection<PackageDefinition> packageDefinitionList = appDef.getPackageDefinitionList();
-            Collection<Message> messageList = appDef.getMessageList();
-            Collection<AppResource> resourceList = appDef.getResourceList();
-            Date appDateCreated = appDef.getDateCreated();
-            Date appDateModified = appDef.getDateModified();
+        // written from a copy: the app may be shared with other threads, which must not see it
+        // changed; the lists left out of the XML are not loaded
+        AppDefinition copy = appDef.copyForXml();
+        copy.setPluginDefaultPropertiesList(appDef.getPluginDefaultPropertiesList());
+        copy.setEnvironmentVariableList(appDef.getEnvironmentVariableList());
+        copy.setDateCreated(null);
+        copy.setDateModified(null);
 
-            try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                // remove unneeded elements
-                appDef.setFormDefinitionList(null);
-                appDef.setDatalistDefinitionList(null);
-                appDef.setUserviewDefinitionList(null);
-                appDef.setBuilderDefinitionList(null);
-                appDef.setDateCreated(null);
-                appDef.setDateModified(null);
-                appDef.setPackageDefinitionList(null);
-                appDef.setMessageList(null);
-                appDef.setResourceList(null);
-
-                // generate XML
-                Serializer serializer = new Persister();
-                serializer.write(appDef, baos);
-                appDefinitionXml = baos.toString("UTF-8");
-                appDefinitionXml = appDefinitionXml.replace("<version>"+appDef.getVersion()+"</version>", "<version></version>");
-            } catch (Exception ex) {
-                LogUtil.error(AppDevUtil.class.getName(), ex, ex.getMessage());
-            } finally {
-                appDef.setFormDefinitionList(formDefinitionList);
-                appDef.setDatalistDefinitionList(datalistDefinitionList);
-                appDef.setUserviewDefinitionList(userviewDefinitionList);
-                appDef.setBuilderDefinitionList(builderDefinitionList);
-                appDef.setPluginDefaultPropertiesList(pluginDefaultProperties);
-                appDef.setEnvironmentVariableList(envVariableList);
-                appDef.setDateCreated(appDateCreated);
-                appDef.setDateModified(appDateModified);
-                appDef.setPackageDefinitionList(packageDefinitionList);
-                appDef.setMessageList(messageList);
-                appDef.setResourceList(resourceList);
-            }
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Serializer serializer = new Persister();
+            serializer.write(copy, baos);
+            appDefinitionXml = baos.toString("UTF-8");
+            appDefinitionXml = appDefinitionXml.replace("<version>"+copy.getVersion()+"</version>", "<version></version>");
+        } catch (Exception ex) {
+            LogUtil.error(AppDevUtil.class.getName(), ex, ex.getMessage());
         }
         return appDefinitionXml;
     }
@@ -2087,7 +2409,8 @@ public class AppDevUtil {
                 FileUtils.deleteDirectory(targetDir);
                 // copy directory
                 targetDir.mkdirs();
-                FileUtils.copyDirectory(sourceDir, targetDir, true);
+                // resources are served publicly, never copy what a symbolic link points to
+                FileUtils.copyDirectory(sourceDir, targetDir, f -> !Files.isSymbolicLink(f.toPath()), true);
             }
         }
     }
@@ -2294,10 +2617,16 @@ public class AppDevUtil {
             if (path != null) {
                 try {
                     File dir = fileGetFileObject(appDefinition, path, false);
-                    if (dir != null && dir.isDirectory()) {
+                    // the folder's real path once, not per file: a file inside it that is inside the
+                    // base directory too needs no second resolution
+                    java.nio.file.Path realDir = (dir != null && dir.isDirectory()) ? dir.toPath().toRealPath() : null;
+                    if (realDir != null && realDir.startsWith(new File(getAppDevBaseDirectory()).toPath().toRealPath())) {
                         Collection<File> files = FileUtils.listFiles(dir, new String[]{ "json" }, resursive);
                         for (File file: files) {
-                            AbstractAppVersionedObject newObj = AppDevUtil.createObjectFromJsonFile(file, clazz, includeDetails, appDefinition);
+                            if (!isFileInRealDirectory(realDir, file)) {
+                                continue;
+                            }
+                            AbstractAppVersionedObject newObj = readObjectFromJsonFile(file, clazz, includeDetails, appDefinition);
                             results.add(newObj);
                         }
                     }
@@ -2312,6 +2641,13 @@ public class AppDevUtil {
     }
 
     public static AbstractAppVersionedObject createObjectFromJsonFile(File file, Class clazz, boolean includeDetails, AppDefinition appDefinition) throws IllegalAccessException, IOException, JSONException, InstantiationException {
+        if (!isFileInDirectory(new File(getAppDevBaseDirectory()), file)) {
+            throw new IOException("Refused to read " + file + ": symbolic link or outside the app directory");
+        }
+        return readObjectFromJsonFile(file, clazz, includeDetails, appDefinition);
+    }
+
+    private static AbstractAppVersionedObject readObjectFromJsonFile(File file, Class clazz, boolean includeDetails, AppDefinition appDefinition) throws IllegalAccessException, IOException, JSONException, InstantiationException {
         AbstractAppVersionedObject newObj = null;
         String json = FileUtils.readFileToString(file, "UTF-8");
         if (json != null && !json.trim().isEmpty()) {
@@ -2735,7 +3071,9 @@ public class AppDevUtil {
         File[] files = dir.listFiles();
         if (files == null) return;
         for (File f : files) {
-            if (f.isDirectory()) {
+            if (Files.isSymbolicLink(f.toPath())) {
+                continue;
+            } else if (f.isDirectory()) {
                 loadJsonAsDefinitionsRecursive(f, defClass, result);
             } else if (f.getName().endsWith(".json")) {
                 try {

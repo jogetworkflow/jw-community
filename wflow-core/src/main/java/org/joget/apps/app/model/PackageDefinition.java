@@ -49,6 +49,22 @@ public class PackageDefinition extends AbstractVersionedObject {
         return appDefinition;
     }
 
+    /**
+     * A copy of this package's fields, to write XML from without changing this package, which
+     * other threads may be reading. Add a new field here too.
+     * @return the copy
+     */
+    public PackageDefinition copyForXml() {
+        PackageDefinition copy = new PackageDefinition();
+        copyVersionedFieldsTo(copy);
+        copy.uid = uid;
+        copy.appDefinition = appDefinition;
+        copy.packageActivityFormMap = packageActivityFormMap;
+        copy.packageActivityPluginMap = packageActivityPluginMap;
+        copy.packageParticipantMap = packageParticipantMap;
+        return copy;
+    }
+
     public void setAppDefinition(AppDefinition appDefinition) {
         if (appDefinition != null) {
             setAppId(appDefinition.getAppId());

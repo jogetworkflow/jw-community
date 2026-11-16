@@ -336,6 +336,9 @@
                 <version>3.5.4</version>
                 <configuration>
                     <skipTests>false</skipTests>
+                    <!-- One JVM per test class: some tests configure LogViewerAppender through system
+                         properties it reads once into static fields, and its worker pools are static -->
+                    <reuseForks>false</reuseForks>
                 </configuration>
             </plugin>
             <plugin>
