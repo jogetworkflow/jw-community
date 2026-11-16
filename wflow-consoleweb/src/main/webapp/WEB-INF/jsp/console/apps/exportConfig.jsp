@@ -33,19 +33,21 @@
                         </div>
                     </div>
                 </c:if>
-                <div class="form-row">
-                    <label for="formdatas"><fmt:message key="console.app.export.label.formdatas"/></label>
-                    <div class="form-input">
-                        <label>
-                            <input type="checkbox" class="toggleAll"/> <strong><fmt:message key="console.app.export.label.checkAll"/></strong>
-                        </label>
-                        <c:forEach items="${tableNameList}" var="tablename">
+                <c:if test="${exportFormDataAllowed}">
+                    <div class="form-row">
+                        <label for="formdatas"><fmt:message key="console.app.export.label.formdatas"/></label>
+                        <div class="form-input">
                             <label>
-                                <input type="checkbox" name="tablenames" value="${tablename}"/> ${tablename}
+                                <input type="checkbox" class="toggleAll"/> <strong><fmt:message key="console.app.export.label.checkAll"/></strong>
                             </label>
-                        </c:forEach>
+                            <c:forEach items="${tableNameList}" var="tablename">
+                                <label>
+                                    <input type="checkbox" name="tablenames" value="${tablename}"/> ${tablename}
+                                </label>
+                            </c:forEach>
+                        </div>
                     </div>
-                </div>
+                </c:if>
                 <c:if test="${!empty(userGroups)}">       
                     <div class="form-row">
                         <label for="userGroups"><fmt:message key="console.app.export.label.userGroups"/></label>

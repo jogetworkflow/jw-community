@@ -67,6 +67,7 @@ import org.springframework.validation.Validator;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.LocaleResolver;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.util.HtmlUtils;
 
 import javax.annotation.Resource;
@@ -2125,7 +2126,9 @@ public class ConsoleWebController {
         
         Collection<Group> userGroups = appService.getAppUserGroups(appDef);
         map.addAttribute("userGroups", userGroups);
-        
+
+        map.addAttribute("exportFormDataAllowed", AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+
         StringBuilder sb = new StringBuilder();
         
         //handle AppImportExportAwarePlugin
@@ -2140,21 +2143,29 @@ public class ConsoleWebController {
         }
         
         map.put("pluginExportConfig", sb.toString());
-        
+
         return "console/apps/exportConfig";
     }
 
     @RequestMapping("/console/app/(*:appId)/(~:version)/export")
-    public void consoleAppExport(HttpServletResponse response, @RequestParam(value = "appId") String appId, @RequestParam(value = "version", required = false) String version) throws IOException {
+    public ModelAndView consoleAppExport(HttpServletRequest request, HttpServletResponse response, @RequestParam(value = "appId") String appId, @RequestParam(value = "version", required = false) String version) throws IOException {
         ServletOutputStream output = null;
         try {
             // verify app
             AppDefinition appDef = appService.getAppDefinition(appId, version);
             if (appDef == null) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return;
+                return null;
             }
-            
+
+            // the Export App popup only offers form data to permitted users, so a request for it
+            // from anyone else is a direct URL attempt: refuse the whole export and record it,
+            // rather than silently returning the app without the requested data
+            if (AppDevUtil.isExportFormDataRequestRefused(request, appDef, getClass().getName(), "consoleAppExport")) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return new ModelAndView("console/apps/exportFormDataDenied");
+            }
+
             // determine output filename
             SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss");
             String timestamp = sdf.format(new Date());
@@ -2175,6 +2186,19 @@ public class ConsoleWebController {
                 output.flush();
             }
         }
+        // the zip has been written to the response, so there is no view to render
+        return null;
+    }
+
+    /**
+     * Shows the refused-export page for exports refused by endpoints that cannot render it
+     * themselves, such as the governance JSON API, whose responses JsonResponseFilter turns into
+     * JSON. The refusal and its audit entry happen at the redirecting endpoint, not here.
+     */
+    @RequestMapping("/console/app/(*:appId)/(~:version)/export/denied")
+    public String consoleAppExportDenied(HttpServletResponse response) {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        return "console/apps/exportFormDataDenied";
     }
 
     @RequestMapping("/console/app/import")
@@ -3576,10 +3600,14 @@ public class ConsoleWebController {
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_PULL, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_PULL));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC));
+            jsonObject.put(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, props.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "true"));
+            jsonObject.put(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, props.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "true"));
+            jsonObject.put(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS, props.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS, "true"));
             properties = jsonObject.toString(4);
         } catch (Exception e) {
             LogUtil.error(ConsoleWebController.class.getName(), e, "");
         }
+        map.addAttribute("allowAppCreatorManageExportPermissions", "true".equals(props.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS, "true")));
         map.addAttribute("properties", PropertyUtil.propertiesJsonLoadProcessing(properties));
         
         ConsoleWebPlugin consoleWebPlugin = (ConsoleWebPlugin)pluginManager.getPlugin(ConsoleWebPlugin.class.getName());
@@ -6478,6 +6506,9 @@ public class ConsoleWebController {
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_PULL, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_PULL));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC));
+            jsonObject.put(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, props.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "true"));
+            jsonObject.put(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, props.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "true"));
+            jsonObject.put(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS, props.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS, "true"));
             oldProperties = jsonObject.toString(4);
         } catch (Exception e) {
             LogUtil.error(ConsoleWebController.class.getName(), e, "");
@@ -6491,14 +6522,35 @@ public class ConsoleWebController {
             Properties appProps = new Properties();
             JSONObject jsonObject = new JSONObject(json);
 
-            if (!jsonObject.isNull(WorkflowUserManager.ROLE_ADMIN)) {
-                appProps.setProperty(WorkflowUserManager.ROLE_ADMIN, jsonObject.getString(WorkflowUserManager.ROLE_ADMIN));
+            // settings the caller may not change are left out, so they keep their stored value;
+            // ordinary saves send them back unchanged, so they are ignored rather than refused
+            boolean isRealAdmin = AppDevUtil.isCurrentUserNativeAdmin();
+            boolean isAppCreator = !isRealAdmin && AppDevUtil.isCurrentUserAppCreatorOf(appDef);
+
+            // the delegated App Designer users and groups decide who may design the app, so like the
+            // settings page, only a real Admin or the App Creator may change them
+            if (isRealAdmin || isAppCreator) {
+                if (!jsonObject.isNull(WorkflowUserManager.ROLE_ADMIN)) {
+                    appProps.setProperty(WorkflowUserManager.ROLE_ADMIN, jsonObject.getString(WorkflowUserManager.ROLE_ADMIN));
+                }
+                if (!jsonObject.isNull(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP)) {
+                    appProps.setProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP, jsonObject.getString(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
+                }
+                if (!jsonObject.isNull("orgId")) {
+                    appProps.setProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG, jsonObject.getString("orgId"));
+                }
             }
-            if (!jsonObject.isNull(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP)) {
-                appProps.setProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP, jsonObject.getString(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
+            // the export permissions restrict the App Creator and delegated App Designers, so only a
+            // real Admin may change them, apart from the delegated designer one, which the App Creator
+            // may change when the stored settings allow it
+            boolean appCreatorMayManage = isAppCreator
+                    && "true".equals(props.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS, "true"));
+            if (isRealAdmin) {
+                copyJsonProperty(jsonObject, appProps, AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR);
+                copyJsonProperty(jsonObject, appProps, AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS);
             }
-            if (!jsonObject.isNull("orgId")) {
-                appProps.setProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG, jsonObject.getString("orgId"));
+            if (isRealAdmin || appCreatorMayManage) {
+                copyJsonProperty(jsonObject, appProps, AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER);
             }
             if (!jsonObject.isNull(AppDevUtil.PROPERTY_GIT_URI)) {
                 appProps.setProperty(AppDevUtil.PROPERTY_GIT_URI, jsonObject.getString(AppDevUtil.PROPERTY_GIT_URI));
@@ -6521,7 +6573,13 @@ public class ConsoleWebController {
             result.accumulate("error", e.getLocalizedMessage());
             result.write(writer);
         }
-    }    
+    }
+
+    private static void copyJsonProperty(JSONObject jsonObject, Properties props, String key) throws JSONException {
+        if (!jsonObject.isNull(key)) {
+            props.setProperty(key, jsonObject.get(key).toString());
+        }
+    }
 
     @RequestMapping(value = "/console/profile/subscription", method = RequestMethod.POST)
     public void profileSubscription(ModelMap model, HttpServletRequest request, HttpServletResponse response, @RequestParam(value = "subscription") String subscription, @RequestParam(value = "deviceId") String deviceId, @RequestParam(value = "appId") String appId, @RequestParam(value = "userviewId") String userviewId) throws IOException {

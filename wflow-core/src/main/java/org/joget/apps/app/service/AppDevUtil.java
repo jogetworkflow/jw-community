@@ -80,6 +80,7 @@ import org.joget.apps.app.model.PackageActivityPlugin;
 import org.joget.apps.app.model.PackageParticipant;
 import org.joget.apps.form.dao.FormDataDaoImpl;
 import org.joget.apps.form.service.CustomFormDataTableUtil;
+import org.joget.apps.workflow.security.EnhancedWorkflowUserManager;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LogUtil;
@@ -97,6 +98,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.simpleframework.xml.Serializer;
 import org.simpleframework.xml.core.Persister;
+import org.joget.directory.dao.UserDao;
+import org.joget.directory.model.Role;
+import org.joget.directory.model.service.DirectoryManager;
+import org.joget.directory.model.service.DirectoryManagerProxyImpl;
 import org.springframework.beans.BeansException;
 import org.springframework.util.ClassUtils;
 import org.yaml.snakeyaml.DumperOptions;
@@ -124,6 +129,9 @@ public class AppDevUtil {
     public static final String ATTRIBUTE_GIT_COMMIT_REQUEST = "GIT_COMMIT_REQUEST";
     public static final String ATTRIBUTE_GIT_SYNC_APP = "GIT_SYNC_APP";
     public static final String PROPERTY_GIT_CONFIG_AUTO_SYNC = "gitConfigAutoSync";
+    public static final String PROPERTY_EXPORT_FORM_DATA_APP_CREATOR = "exportFormDataAppCreator";
+    public static final String PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER = "exportFormDataDelegatedDesigner";
+    public static final String PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS = "allowAppCreatorManageExportPermissions";
     private static final String CONCAT_APP_DEF = "CONCAT_APP_DEF";
     
     private static final ConcurrentHashMap<String, ReentrantReadWriteLock> pullLocks = new ConcurrentHashMap<>();
@@ -581,7 +589,154 @@ public class AppDevUtil {
         try (FileOutputStream fos = new FileOutputStream(file)) {
             currentProps.store(fos, "");
         }
-    }    
+    }
+
+    /**
+     * A real system Admin's ability to export form data cannot be restricted
+     * via the "Delegate Export Form Data Permissions" settings, so it is not
+     * gated by any saved property. The app's App Creator is judged by the
+     * App Creator checkbox alone, even when they are also a Delegated App
+     * Designer: the App Creator controls the delegated designer list, so
+     * adding themselves (or a group they belong to) must not widen what Admin
+     * allows them. Any other user is allowed only if they are a Delegated App
+     * Designer and that checkbox is enabled.
+     *
+     * Shared by both the App Composer settings UI (ConsoleWebController) and
+     * the actual export enforcement (AppServiceImpl.exportApp) so the two
+     * stay in sync.
+     *
+     * Roles are resolved from the user's granted authorities and the app's
+     * delegation settings rather than from the ROLE_APP_DESIGNER session flag:
+     * that flag is also set for the App Creator (who reaches the App Composer
+     * through the same delegation path), and it is cleared and recomputed as
+     * the session moves between apps, so reading it gives inconsistent answers.
+     */
+    public static boolean isExportFormDataAllowedForCurrentUser(AppDefinition appDef) {
+        if (isCurrentUserNativeAdmin()) {
+            return true;
+        }
+
+        Properties props = AppDevUtil.getAppDevProperties(appDef);
+        if (isCurrentUserAppCreatorOf(appDef)) {
+            return "true".equals(props.getProperty(PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "true"));
+        }
+        return isDelegatedAppDesigner(props, WorkflowUtil.getCurrentUsername())
+                && "true".equals(props.getProperty(PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "true"));
+    }
+
+    /**
+     * Whether the current user holds the App Creator role in their own right
+     * and created this app, so they are the app's App Creator rather than
+     * only one of its delegated App Designers.
+     */
+    public static boolean isCurrentUserAppCreatorOf(AppDefinition appDef) {
+        String username = WorkflowUtil.getCurrentUsername();
+        return username != null && username.equals(appDef.getCreatedBy())
+                && getCurrentUserNativeRoles().contains(WorkflowUserManager.ROLE_APP_CREATOR);
+    }
+
+    /**
+     * Whether an export request asks for form data the current user is not permitted to export,
+     * or for the form data of a table that none of the app's forms use.
+     * If so, records the refused attempt in the audit trail against the calling endpoint, so each
+     * export endpoint applies the same rule and logs it the same way.
+     *
+     * @param request the export request; form data is requested through its "tablenames" parameter
+     * @param appDef the app being exported
+     * @param clazz the class name of the calling endpoint, recorded in the audit trail
+     * @param method the method name of the calling endpoint, recorded in the audit trail
+     * @return true if the request must be refused
+     */
+    public static boolean isExportFormDataRequestRefused(HttpServletRequest request, AppDefinition appDef, String clazz, String method) {
+        String[] tableNames = request.getParameterValues("tablenames");
+        if (tableNames == null || tableNames.length == 0
+                || (isExportFormDataTablesOfApp(appDef, tableNames) && isExportFormDataAllowedForCurrentUser(appDef))) {
+            return false;
+        }
+
+        String tables = String.join(",", tableNames).replaceAll("[^0-9a-zA-Z_\\-#:,]", "");
+        // the client IP may come from the caller-supplied X-Forwarded-For header, so keep only IP characters
+        String clientIp = AppUtil.getClientIp(request);
+        clientIp = (clientIp != null) ? clientIp.replaceAll("[^0-9a-fA-F:.,]", "") : "";
+        AuditTrailManager auditTrailManager = (AuditTrailManager) AppUtil.getApplicationContext().getBean("auditTrailManager");
+        auditTrailManager.addAuditTrail(clazz, method,
+                "Export form data denied for user " + WorkflowUtil.getCurrentUsername() + " (" + clientIp + ") : app "
+                + appDef.getAppId() + " version " + appDef.getVersion() + ", tables " + tables, null, null, null);
+        return true;
+    }
+
+    /**
+     * Whether every requested table is used by one of the app's forms. Form tables are shared across
+     * apps, so without this the export permission of one app would reach another app's form data.
+     */
+    protected static boolean isExportFormDataTablesOfApp(AppDefinition appDef, String[] tableNames) {
+        FormDefinitionDao formDefinitionDao = (FormDefinitionDao) AppUtil.getApplicationContext().getBean("formDefinitionDao");
+        Collection<String> appTables = formDefinitionDao.getTableNameList(appDef);
+        return appTables != null && appTables.containsAll(Arrays.asList(tableNames));
+    }
+
+    /**
+     * Whether the current user holds the Admin role in their own right, as
+     * opposed to the ROLE_ADMIN that EnhancedWorkflowUserManager adds for the
+     * App Creator and delegated App Designers while they are in the App Composer.
+     */
+    public static boolean isCurrentUserNativeAdmin() {
+        return getCurrentUserNativeRoles().contains(WorkflowUserManager.ROLE_ADMIN);
+    }
+
+    private static Collection<String> getCurrentUserNativeRoles() {
+        // read the roles assigned in the directory itself: both the security context's authorities
+        // and the "directoryManager" bean (EnhancedDirectoryManagerProxyImpl) add ROLE_ADMIN for
+        // the App Creator and delegated App Designers, so bypass the proxy to the underlying impl
+        Collection<String> roles = new HashSet<>();
+        String username = WorkflowUtil.getCurrentUsername();
+        if (username != null && !WorkflowUserManager.ROLE_ANONYMOUS.equals(username)) {
+            DirectoryManager directoryManager = (DirectoryManager) AppUtil.getApplicationContext().getBean("directoryManager");
+            if (directoryManager instanceof DirectoryManagerProxyImpl) {
+                directoryManager = ((DirectoryManagerProxyImpl) directoryManager).getDirectoryManagerImpl();
+            }
+            Collection<Role> userRoles = directoryManager.getUserRoles(username);
+            if (userRoles != null) {
+                for (Role role : userRoles) {
+                    roles.add(role.getId());
+                }
+            }
+        }
+        return roles;
+    }
+
+    /**
+     * Whether the user is assigned, directly or through a group, in the app's
+     * "Delegate App Designer Role" settings.
+     */
+    private static boolean isDelegatedAppDesigner(Properties props, String username) {
+        if (username == null) {
+            return false;
+        }
+        String roleAdmin = props.getProperty(WorkflowUserManager.ROLE_ADMIN);
+        if (roleAdmin != null && Arrays.asList(roleAdmin.split("[;,]")).stream().map(String::trim).anyMatch(username::equals)) {
+            return true;
+        }
+        String roleAdminGroup = props.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP);
+        if (roleAdminGroup != null && !roleAdminGroup.trim().isEmpty()) {
+            UserDao userDao = (UserDao) AppUtil.getApplicationContext().getBean("userDao");
+            for (String groupId : roleAdminGroup.split("[;,]")) {
+                groupId = groupId.trim();
+                if (groupId.isEmpty()) {
+                    continue;
+                }
+                Collection<User> groupUsers = userDao.getUsers(null, null, null, null, groupId, null, "1", null, null, null, null);
+                if (groupUsers != null) {
+                    for (User user : groupUsers) {
+                        if (username.equals(user.getUsername())) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
 
     public static File dirSetup(String baseDir, String projectDirName) {
         // create project directory

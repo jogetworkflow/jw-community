@@ -3,6 +3,7 @@
 <%@ page import="org.joget.apps.app.service.AppDevUtil"%>
 <c:set var="isGitDisabled" value="<%= AppDevUtil.isGitDisabled() %>"/>
 <c:set var="isCustomAppDesigner" value="<%= EnhancedWorkflowUserManager.isAppDesignerRole() %>"/>
+<c:set var="isRealAdmin" value="<%= AppDevUtil.isCurrentUserNativeAdmin() %>"/>
 
 <c:set var="appDef" scope="request" value="${appDefinition}"/>
 <c:set var="builderLabel" scope="request"><fmt:message key="abuilder.title"/></c:set>
@@ -162,6 +163,49 @@
                 options_ajax_on_change: 'orgId',
                 options_ajax: '[CONTEXT_PATH]/web/json/plugin/org.joget.apps.userview.lib.GroupPermission/service?action=getGroups'
             }
+        ]
+    }
+    </c:if>
+    <c:if test="${isRealAdmin || (isAppCreator && allowAppCreatorManageExportPermissions)}">
+    ,{
+        title: '<ui:msgEscJS key="console.app.dev.export.settings"/>',
+        helplink: '<ui:msgEscJS key="console.app.dev.export.settings.helplink"/>',
+        properties : [
+            <c:if test="${isRealAdmin}">
+            {
+                name: 'exportFormDataAppCreator',
+                label: '<ui:msgEscJS key="console.app.dev.export.role.appCreator"/>',
+                type: 'checkbox',
+                options: [{
+                        value: 'true',
+                        label: ''
+                    }]
+            },
+            </c:if>
+            {
+                name: 'exportFormDataDelegatedDesigner',
+                label: '<ui:msgEscJS key="console.app.dev.export.role.delegatedDesigner"/>',
+                type: 'checkbox',
+                options: [{
+                        value: 'true',
+                        label: ''
+                    }]
+            }
+            <c:if test="${isRealAdmin}">
+            ,{
+                label: '<ui:msgEscJS key="console.app.dev.export.appCreatorAccessControl"/>',
+                type: 'header'
+            },
+            {
+                name: 'allowAppCreatorManageExportPermissions',
+                label: '<ui:msgEscJS key="console.app.dev.export.allowAppCreatorManagePermissions"/>',
+                type: 'checkbox',
+                options: [{
+                        value: 'true',
+                        label: ''
+                    }]
+            }
+            </c:if>
         ]
     }
     </c:if>

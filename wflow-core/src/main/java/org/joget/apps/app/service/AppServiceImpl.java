@@ -2538,7 +2538,8 @@ public class AppServiceImpl implements AppService {
                 if (request != null && request.getParameterValues("exportplugins") != null && !SetupManager.isSecureMode()) {
                     AppDevUtil.addPluginsToZip(appDef, zip);
                 }
-                if (request != null && request.getParameterValues("tablenames") != null) {
+                if (request != null && request.getParameterValues("tablenames") != null
+                        && AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef)) {
                     exportFormData(appId, version, zip, request.getParameterValues("tablenames"));
                 }
                 if (request != null && request.getParameterValues("usergroups") != null) {
@@ -2573,7 +2574,15 @@ public class AppServiceImpl implements AppService {
     @Override
     public void exportFormData(String appId, String version, ZipOutputStream zip, String[] formTables) throws UnsupportedEncodingException, IOException {
         if (formTables != null && formTables.length > 0) {
+            // form tables are shared across apps, so only export the tables of this app's forms; any
+            // other table is skipped, so this app's export permission cannot reach another app's data
+            AppDefinition appDef = getAppDefinition(appId, version);
+            Collection<String> appTables = (appDef != null) ? formDefinitionDao.getTableNameList(appDef) : null;
             for (String formTable : formTables) {
+                if (appTables == null || !appTables.contains(formTable)) {
+                    LogUtil.warn(getClass().getName(), "Skipped exporting form data of table " + formTable.replaceAll("[^0-9a-zA-Z_\\-#:]", "") + " that is not used by app " + appId + " version " + version);
+                    continue;
+                }
                 formTable = SecurityUtil.validateStringInput(formTable);
                 FormRowSet rows = formDataDao.find(formTable, formTable, null, null, null, null, null, null);
                 if (!rows.isEmpty()) {
