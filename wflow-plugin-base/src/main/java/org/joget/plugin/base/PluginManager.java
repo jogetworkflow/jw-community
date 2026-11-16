@@ -1,6 +1,7 @@
 package org.joget.plugin.base;
 
 import freemarker.template.*;
+import freemarker.core.TemplateClassResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.collections.map.ListOrderedMap;
 import org.apache.commons.io.filefilter.FileFilterUtils;
@@ -144,7 +145,10 @@ public class PluginManager implements ApplicationContextAware {
         try {
             SetupManager setupManager = (SetupManager) applicationContext.getBean("setupManager");
             String dataFileBasePath = setupManager.getSettingValue("dataFileBasePath");
-            if (dataFileBasePath != null && dataFileBasePath.length() > 0) {
+            // Not honoured in multi-tenant mode (see FileUtil.getUploadPath): prevents a tenant redirecting its plugin
+            // base directory into another profile via a self-set wf_setup value.
+            if (!org.joget.commons.util.HostManager.isVirtualHostEnabled()
+                    && dataFileBasePath != null && dataFileBasePath.length() > 0) {
                 return dataFileBasePath + File.separator + "plugins";
             } else {
                 return baseDirectory;
@@ -482,7 +486,12 @@ public class PluginManager implements ApplicationContextAware {
                     newBundle.uninstall();
                     newBundle = null;
                 } else {
-                    newBundle.update();
+                    // Re-read from the install location, not the no-arg update() which honours the jar's own
+                    // Bundle-UpdateLocation header -- a tenant-uploaded jar could otherwise make the platform fetch an
+                    // attacker-chosen URL (SSRF) or install different content.
+                    try (java.io.InputStream bundleContent = new java.net.URL(location).openStream()) {
+                        newBundle.update(bundleContent);
+                    }
                 }  
                 
                 // clear cache
@@ -2311,6 +2320,11 @@ public class PluginManager implements ApplicationContextAware {
 
                 // init configuration
                 Configuration configuration = new Configuration();
+
+                // A plugin's template source is spliced with tenant-editable @@i18n@@ message values before it compiles,
+                // so a message value could carry FreeMarker directives. Deny ?new of arbitrary classes (ObjectConstructor,
+                // Execute) so such an injection cannot instantiate platform classes and read another tenant's files.
+                configuration.setNewBuiltinClassResolver(TemplateClassResolver.SAFER_RESOLVER);
 
                 configuration.setObjectWrapper(new DefaultObjectWrapper() {
                     // override object wrapper for Maps to support list-ordered maps

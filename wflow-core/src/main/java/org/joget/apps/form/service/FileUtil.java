@@ -1,6 +1,7 @@
 package org.joget.apps.form.service;
 
 import org.joget.commons.util.LogUtil;
+import org.joget.commons.util.HostManager;
 import org.joget.commons.util.SetupManager;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -694,7 +695,9 @@ public class FileUtil implements ApplicationContextAware {
         // determine base path
         SetupManager setupManager = (SetupManager) appContext.getBean("setupManager");
         String dataFileBasePath = setupManager.getSettingValue("dataFileBasePath");
-        if (dataFileBasePath != null && dataFileBasePath.length() > 0) {
+        // In multi-tenant mode dataFileBasePath is not honoured (the settings UI blanks it): a tenant could otherwise
+        // write it into its own wf_setup via a JDBC/DB tool and redirect its uploads into another profile's directory.
+        if (!HostManager.isVirtualHostEnabled() && dataFileBasePath != null && dataFileBasePath.length() > 0) {
             formUploadPath = dataFileBasePath;
         }
 

@@ -39,6 +39,14 @@ public class WorkflowScriptingManager extends StandardScriptingManager {
         } else if (name.equals(JAVA_SCRIPT)) {
             eval = jsEvaluator;
         }
+        // In multi-tenant mode the raw BeanShell/Jython workflow evaluators run unsandboxed on the Shark engine thread
+        // (the multi-tenant reflection guard is armed only around AppPluginUtil.executeScript), so a transition/deadline
+        // condition could use reflection to cross tenants. Refuse them there; text/javascript is confined by its
+        // ScriptClassShutter instead. Non-multitenant deployments are unaffected.
+        if (eval != null && (name.equals(JAVA_LANGUAGE_SCRIPT) || name.equals(PYTHON_SCRIPT))
+                && org.joget.commons.util.HostManager.isVirtualHostEnabled()) {
+            return null;
+        }
         return eval;
     }
 }

@@ -26,8 +26,9 @@ public class ServerUtil {
     public static final String SYSTEM_PROPERTY_NODE_NAME = "wflow.name";
     
     protected static String serverName = null;
-    protected static Map<String, Runnable> cleaningTasks = new HashMap<String, Runnable>();
-    protected static Map<String, Runnable> allServersCleaningTasks = new HashMap<String, Runnable>();
+    // Private: the class is exported and non-final, so protected statics would let a plugin subclass rewrite them directly.
+    private static final Map<String, Runnable> cleaningTasks = new HashMap<String, Runnable>();
+    private static final Map<String, Runnable> allServersCleaningTasks = new HashMap<String, Runnable>();
     protected static final String CLUSTER_PREFIX = "node::";
     
     public static void addServerShutdownCleaningTask(String name, Runnable runnable) {

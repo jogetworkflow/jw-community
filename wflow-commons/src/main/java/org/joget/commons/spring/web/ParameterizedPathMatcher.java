@@ -36,8 +36,31 @@ public class ParameterizedPathMatcher extends AntPathMatcher {
     private static final Pattern wildcardPattern = Pattern.compile("([\\\\\\/])|(\\([^\\)]+\\))|([\\*|~]{1,2})|(\\?)|(\\\\\\/)");
     private static final Pattern wildcardFreePattern = Pattern.compile("^[\\\\\\/]?([^\\(\\*\\?\\\\\\/]*[\\\\\\/])*([^\\(\\*\\?\\\\\\/]*$)?");
     private static final Pattern regexEscapePattern = Pattern.compile("[\\\\\\/\\[\\]\\^\\$\\.\\{\\}\\&\\?\\*\\+\\|\\<\\>\\!\\=]");
+    // Parameter maps are not cached: each request gets its own, since the map is handed to the request (and to any plugin
+    // it runs), and a shared one could be changed for other tenants.
     private final Map<String, NamedPattern> patternCache = new HashMap<String, NamedPattern>();
-    private final Map<String, Map<String, String>> namedParametersCache = new ConcurrentHashMap<String, Map<String, String>>();
+
+    // The one matcher every /web request is routed through, reachable by any plugin via the handler mapping bean's
+    // getPathMatcher(); changing its separator or case handling would break routing for every tenant, so it is fixed.
+    @Override
+    public void setPathSeparator(String pathSeparator) {
+        throw new UnsupportedOperationException("The shared request path matcher cannot be reconfigured");
+    }
+
+    @Override
+    public void setCaseSensitive(boolean caseSensitive) {
+        throw new UnsupportedOperationException("The shared request path matcher cannot be reconfigured");
+    }
+
+    @Override
+    public void setTrimTokens(boolean trimTokens) {
+        throw new UnsupportedOperationException("The shared request path matcher cannot be reconfigured");
+    }
+
+    @Override
+    public void setCachePatterns(boolean cachePatterns) {
+        throw new UnsupportedOperationException("The shared request path matcher cannot be reconfigured");
+    }
 
     @Override
     public boolean isPattern(String string) {
@@ -66,15 +89,7 @@ public class ParameterizedPathMatcher extends AntPathMatcher {
             // strip last dot
             path = path.substring(0, path.length()-1);
         }
-        String key = pattern + "_" + path;
-        Map<String, String> namedParameters = namedParametersCache.get(key);
-        if (namedParameters == null) {
-            namedParameters = getOrCreatePattern(pattern).namedGroups(path);
-            if (namedParameters != null) {
-                namedParametersCache.put(key, namedParameters);
-            }
-        }
-        return namedParameters;
+        return getOrCreatePattern(pattern).namedGroups(path);
     }
 
     private NamedPattern getOrCreatePattern(String pattern) {

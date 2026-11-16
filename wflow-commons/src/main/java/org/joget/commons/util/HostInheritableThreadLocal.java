@@ -4,7 +4,7 @@ public final class HostInheritableThreadLocal<T> extends InheritableThreadLocal<
     
     @Override
     public void set(T value) {
-        SecurityManager sm = System.getSecurityManager();
+        SecurityManager sm = SecurityManagerLocator.current();
         if (sm != null) {
             sm.checkPermission(new HostPermission("HostInheritableThreadLocal"));
         }
@@ -14,7 +14,7 @@ public final class HostInheritableThreadLocal<T> extends InheritableThreadLocal<
     
     @Override
     public void remove() {
-        SecurityManager sm = System.getSecurityManager();
+        SecurityManager sm = SecurityManagerLocator.current();
         if (sm != null) {
             sm.checkPermission(new HostPermission("HostInheritableThreadLocal"));
         }

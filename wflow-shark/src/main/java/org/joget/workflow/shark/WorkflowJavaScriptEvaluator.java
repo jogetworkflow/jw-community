@@ -62,6 +62,24 @@ import org.springframework.context.ApplicationContext;
     }
 
     /**
+     * Under virtual host, confines LiveConnect for a tenant's transition/deadline condition: it must not reach platform
+     * classes, reflection, native code or the file system. It runs on the Shark engine thread with no tenant code on
+     * the stack, so the multi-tenant SecurityManager does not stop it. Other deployments keep full LiveConnect.
+     *
+     * <p>Rhino reuses a context already entered on this thread, and a context's ClassShutter can be set only once,
+     * so a nested evaluation keeps the shutter its outer evaluation set; this evaluator is the only code in the
+     * platform that sets one.
+     */
+    static void confine(org.mozilla.javascript.Context cx) {
+        if (org.joget.commons.util.HostManager.isVirtualHostEnabled()) {
+            org.mozilla.javascript.Context.ClassShutterSetter setter = cx.getClassShutterSetter();
+            if (setter != null) {
+                setter.setClassShutter(org.joget.apps.app.service.ScriptClassShutter.INSTANCE);
+            }
+        }
+    }
+
+    /**
      * Evaluates the given expression.
      *
      * @param expr The expression String
@@ -105,10 +123,10 @@ import org.springframework.context.ApplicationContext;
         }
 
         org.mozilla.javascript.Context cx = org.mozilla.javascript.Context.enter();
-        Scriptable scope = cx.initStandardObjects(null);
-
         java.lang.Object eval;
         try {
+            confine(cx);
+            Scriptable scope = cx.initStandardObjects(null);
             prepareContext(scope, context, procId, actId);
             // System.err.println("Evaluating javascript expression:" + expr);
             if (resultClass != null) {

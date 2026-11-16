@@ -37,6 +37,7 @@ public class WebSocketPluginEndpoint {
     //made the onClose that follows throw an NPE and skip that cleanup, leaking the session on abrupt disconnects.
     //AtomicReference keeps the reads and the clear safe across those threads.
     private final AtomicReference<PluginWebSocket> plugin = new AtomicReference<>();
+    private volatile String className;
     private final String profile = HostManager.getCurrentProfile();
 
     @OnOpen
@@ -51,11 +52,13 @@ public class WebSocketPluginEndpoint {
         }
         
         PluginWebSocket ws = (PluginWebSocket) p;
+        this.className = className;
         plugin.set(ws);
 
         setSecurityContext(session);
         try {
-            ws.onOpen(session);
+            // plugins get a view scoped to their own connections in this profile (see PluginWebSocketSession)
+            ws.onOpen(PluginWebSocketSession.open(session, className, profile));
         } finally {
             clearSecurityContext();
         }
@@ -70,7 +73,7 @@ public class WebSocketPluginEndpoint {
         }
         setSecurityContext(session);
         try {
-            p.onMessage(message, session);
+            p.onMessage(message, PluginWebSocketSession.of(session, className, profile));
         } finally {
             clearSecurityContext();
         }
@@ -86,8 +89,9 @@ public class WebSocketPluginEndpoint {
         }
         setSecurityContext(session);
         try {
-            p.onClose(session);
+            p.onClose(PluginWebSocketSession.of(session, className, profile));
         } finally {
+            PluginWebSocketSession.close(session);
             clearSecurityContext();
         }
     }
@@ -99,7 +103,7 @@ public class WebSocketPluginEndpoint {
         if (p != null) {
             setSecurityContext(session);
             try {
-                p.onError(session, throwable);
+                p.onError(PluginWebSocketSession.of(session, className, profile), throwable);
             } finally {
                 clearSecurityContext();
             }
@@ -138,7 +142,7 @@ public class WebSocketPluginEndpoint {
     }
 
     /**
-     * #2261: clears the identity this callback copied onto the pooled Tomcat worker so the next (possibly
+     * clears the identity this callback copied onto the pooled Tomcat worker so the next (possibly
      * anonymous) request on it does not inherit this connection's user. Best-effort, idempotent.
      */
     protected final void clearSecurityContext() {
