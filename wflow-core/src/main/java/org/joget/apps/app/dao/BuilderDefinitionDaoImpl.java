@@ -223,6 +223,15 @@ public class BuilderDefinitionDaoImpl extends AbstractAppVersionedObjectDao<Buil
         return result;
     }
 
+    /**
+     * Saves the builder definition JSON and its YAML copy to the git working copy and syncs app
+     * plugins. Used by {@link #add} and by the app import flow, which persists definitions via a
+     * single cascading save instead of calling {@link #add} per definition. Note: this does not
+     * invoke the {@link CustomBuilderCallback}; callers that bypass {@link #add} must invoke the
+     * callback before calling this method, as {@link #add} does, because the callback may change
+     * the id or json that is written.
+     * @param builderDef
+     */
     public static void addToGit(BuilderDefinition builderDef) {
         if (!AppDevUtil.isGitDisabled()) {
             // save json
