@@ -7776,7 +7776,12 @@ ProcessBuilder = {
             var text = $(this).text();
             $(this).attr("disabled", true);
             
-            ProcessBuilder.updateJsonFromXpdl(codeeditor.getValue(), function(){
+            ProcessBuilder.updateJsonFromXpdl(codeeditor.getValue(), function(success){
+                if (success === false) {
+                    $(btn).text(text);
+                    $(btn).removeAttr("disabled");
+                    return;
+                }
                 $(btn).text(get_advtool_msg('adv.tool.updated'));
                 setTimeout(function(){
                     $(btn).text(text);
@@ -7922,12 +7927,19 @@ ProcessBuilder = {
                     }
                 }  
                 if (callback) {
-                    callback();
+                    callback(true);
                 }
             },
-            error: function() {
+            error: function(xhr) {
+                var message = null;
+                try {
+                    message = JSON.parse(xhr.responseText).error;
+                } catch (e) {}
+                if (message) {
+                    CustomBuilder.showMessage(UI.escapeHTML(message), "danger");
+                }
                 if (callback) {
-                    callback();
+                    callback(false);
                 }
             }
         });
@@ -8180,6 +8192,10 @@ ProcessBuilder = {
             } catch (e) {
                 errorBody = {error : { message: get_cbuilder_msg("pbuilder.processDesignUpdateInProgress") }};
             }
+        }
+        if (errorBody && typeof errorBody.error === "string" && errorBody.error !== "") {
+            CustomBuilder.showMessage(UI.escapeHTML(errorBody.error), "danger");
+            return;
         }
         if (errorBody && errorBody.error && errorBody.error.message) {
             CustomBuilder.showMessage(errorBody.error.message, "danger");
