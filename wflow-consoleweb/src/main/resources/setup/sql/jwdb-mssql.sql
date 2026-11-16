@@ -2034,6 +2034,27 @@ CREATE TABLE [SHKXPDLS](
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON [PRIMARY]
 ) ON [PRIMARY]
 ;
+/****** Object:  Table [wf_activity_heartbeat]    ******/
+SET ANSI_NULLS ON
+;
+SET QUOTED_IDENTIFIER ON
+;
+CREATE TABLE [wf_activity_heartbeat](
+	[id] [nvarchar](255) NOT NULL,
+	[type] [nvarchar](255) NULL,
+	[processDefId] [nvarchar](255) NULL,
+	[processId] [nvarchar](255) NULL,
+	[activityDefId] [nvarchar](255) NULL,
+	[ownerId] [nvarchar](255) NULL,
+	[status] [nvarchar](255) NULL,
+	[startedTime] [bigint] NULL,
+	[lastHeartbeatTime] [bigint] NULL,
+PRIMARY KEY CLUSTERED
+(
+	[id] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON [PRIMARY]
+) ON [PRIMARY]
+;
 /****** Object:  Table [wf_audit_trail]    Script Date: 05/29/2019 10:16:22 ******/
 SET ANSI_NULLS ON
 ;
@@ -2138,6 +2159,22 @@ INSERT [SHKProcessStates] ([KeyValue], [Name], [oid], [version]) VALUES (N'close
 INSERT [SHKProcessStates] ([KeyValue], [Name], [oid], [version]) VALUES (N'closed.terminated', N'closed.terminated', CAST(1000008 AS Decimal(19, 0)), 0)
 INSERT [SHKProcessStates] ([KeyValue], [Name], [oid], [version]) VALUES (N'closed.aborted', N'closed.aborted', CAST(1000010 AS Decimal(19, 0)), 0)
 INSERT [wf_setup] ([id], [property], [value]) VALUES (N'4028c4ea79850c7c0179850cc3880001', N'deleteProcessOnCompletion', N'archive')
+SET ANSI_PADDING ON
+;
+/****** Object:  Index [idx_wf_activity_heartbeat_type]    ******/
+CREATE NONCLUSTERED INDEX [idx_wf_activity_heartbeat_type] ON [wf_activity_heartbeat]
+(
+	[type] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON [PRIMARY]
+;
+SET ANSI_PADDING ON
+;
+/****** Object:  Index [idx_wf_activity_heartbeat_time]    ******/
+CREATE NONCLUSTERED INDEX [idx_wf_activity_heartbeat_time] ON [wf_activity_heartbeat]
+(
+	[lastHeartbeatTime] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON [PRIMARY]
+;
 SET ANSI_PADDING ON
 ;
 /****** Object:  Index [idx_name]    Script Date: 05/29/2019 10:16:23 ******/

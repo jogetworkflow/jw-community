@@ -3486,6 +3486,37 @@ INSERT INTO `objectid` VALUES
 UNLOCK TABLES;
 
 --
+-- Table structure for table `wf_activity_heartbeat`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `wf_activity_heartbeat` (
+  `id` varchar(255) NOT NULL,
+  `type` varchar(255) DEFAULT NULL,
+  `processDefId` varchar(255) DEFAULT NULL,
+  `processId` varchar(255) DEFAULT NULL,
+  `activityDefId` varchar(255) DEFAULT NULL,
+  `ownerId` varchar(255) DEFAULT NULL,
+  `status` varchar(255) DEFAULT NULL,
+  `startedTime` bigint(20) DEFAULT NULL,
+  `lastHeartbeatTime` bigint(20) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_wf_activity_heartbeat_type` (`type`),
+  KEY `idx_wf_activity_heartbeat_time` (`lastHeartbeatTime`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `wf_activity_heartbeat`
+--
+
+LOCK TABLES `wf_activity_heartbeat` WRITE;
+/*!40000 ALTER TABLE `wf_activity_heartbeat` DISABLE KEYS */;
+/*!40000 ALTER TABLE `wf_activity_heartbeat` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `wf_audit_trail`
 --
 

@@ -16,7 +16,7 @@
         <aop:advisor advice-ref="txAdvice" pointcut="execution(* org.joget.workflow.shark.model.dao.*Dao.*(..))" order="1" />
     </aop:config>
         
-    <bean id="deadlineThreadManager" class="org.joget.workflow.shark.SharkDeadlineThreadManager" lazy-init="true">
+    <bean id="deadlineThreadManager" class="org.joget.workflow.shark.SharkDeadlineThreadManager" lazy-init="true" destroy-method="shutdown">
     </bean>
     
     <!-- #2261 follow-up: was lazy-init="true". WorkflowManagerImpl.setSetupManager(..) (called by
@@ -52,6 +52,7 @@
         <property name="mappingResources">
             <list>
                 <value>/org/joget/workflow/model/WorkflowProcessLink.hbm.xml</value>
+                <value>/org/joget/workflow/model/WorkflowActivityHeartbeat.hbm.xml</value>
                 <value>/org/joget/workflow/shark/model/SharkAssignment.hbm.xml</value>
                 <value>/org/joget/workflow/shark/model/SharkActivity.hbm.xml</value>
                 <value>/org/joget/workflow/shark/model/SharkProcess.hbm.xml</value>
@@ -91,6 +92,7 @@
         <property name="mappingResources">
             <list>
                 <value>/org/joget/workflow/model/WorkflowProcessLink.hbm.xml</value>
+                <value>/org/joget/workflow/model/WorkflowActivityHeartbeat.hbm.xml</value>
                 <value>/org/joget/workflow/model/WorkflowProcessLinkHistory.hbm.xml</value>
                 <value>/org/joget/workflow/shark/model/SharkActivityHistory.hbm.xml</value>
                 <value>/org/joget/workflow/shark/model/SharkProcessHistory.hbm.xml</value>
@@ -142,6 +144,17 @@
     <bean id="workflowAssignmentDao" class="org.joget.workflow.shark.model.dao.SharkWorkflowAssignmentDaoImpl" lazy-init="true">
         <property name="sessionFactory" ref="workflowSessionFactory"/>
         <property name="workflowProcessLinkDao" ref="workflowProcessLinkDao"/>
+    </bean>
+    
+    <!-- Eager: nothing built at boot depends on this bean, so while lazy it was first wired on the
+         thread of the first tool to run, which can be a restricted tenant's. Its setters are guarded
+         against restricted callers on cloud, so that first wiring would be refused and the tool would
+         run without a recovery marker. Building it needs no database access: workflowAssignmentDao is
+         already built at boot through the eager workflowManager, and the transaction template only
+         references the transaction manager. -->
+    <bean id="workflowActivityHeartbeatService" class="org.joget.workflow.util.WorkflowActivityHeartbeatService">
+        <property name="workflowAssignmentDao" ref="workflowAssignmentDao"/>
+        <property name="transactionTemplateRequiresNew" ref="transactionTemplateRequiresNew"/>
     </bean>
     
     <!-- Eager, like the two DAOs below: DeadlineDao has no interface and is matched by the shark DAO

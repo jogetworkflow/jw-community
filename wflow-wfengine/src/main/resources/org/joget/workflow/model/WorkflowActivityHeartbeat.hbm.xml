@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN" "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping>
+  <class entity-name="WorkflowActivityHeartbeat" lazy="false" name="org.joget.workflow.model.WorkflowActivityHeartbeat" table="wf_activity_heartbeat">
+    <id column="id" name="id" type="string">
+      <generator class="assigned"/>
+    </id>
+    <property column="type" name="type" type="string" index="idx_wf_activity_heartbeat_type"/>
+    <property column="processDefId" name="processDefId" type="string"/>
+    <property column="processId" name="processId" type="string"/>
+    <property column="activityDefId" name="activityDefId" type="string"/>
+    <property column="ownerId" name="ownerId" type="string"/>
+    <property column="status" name="status" type="string"/>
+    <property column="startedTime" name="startedTime" type="long"/>
+    <property column="lastHeartbeatTime" name="lastHeartbeatTime" type="long" index="idx_wf_activity_heartbeat_time"/>
+  </class>
+</hibernate-mapping>

@@ -1699,6 +1699,23 @@ CREATE TABLE shkxpdls (
 
 
 --
+-- Name: wf_activity_heartbeat; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE wf_activity_heartbeat (
+    id character varying(255) NOT NULL,
+    type character varying(255),
+    processdefid character varying(255),
+    processid character varying(255),
+    activitydefid character varying(255),
+    ownerid character varying(255),
+    status character varying(255),
+    startedtime bigint,
+    lastheartbeattime bigint
+);
+
+
+--
 -- TOC entry 313 (class 1259 OID 16958)
 -- Name: wf_audit_trail; Type: TABLE; Schema: public; Owner: -
 --
@@ -2726,6 +2743,12 @@ INSERT INTO shkprocessstates VALUES ('closed.aborted', 'closed.aborted', 1000010
 -- TOC entry 4651 (class 0 OID 16955)
 -- Dependencies: 312
 -- Data for Name: shkxpdls; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+
+
+--
+-- Data for Name: wf_activity_heartbeat; Type: TABLE DATA; Schema: public; Owner: -
 --
 
 
@@ -4493,6 +4516,14 @@ ALTER TABLE ONLY shkxpdls
 
 
 --
+-- Name: wf_activity_heartbeat wf_activity_heartbeat_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY wf_activity_heartbeat
+    ADD CONSTRAINT wf_activity_heartbeat_pkey PRIMARY KEY (id);
+
+
+--
 -- TOC entry 4270 (class 2606 OID 17397)
 -- Name: wf_audit_trail wf_audit_trail_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
@@ -4589,6 +4620,20 @@ ALTER TABLE ONLY wf_resource_bundle_message
 
 ALTER TABLE ONLY wf_setup
     ADD CONSTRAINT wf_setup_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idx_wf_activity_heartbeat_type; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_wf_activity_heartbeat_type ON wf_activity_heartbeat USING btree (type);
+
+
+--
+-- Name: idx_wf_activity_heartbeat_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_wf_activity_heartbeat_time ON wf_activity_heartbeat USING btree (lastheartbeattime);
 
 
 --

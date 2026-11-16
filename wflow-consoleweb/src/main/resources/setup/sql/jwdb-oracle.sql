@@ -1336,6 +1336,21 @@
 	"VERSION" NUMBER(22,0)
    ) ;
 --------------------------------------------------------
+--  DDL for Table WF_ACTIVITY_HEARTBEAT
+--------------------------------------------------------
+
+  CREATE TABLE "WF_ACTIVITY_HEARTBEAT"
+   (	"ID" VARCHAR2(255 CHAR),
+	"TYPE" VARCHAR2(255 CHAR),
+	"PROCESSDEFID" VARCHAR2(255 CHAR),
+	"PROCESSID" VARCHAR2(255 CHAR),
+	"ACTIVITYDEFID" VARCHAR2(255 CHAR),
+	"OWNERID" VARCHAR2(255 CHAR),
+	"STATUS" VARCHAR2(255 CHAR),
+	"STARTEDTIME" NUMBER(19,0),
+	"LASTHEARTBEATTIME" NUMBER(19,0)
+   ) ;
+--------------------------------------------------------
 --  DDL for Table WF_AUDIT_TRAIL
 --------------------------------------------------------
 
@@ -3707,6 +3722,13 @@ Insert into SHKACTIVITYSTATES (KEYVALUE,NAME,OID,VERSION) values ('closed.aborte
  
   ALTER TABLE "SHKXPDLS" MODIFY ("VERSION" NOT NULL ENABLE);
 --------------------------------------------------------
+--  Constraints for Table WF_ACTIVITY_HEARTBEAT
+--------------------------------------------------------
+
+  ALTER TABLE "WF_ACTIVITY_HEARTBEAT" MODIFY ("ID" NOT NULL ENABLE);
+
+  ALTER TABLE "WF_ACTIVITY_HEARTBEAT" ADD PRIMARY KEY ("ID") ENABLE;
+--------------------------------------------------------
 --  Constraints for Table WF_AUDIT_TRAIL
 --------------------------------------------------------
 
@@ -3789,6 +3811,18 @@ Insert into SHKACTIVITYSTATES (KEYVALUE,NAME,OID,VERSION) values ('closed.aborte
   ALTER TABLE "WF_PROCESS_LINK_HISTORY" ADD PRIMARY KEY ("PROCESSID");
 
   ALTER TABLE "WF_PROCESS_LINK_HISTORY" MODIFY ("PROCESSID" NOT NULL ENABLE);
+--------------------------------------------------------
+--  DDL for Index IDX_WF_ACTIVITY_HEARTBEAT_TYPE
+--------------------------------------------------------
+
+  CREATE INDEX "IDX_WF_ACTIVITY_HEARTBEAT_TYPE" ON "WF_ACTIVITY_HEARTBEAT" ("TYPE")
+  ;
+--------------------------------------------------------
+--  DDL for Index IDX_WF_ACTIVITY_HEARTBEAT_TIME
+--------------------------------------------------------
+
+  CREATE INDEX "IDX_WF_ACTIVITY_HEARTBEAT_TIME" ON "WF_ACTIVITY_HEARTBEAT" ("LASTHEARTBEATTIME")
+  ;
 --------------------------------------------------------
 --  DDL for Index I1_SHKACTIVITIES
 --------------------------------------------------------

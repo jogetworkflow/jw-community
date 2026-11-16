@@ -121,15 +121,30 @@ public final class PluginThread extends Thread {
     public static String SYSTEM_PROPERTY_ASYNC_REQUEST_TIMEOUT = "wflow.asyncRequestTimeout";
     
     public PluginThread(Runnable r) {
+        this(r, true);
+    }
+
+    /**
+     * @param r
+     * @param captureRequest pass false for a long-lived or shared thread. Capturing the request also
+     *        captures its {@link HttpSession} and installs both in the thread's
+     *        {@link RequestContextHolder} until the thread exits, which is harmless for a short
+     *        per-activity thread but pins one arbitrary user's session for the life of a shared one.
+     *        The tenant profile is captured either way, so a thread that opts out still routes to the
+     *        right datasource through the whitelisted {@link #setProfile()} path.
+     */
+    public PluginThread(Runnable r, boolean captureRequest) {
         super(wrapWithCurrentUserIdentity(r));
         activeThreadKey = this.getName();
         ACTIVE_THREADS.put(activeThreadKey, this);
         currentLocale = LocaleContextHolder.getLocale();
         profile = DynamicDataSourceManager.getCurrentProfile();
         ServletRequestAttributes sra = null;
-        try {
-            sra = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes());
-        } catch (IllegalStateException e) {
+        if (captureRequest) {
+            try {
+                sra = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes());
+            } catch (IllegalStateException e) {
+            }
         }
         if (sra != null) {
             HttpServletRequest origRequest = sra.getRequest();

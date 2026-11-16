@@ -23,6 +23,11 @@
                 <version>3.5.4</version>
                 <configuration>
                     <argLine>--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED</argLine>
+                    <!-- The Shark engine binds to the first transaction manager started in the JVM, and
+                         each test class that starts one stops it when it finishes. TestWorkflowManager
+                         drives the engine, so it must be the first such class to run. Alphabetical order
+                         guarantees that on every file system. -->
+                    <runOrder>alphabetical</runOrder>
                 </configuration>
             </plugin>
         </plugins>

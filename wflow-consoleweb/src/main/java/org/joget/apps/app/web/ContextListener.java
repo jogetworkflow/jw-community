@@ -6,6 +6,7 @@ import org.joget.apps.app.service.AppDevUtil;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.FileManager;
 import org.joget.commons.util.LogUtil;
+import org.joget.workflow.util.WorkflowActivityHeartbeatManager;
 
 public class ContextListener implements ServletContextListener {
 
@@ -21,6 +22,11 @@ public class ContextListener implements ServletContextListener {
     }
 
     public void contextDestroyed(ServletContextEvent event) {
+        try {
+            WorkflowActivityHeartbeatManager.shutdown();
+        } catch (Exception ex) {
+            LogUtil.error(ContextListener.class.getName(), ex, "");
+        }
         try {
             ThreadCleaner cleaner = new ThreadCleaner();
             cleaner.cleanThreadLocals();

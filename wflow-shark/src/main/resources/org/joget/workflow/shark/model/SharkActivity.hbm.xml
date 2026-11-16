@@ -11,7 +11,8 @@
         <property column="ProcessId" name="processId" type="string"/>
         <property column="ResourceId" name="resourceId" type="string"/>
         <property column="Performer" name="performer" type="string"/>
-        
+        <property column="LastStateTime" name="lastStateTime" type="long"/>
+
         <many-to-one entity-name="SharkActivityState" insert="false" fetch="join" lazy="false" update="false" name="state" column="State" type="long"/>        
     </class>
 </hibernate-mapping>

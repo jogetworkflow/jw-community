@@ -27,6 +27,10 @@
         <property name="mappingResources">
             <list>
                 <value>/org/joget/workflow/model/WorkflowProcessLink.hbm.xml</value>
+                <!-- This factory is the only hbm2ddl=update one that is actually instantiated (via
+                     workflowProcessLinkDao), so it is what creates wf_activity_heartbeat and its
+                     indexes on an upgraded database. -->
+                <value>/org/joget/workflow/model/WorkflowActivityHeartbeat.hbm.xml</value>
                 <value>/org/joget/workflow/model/WorkflowProcessLinkHistory.hbm.xml</value>
             </list>
         </property>

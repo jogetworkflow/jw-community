@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import org.enhydra.shark.client.utilities.LimitStruct;
 import org.enhydra.shark.utilities.MiscUtilities;
 import org.joget.commons.spring.model.Setting;
@@ -21,6 +22,7 @@ import org.joget.commons.util.ServerUtil;
 import org.joget.commons.util.SetupDao;
 import org.joget.workflow.model.dao.WorkflowHelper;
 import org.joget.workflow.shark.model.dao.DeadlineDao;
+import org.joget.workflow.util.WorkflowRecoveryUtil;
 import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.servlet.LocaleContextResolver;
@@ -52,6 +54,14 @@ public class DeadlineChecker extends Thread {
     protected boolean isInitialized = false;
     protected boolean deadlineReeval = false;
     protected Map<String, Long> unreleasedClaims = new LinkedHashMap<String, Long>();
+
+    /**
+     * When this checker last triggered a stuck activity recovery scan, as {@link System#nanoTime()} so
+     * a wall clock step cannot suspend the scans. Starts at construction time so the first periodic
+     * scan happens one full recovery interval after startup - the startup scan in
+     * SharkDeadlineThreadManager has just run at that point.
+     */
+    protected long lastRecoveryNanos = System.nanoTime();
 
     public DeadlineChecker(
             List limitStructs,
@@ -155,16 +165,97 @@ public class DeadlineChecker extends Thread {
     public void run() {
         while (true) {
             try {
-                sleep(delay);
+                sleepThroughInterrupts(delay);
                 if (!stopped) {
                     runMe();
+                    recoverStuckActivitiesIfDue();
                 }
             } catch (Exception ex) {
                 LogUtil.error(getClass().getName(), ex, "");
             }
         }
     }
-    
+
+    /**
+     * Waits out the whole delay. Any code holding this thread can interrupt it, and nothing stops the
+     * checker that way, so an interrupt must not restart the wait: one arriving more often than the
+     * delay would otherwise keep the deadline check and the recovery tick from ever running.
+     */
+    private static void sleepThroughInterrupts(long millis) {
+        // capped so that adding it to nanoTime cannot overflow
+        long nanos = Math.min(TimeUnit.MILLISECONDS.toNanos(Math.max(millis, 1)), Long.MAX_VALUE / 2);
+        long deadline = System.nanoTime() + nanos;
+        long remaining;
+        while ((remaining = deadline - System.nanoTime()) > 0) {
+            try {
+                TimeUnit.NANOSECONDS.sleep(remaining);
+            } catch (InterruptedException e) {
+                // not a stop; keep waiting for the rest of the delay
+            }
+        }
+    }
+
+    /**
+     * Triggers a stuck activity recovery scan when one is due, so recovery gets a periodic tick
+     * without a second timer thread per profile.
+     *
+     * <p>Due-ness is measured in elapsed time rather than in ticks. The deadline interval is an admin
+     * setting that can change while this thread is alive, and a deadline run executes its tools
+     * inline so it can overrun its own interval - a tick count would silently retune the recovery
+     * cadence in both cases. Measuring elapsed time keeps the recovery interval meaning what it
+     * says, with the deadline interval only setting how precisely it can be hit.
+     *
+     * <p>The scan is asynchronous and self-throttling (it takes a cross-node lock and skips activities
+     * that are still heartbeating), so it never delays the next deadline check.
+     *
+     * <p>Everything here is best effort: any failure is logged and the deadline loop continues, because
+     * recovery is a background safety net and must not be able to stop deadline processing.
+     *
+     * <p>Periodic recovery rides on this thread and has no timer of its own, so it is only as periodic
+     * as the deadline checker: setting deadlineCheckerInterval to 0 stops deadline checking AND
+     * periodic recovery, and a deadline interval longer than the recovery interval makes recovery run
+     * at the deadline cadence instead. On a fresh install that setting is blank, so a stock deployment
+     * gets only the startup scan and its follow-up (see
+     * SharkDeadlineThreadManager#scheduleFollowUpRecoveryScan), which recover whatever a crash left
+     * behind but not an activity that becomes stuck later without a restart.
+     */
+    protected void recoverStuckActivitiesIfDue() {
+        try {
+            long interval = WorkflowRecoveryUtil.getRecoveryIntervalMillis();
+            if (interval <= 0 || !WorkflowRecoveryUtil.isRecoveryEnabled()) {
+                return;
+            }
+
+            long now = System.nanoTime();
+            if (now - lastRecoveryNanos < TimeUnit.MILLISECONDS.toNanos(interval)) {
+                return;
+            }
+            lastRecoveryNanos = now;
+
+            // Outside the try: a refused switch pushes nothing, so there is nothing of ours to pop.
+            setProfile();
+            try {
+                LogUtil.debug(getClass().getName(), "Checking stuck activities for profile " + profile);
+                getWorkflowManager().internalRecoverStuckToolActivities();
+            } finally {
+                HostManager.resetProfile();
+            }
+        } catch (Exception e) {
+            LogUtil.error(getClass().getName(), e, "");
+        }
+    }
+
+    /**
+     * Resolves the workflow manager lazily rather than holding a reference, because this thread outlives
+     * individual requests and is constructed before the application context is necessarily ready.
+     * Overridable so the recovery tick can be unit tested without a Spring context.
+     *
+     * @return the {@code workflowManager} bean
+     */
+    protected WorkflowManager getWorkflowManager() {
+        return (WorkflowManager) WorkflowUtil.getApplicationContext().getBean("workflowManager");
+    }
+
     /*
      * Move it to a private method so that security manager can whitelist this method without 
      * affecting other processing.

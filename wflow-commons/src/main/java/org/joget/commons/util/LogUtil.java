@@ -196,10 +196,17 @@ public class LogUtil {
     
     protected static LogInfoHelper getLogInfoHelper() {
         LogInfoHelper logInfoHelper = null;
-        
+
         ApplicationContext ac = SecurityUtil.getApplicationContext();
         if (ac != null) {
-            logInfoHelper = (LogInfoHelper) ac.getBean("logInfoHelper");
+            try {
+                logInfoHelper = (LogInfoHelper) ac.getBean("logInfoHelper");
+            } catch (Exception e) {
+                // The static context reference outlives the context itself: it is never cleared on
+                // close, so anything that logs during or after shutdown - and any test that closes the
+                // context - reaches a bean factory that is no longer active. Logging must never be the
+                // thing that throws, so fall back to the plain helper below.
+            }
         }
         if (logInfoHelper == null) {
             logInfoHelper = new LogInfoHelperImpl();

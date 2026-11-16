@@ -55,7 +55,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jakarta.transaction.TransactionManager;
 import org.apache.commons.collections.SequencedHashMap;
 import org.apache.commons.lang.StringEscapeUtils;
@@ -107,6 +109,7 @@ import org.joget.workflow.shark.model.dao.SharkWorkflowAssignmentDao;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.shark.SharkWorkflowManager;
 import org.joget.workflow.util.DeadlineThreadManager;
+import org.joget.workflow.util.WorkflowRecoveryUtil;
 import org.json.JSONObject;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.TransactionStatus;
@@ -5830,65 +5833,330 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
      */
     @Override
     public void internalRecoverStuckToolActivities() {
-        final Collection<Object[]> stuckActivities = workflowAssignmentDao.getStuckTools();
-        if (stuckActivities != null && !stuckActivities.isEmpty()) {
-            Thread stuckActivitiesRecover = new PluginThread(new Runnable() {
+        if (!WorkflowRecoveryUtil.isRecoveryEnabled()) {
+            LogUtil.info(WorkflowManagerImpl.class.getName(), "Skipping stuck activity recovery because it is disabled via system property " + WorkflowRecoveryUtil.RECOVERY_ENABLED_SYSTEM_PROPERTY);
+            return;
+        }
+        final String profile = DynamicDataSourceManager.getCurrentProfile();
+        // Prevent duplicate recovery workers in this JVM before taking the cross-node DB lock below.
+        if (!WorkflowRecoveryUtil.tryStartRecovery(profile)) {
+            LogUtil.info(WorkflowManagerImpl.class.getName(), "Skipping stuck activity recovery start for profile " + profile + " because a recovery is already in progress in this JVM");
+            return;
+        }
 
-                @Override
-                public void run() {
-                    //add delay to wait for other beans (AppPluginUtil & AppUtil) ready
-                    try {
-                        ApplicationContext ac = null;
-                        do {
-                            Thread.sleep(5000);
-                            ac = WorkflowUtil.getApplicationContext();
-                        } while (ac == null);
-                    } catch (Exception e) {}
-                    LogUtil.info(WorkflowManagerImpl.class.getName(), "Found possible stuck activities. Trying to recover it...");
-                    
-                    transactionTemplate.execute(new TransactionCallbackWithoutResult() {
+        // Not capturing the request: this is reachable from a request thread, and the worker can run for a
+        // whole scan, which would pin that one user's HttpSession for as long. The profile is captured
+        // either way.
+        Thread stuckActivitiesRecover = new PluginThread(new Runnable() {
 
-                        protected void doInTransactionWithoutResult(TransactionStatus transactionStatus) {
-                            SharkConnection sc = null;
-                            int recorvered = 0;
-                            
-                            try {
-                                sc = connect();
-                                WMSessionHandle sessionHandle = sc.getSessionHandle();
-                                
-                                for (Object[] sa : stuckActivities) {
-                                    try {
-                                        CustomWfActivityWrapper wrapper = new CustomWfActivityWrapper(sessionHandle, sa[0].toString(), sa[1].toString(), sa[2].toString());
-                                        wrapper.getProcessImpl().setReadOnly(false);
-                                        CustomWfActivityImpl activity = (CustomWfActivityImpl) wrapper.getActivityImpl();
-                                        if (activity.recoverStuckActivity(sessionHandle)){
-                                            LogUtil.info(WorkflowManagerImpl.class.getName(), "Recovered " + sa[2].toString());
-                                            recorvered++;
-                                        }
-                                    } catch (Exception e) {
-                                        LogUtil.error(getClass().getName(), e, "Fail to restart activity " + sa[2].toString());
-                                    }
-                                }
-                            } catch (Exception ex) {
-                                LogUtil.error(getClass().getName(), ex, "");
-                            } finally {
-                                try {
-                                    disconnect(sc);
-                                } catch (Exception e) {
-                                    LogUtil.error(getClass().getName(), e, "");
-                                }
-                            }
-                            
-                            LogUtil.info(WorkflowManagerImpl.class.getName(), "Recovered " + recorvered + " stuck activities");
-                        }
-                    });
+            @Override
+            public void run() {
+              try {
+                //add delay to wait for other beans (AppPluginUtil & AppUtil) ready
+                try {
+                    ApplicationContext ac = null;
+                    do {
+                        Thread.sleep(5000);
+                        ac = WorkflowUtil.getApplicationContext();
+                    } while (ac == null);
+                } catch (Exception e) {}
+
+                final String ownerId;
+                final long staleTimeout;
+                final String lockKey;
+                boolean lockAcquired;
+                try {
+                    ownerId = WorkflowRecoveryUtil.getOwnerId();
+                    staleTimeout = WorkflowRecoveryUtil.getStaleTimeoutMillis();
+                    lockKey = WorkflowRecoveryUtil.getRecoveryLockKey(DynamicDataSourceManager.getCurrentProfile());
+                    // Only one cluster node should scan and restart stale activities for a tenant at a time.
+                    lockAcquired = workflowAssignmentDao.acquireRecoveryLock(lockKey, ownerId, staleTimeout);
+                } catch (Exception e) {
+                    LogUtil.error(WorkflowManagerImpl.class.getName(), e, "Failed to initialize stuck activity recovery");
+                    return;
                 }
-            });
+
+                if (!lockAcquired) {
+                    LogUtil.info(WorkflowManagerImpl.class.getName(), "Skipping stuck activity recovery because another node is handling it");
+                    return;
+                }
+
+                AtomicBoolean recoveryLeaseOwned = new AtomicBoolean(true);
+                AtomicBoolean scanIncomplete = new AtomicBoolean(false);
+                final long scanStartNanos = System.nanoTime();
+                // Keep the DB lock fresh while recovery is running, so another node only takes over
+                // if this worker dies or stops heartbeating past the stale timeout.
+                Thread lockHeartbeatThread = startRecoveryLockHeartbeatThread(lockKey, ownerId, staleTimeout, recoveryLeaseOwned);
+                int recoveredCount = 0;
+
+                try {
+                    try {
+                        // Closed activities can retain recovery markers after an abrupt shutdown; clear them
+                        // before scanning so old metadata does not block future recovery decisions.
+                        int cleaned = workflowAssignmentDao.cleanupOrphanedActivityRecoveryMarkers();
+                        if (cleaned > 0) {
+                            LogUtil.info(WorkflowManagerImpl.class.getName(), "Cleaned up " + cleaned + " orphaned workflow activity recovery marker(s)");
+                        }
+                    } catch (Exception e) {
+                        LogUtil.error(getClass().getName(), e, "Fail to clean up orphaned workflow activity recovery markers");
+                    }
+
+                    Collection<Object[]> stuckActivities = workflowAssignmentDao.getRecoverableStuckToolsUsingDatabaseTime(staleTimeout);
+                    if (stuckActivities == null || stuckActivities.isEmpty()) {
+                        WorkflowRecoveryUtil.recordCompletedScan(profile, scanStartNanos);
+                        return;
+                    }
+                    LogUtil.info(WorkflowManagerImpl.class.getName(), "Found possible stuck activities. Trying to recover it...");
+
+                    for (Object[] sa : stuckActivities) {
+                        // Each claim renews the lease first and clears recoveryLeaseOwned if that fails,
+                        // as does the background renewer, so no separate lock update is needed here.
+                        if (!recoveryLeaseOwned.get()) {
+                            LogUtil.warn(WorkflowManagerImpl.class.getName(),
+                                    "Stopping stuck activity recovery because the recovery lease was lost for " + lockKey);
+                            break;
+                        }
+                        if (recoverOneStuckActivity(sa[0].toString(), sa[1].toString(), sa[2].toString(), ownerId, staleTimeout, lockKey, recoveryLeaseOwned, scanIncomplete)) {
+                            recoveredCount++;
+                        }
+                    }
+
+                    LogUtil.info(WorkflowManagerImpl.class.getName(), "Recovered " + recoveredCount + " stuck activities");
+                    // A restart that failed with an error leaves its activity stuck, so such a scan does
+                    // not count as having covered its candidates and the follow-up scan tries again.
+                    if (recoveryLeaseOwned.get() && !scanIncomplete.get()) {
+                        WorkflowRecoveryUtil.recordCompletedScan(profile, scanStartNanos);
+                    }
+                } catch (Exception ex) {
+                    LogUtil.error(getClass().getName(), ex, "");
+                } finally {
+                    recoveryLeaseOwned.set(false);
+                    if (lockHeartbeatThread != null) {
+                        lockHeartbeatThread.interrupt();
+                    }
+                    try {
+                        workflowAssignmentDao.releaseRecoveryLock(lockKey, ownerId);
+                    } catch (Exception e) {
+                        LogUtil.error(getClass().getName(), e, "Fail to release workflow recovery lock " + lockKey);
+                    }
+                }
+              } finally {
+                  WorkflowRecoveryUtil.finishRecovery(profile);
+              }
+            }
+        }, false);
+        try {
             stuckActivitiesRecover.setDaemon(true);
             stuckActivitiesRecover.start();
+        } catch (RuntimeException | Error e) {
+            // The reservation is otherwise released only by the worker's own finally block, so a worker
+            // that never started would block every later scan of this profile for the life of the JVM.
+            WorkflowRecoveryUtil.finishRecovery(profile);
+            throw e;
         }
     }
     
+    /**
+     * Claims one stale activity for this node, restarts it, and releases the claim afterwards.
+     *
+     * Kept separate from {@link #internalRecoverStuckToolActivities()} so the claim guard can be
+     * exercised without Shark or a recovery thread: an activity this node did not claim must have its
+     * execution marker left completely alone, because that marker is what stops a tool still running
+     * on another node from being restarted underneath itself. See issue #1531.
+     *
+     * @param processDefId
+     * @param processId
+     * @param activityId
+     * @param ownerId this node's recovery owner id
+     * @param staleTimeout how long without a heartbeat before an execution counts as abandoned
+     * @param lockKey the cross-node recovery lock to keep alive while this activity is handled
+     * @param recoveryLeaseOwned cleared when the lease renewal that precedes the claim fails, so the
+     *                           caller stops the scan
+     * @param scanIncomplete set when the restart failed with an error rather than being skipped, so the
+     *                       caller does not report the scan as having covered this activity
+     * @return true when the activity was actually restarted
+     */
+    protected boolean recoverOneStuckActivity(final String processDefId, final String processId, final String activityId, final String ownerId, final long staleTimeout, final String lockKey, final AtomicBoolean recoveryLeaseOwned, final AtomicBoolean scanIncomplete) {
+        boolean activityClaimed = false;
+
+        try {
+            // Claim each activity separately because the initial candidate list may already be stale.
+            WorkflowAssignmentDao.RecoveryClaim claim = workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(
+                    lockKey, activityId, ownerId, staleTimeout);
+            if (claim == WorkflowAssignmentDao.RecoveryClaim.LEASE_LOST) {
+                recoveryLeaseOwned.set(false);
+                return false;
+            }
+            if (claim != WorkflowAssignmentDao.RecoveryClaim.CLAIMED) {
+                // The live owner can be this very node, so never report it as "another node" - name it.
+                String executionOwner = getActivityExecutionOwnerQuietly(activityId);
+                LogUtil.info(WorkflowManagerImpl.class.getName(), "Skipping recovery for " + activityId
+                        + " because it could not be claimed"
+                        + (executionOwner != null ? " - it is still being executed by " + executionOwner : ""));
+                return false;
+            }
+            activityClaimed = true;
+
+            Boolean recovered = doRecoverInTransaction(processDefId, processId, activityId, ownerId, staleTimeout);
+            if (Boolean.TRUE.equals(recovered)) {
+                LogUtil.info(WorkflowManagerImpl.class.getName(), "Recovered " + activityId);
+                return true;
+            }
+            if (recovered == null) {
+                scanIncomplete.set(true);
+            }
+            return false;
+        } catch (Exception e) {
+            LogUtil.error(getClass().getName(), e, "Fail to restart activity " + activityId);
+            scanIncomplete.set(true);
+            return false;
+        } finally {
+            // Only release a claim this node actually took. Clearing a marker that belongs to a live
+            // execution elsewhere would remove that execution's protection against being recovered.
+            // Only the RECOVERING claim is released: if the restart ran the tool and rolled back, the
+            // tool's own RUNNING marker is deliberately left to age into stale recovery.
+            if (activityClaimed) {
+                try {
+                    workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, ownerId);
+                } catch (Exception e) {
+                    LogUtil.error(getClass().getName(), e, "Fail to release recovery claim for " + activityId);
+                }
+            }
+        }
+    }
+
+    /**
+     * Restarts one already-claimed activity through Shark, in its own transaction.
+     *
+     * <p>Split out of {@link #recoverOneStuckActivity} so the claim guard around it can be unit tested
+     * without a Shark engine: this is the only part of the per-activity path that needs one.
+     *
+     * <p>Rechecks eligibility as its first act inside the transaction, because the candidate list was
+     * read before the claim and the activity may have moved on since. Exceptions are logged and reported
+     * as a null result rather than propagated, so one bad activity cannot abort the whole scan.
+     *
+     * @param processDefId
+     * @param processId
+     * @param activityId the activity this node has already claimed via
+     *                   {@link org.joget.workflow.model.dao.WorkflowAssignmentDao#claimActivityForRecovery}
+     * @param ownerId this node's recovery owner id, used to confirm the claim is still ours
+     * @param staleTimeout how long without a heartbeat before an execution counts as abandoned, in millis
+     * @return {@link Boolean#TRUE} only if Shark actually restarted the activity, {@link Boolean#FALSE}
+     *         when it was skipped, null when the restart failed with an error
+     */
+    protected Boolean doRecoverInTransaction(final String processDefId, final String processId, final String activityId, final String ownerId, final long staleTimeout) {
+        return transactionTemplate.execute(new TransactionCallback<Boolean>() {
+            @Override
+            public Boolean doInTransaction(TransactionStatus transactionStatus) {
+                SharkConnection sc = null;
+
+                try {
+                    // Recheck inside the recovery transaction in case a tool resumed after the candidate
+                    // list was read. Passing the process id matters: the recheck locks the process row
+                    // before the activity row, matching the order CustomWfActivityWrapper takes them in
+                    // below, so recovery queues behind concurrent engine traffic instead of deadlocking
+                    // with it. See issue #1531.
+                    if (!workflowAssignmentDao.isActivityRecoverableForOwnerUsingDatabaseTime(processId, activityId, ownerId, staleTimeout)) {
+                        LogUtil.info(WorkflowManagerImpl.class.getName(), "Skipping recovery for " + activityId + " because it is no longer a recovery candidate");
+                        return Boolean.FALSE;
+                    }
+
+                    sc = connect();
+                    WMSessionHandle sessionHandle = sc.getSessionHandle();
+
+                    CustomWfActivityWrapper wrapper = new CustomWfActivityWrapper(sessionHandle, processDefId, processId, activityId);
+                    wrapper.getProcessImpl().setReadOnly(false);
+                    CustomWfActivityImpl activity = (CustomWfActivityImpl) wrapper.getActivityImpl();
+                    return activity.recoverStuckActivity(sessionHandle);
+                } catch (Exception e) {
+                    LogUtil.error(getClass().getName(), e, "Fail to restart activity " + activityId);
+                } finally {
+                    try {
+                        disconnect(sc);
+                    } catch (Exception e) {
+                        LogUtil.error(getClass().getName(), e, "");
+                    }
+                }
+
+                return null;
+            }
+        });
+    }
+
+    /**
+     * Best-effort lookup of the node executing an activity, for log messages only.
+     *
+     * <p>Exists so the skip message can name the node that actually holds the execution. That node can be
+     * the scanning node itself, and the message used to assert "another node" unconditionally, which
+     * misleads triage during exactly the incident this recovery exists for. When there is nothing to
+     * name, callers omit the clause rather than guess.
+     *
+     * @param activityId
+     * @return the owning node's id, or null when there is no marker, the owner id is blank, or the read
+     *         failed - a diagnostic lookup must never abort the scan of the remaining candidates
+     */
+    protected String getActivityExecutionOwnerQuietly(String activityId) {
+        try {
+            String ownerId = workflowAssignmentDao.getActivityExecutionOwner(activityId);
+            if (ownerId != null && !ownerId.trim().isEmpty()) {
+                return ownerId;
+            }
+        } catch (Exception e) {
+            LogUtil.debug(WorkflowManagerImpl.class.getName(), "Could not read the execution owner of " + activityId + ": " + e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Starts a daemon thread that keeps this node's recovery lock fresh for as long as the scan runs.
+     *
+     * <p>Without it, a scan that takes longer than the stale timeout would let its own lock expire and a
+     * second node would start scanning alongside it. The caller owns the returned thread and must clear
+     * {@code running} and interrupt it when the scan ends. An interrupt while {@code running} is still
+     * set is not a stop and does not delay the next heartbeat: any code holding the thread can send one,
+     * and ending or postponing the heartbeat would let the lease expire under a scan that is still running.
+     *
+     * @param lockKey the lock to refresh
+     * @param ownerId this node's recovery owner id
+     * @param staleTimeout how long a lock survives without a heartbeat, in millis; the heartbeat interval
+     *                     is derived from it so the lock is refreshed several times over before expiring
+     * @param running set to false by the caller to stop the thread
+     * @return the started thread
+     */
+    protected Thread startRecoveryLockHeartbeatThread(final String lockKey, final String ownerId, final long staleTimeout, final AtomicBoolean running) {
+        Thread heartbeatThread = new PluginThread(new Runnable() {
+            @Override
+            public void run() {
+                // Heartbeat often enough to survive long recovery batches, but cap the rate to avoid noisy DB writes.
+                long interval = Math.min(WorkflowRecoveryUtil.DEFAULT_HEARTBEAT_INTERVAL_SECONDS * 1000, Math.max(10000, staleTimeout / WorkflowRecoveryUtil.HEARTBEATS_PER_STALE_TIMEOUT));
+                long next = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(interval);
+                while (running.get()) {
+                    try {
+                        long remaining = next - System.nanoTime();
+                        if (remaining > 0) {
+                            TimeUnit.NANOSECONDS.sleep(remaining);
+                        }
+                        next = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(interval);
+                        if (running.get()) {
+                            if (!workflowAssignmentDao.heartbeatRecoveryLock(lockKey, ownerId)) {
+                                running.set(false);
+                                LogUtil.warn(WorkflowManagerImpl.class.getName(),
+                                        "Workflow recovery lease was lost for " + lockKey);
+                            }
+                        }
+                    } catch (InterruptedException e) {
+                        // the loop ends only once the caller has cleared running
+                    } catch (Exception e) {
+                        LogUtil.error(WorkflowManagerImpl.class.getName(), e, "Could not update workflow recovery lock heartbeat for " + lockKey);
+                    }
+                }
+            }
+        }, false);
+        heartbeatThread.setDaemon(true);
+        heartbeatThread.start();
+        return heartbeatThread;
+    }
+
     /**
      * Internal method used to checks deadlines.
      * @param instancesPerTransaction

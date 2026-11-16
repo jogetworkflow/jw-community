@@ -8,8 +8,18 @@ public class SharkActivity {
     private String processDefId;
     private String processId;
     private String resourceId;
-    private String performer; 
-    
+    private String performer;
+    /**
+     * When the activity last changed state, in epoch millis. Used to tell an activity that has been
+     * sitting open long enough to be a recovery candidate from one that has only just started.
+     *
+     * <p>Deliberately a {@code Long} and not a primitive: {@code SHKActivities.LastStateTime} is NOT NULL
+     * on MySQL and PostgreSQL but NULLABLE on Oracle and MSSQL, so a null is a value callers have to
+     * handle. Anything comparing it must treat null as "age unknown", never as "too recent" - see
+     * {@link org.joget.workflow.model.dao.WorkflowAssignmentDao#getRecoverableStuckTools(long)}.
+     */
+    private Long lastStateTime;
+
     private SharkActivityState state;
 
     public String getActivityId() {
@@ -83,5 +93,13 @@ public class SharkActivity {
     public void setPerformer(String performer) {
         this.performer = performer;
     }
-    
+
+    public Long getLastStateTime() {
+        return lastStateTime;
+    }
+
+    public void setLastStateTime(Long lastStateTime) {
+        this.lastStateTime = lastStateTime;
+    }
+
 }
