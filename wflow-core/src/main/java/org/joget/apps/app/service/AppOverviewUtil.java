@@ -171,7 +171,12 @@ public class AppOverviewUtil {
     }
     
     protected static void scanProcess(AppDefinition appDef, PackageDefinition packageDefinition, AppOverviewData data, Collection<AppOverviewTool> tools, Set<String> checkedKeys) {
-        JSONObject xpdlAndMapping = AppUtil.getXpdlAndMappingJsonObj(appDef);
+        JSONObject xpdlAndMapping;
+        try {
+            xpdlAndMapping = AppUtil.getXpdlAndMappingJsonObj(appDef);
+        } catch (AppUtil.XpdlTooLargeException e) {
+            return;
+        }
         if (xpdlAndMapping != null && xpdlAndMapping.has("xpdl")) {
             JSONObject xpdl = xpdlAndMapping.getJSONObject("xpdl");
             JSONObject packageObj = (xpdl.has("Package"))?xpdl.getJSONObject("Package"):(new JSONObject());
