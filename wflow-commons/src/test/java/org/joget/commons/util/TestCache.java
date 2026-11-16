@@ -17,17 +17,17 @@ import org.joget.commons.cache.InMemoryCacheManager;
 import org.joget.commons.spring.model.ResourceBundleMessage;
 import org.joget.commons.spring.model.ResourceBundleMessageDao;
 import static org.joget.commons.util.DynamicDataSourceManager.getProperties;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testCommonsApplicationContext.xml"})
-public class TestCache {
+class TestCache {
     
     @Autowired
     ResourceBundleMessageDao resourceBundleMessageDao;
@@ -43,7 +43,7 @@ public class TestCache {
     
     @Test
     @Transactional
-    public void testResourceBundleMessage() throws Exception {
+    void testResourceBundleMessage() throws Exception {
         Cache cache = cacheManager.getCache("org.joget.cache.RBM_CACHE");
         String cacheKey = DynamicDataSourceManager.getCurrentProfile()+ "_zh_CN";
         
@@ -57,7 +57,7 @@ public class TestCache {
         longTermCache.remove(cacheKey);
         
         //check cache is not exist
-        Assert.isTrue(!cache.containsKey(cacheKey), "cache should not exist after remove");
+        assertFalse(cache.containsKey(cacheKey), "cache should not exist after remove");
         
         
         //adding message
@@ -69,37 +69,37 @@ public class TestCache {
         
         //get message
         ResourceBundleMessage returnMessage = resourceBundleMessageDao.getMessage("test", "zh_CN");
-        Assert.isTrue("test message".equals(returnMessage.getMessage()), "the message is not correct");
+        assertEquals("test message", returnMessage.getMessage(), "the message is not correct");
         
         //check cache is exist
-        Assert.isTrue(cache.containsKey(cacheKey), "cache should exist retrieve messages");
+        assertTrue(cache.containsKey(cacheKey), "cache should exist retrieve messages");
         
         //check long term cache can return correctly
         Map<String, ResourceBundleMessage> messageMap = (Map<String, ResourceBundleMessage>) longTermCache.getObject(cacheKey);
-        Assert.isTrue(messageMap.size() == 1, "messages size is wrong");
-        Assert.isTrue(messageMap.get("test") != null, "return messages is wrong");
+        assertEquals(1, messageMap.size(), "messages size is wrong");
+        assertNotNull(messageMap.get("test"), "return messages is wrong");
         
         //update the last clear data to clear cache
         setupManager.updateSetting("CACHE_LAST_CLEAR_" + cacheKey, Long.toString((new Date()).getTime()) + 5);
         
         //check long term cache return null
         messageMap = (Map<String, ResourceBundleMessage>) longTermCache.getObject(cacheKey);
-        Assert.isNull(messageMap, "long term cache should exist");
+        assertNull(messageMap, "long term cache should exist");
         
         // remove the modified last clear date
         setupManager.deleteSetting("CACHE_LAST_CLEAR_" + cacheKey);
         
         //get message again to refresh cache
         returnMessage = resourceBundleMessageDao.getMessage("test", "zh_CN");
-        Assert.isTrue("test message".equals(returnMessage.getMessage()), "return message is wrong");
+        assertEquals("test message", returnMessage.getMessage(), "return message is wrong");
         
         //check cache is exist
-        Assert.isTrue(cache.containsKey(cacheKey), "cache should exist after refresh");
+        assertTrue(cache.containsKey(cacheKey), "cache should exist after refresh");
         
         //check long term cache can return correctly
         messageMap = (Map<String, ResourceBundleMessage>) longTermCache.getObject(cacheKey);
-        Assert.isTrue(messageMap.size() == 1, "messages size is wrong after refresh");
-        Assert.isTrue(messageMap.get("test") != null, "return messages is wrong after refresh");
+        assertEquals(1, messageMap.size(), "messages size is wrong after refresh");
+        assertNotNull(messageMap.get("test"), "return messages is wrong after refresh");
         
         message = resourceBundleMessageDao.getMessage("test", "zh_CN");
         
@@ -108,16 +108,16 @@ public class TestCache {
         resourceBundleMessageDao.saveOrUpdate(message);
         
         //check cache is not exist
-        Assert.isTrue(!cache.containsKey(cacheKey), "cache should not exist after update");
+        assertFalse(cache.containsKey(cacheKey), "cache should not exist after update");
         
         //get message again to refresh cache
         returnMessage = resourceBundleMessageDao.getMessage("test", "zh_CN");
-        Assert.isTrue("test message 2".equals(returnMessage.getMessage()), "the message is not correct after update");
+        assertEquals("test message 2", returnMessage.getMessage(), "the message is not correct after update");
         
         //check long term cache can return correctly
         messageMap = (Map<String, ResourceBundleMessage>) longTermCache.getObject(cacheKey);
-        Assert.isTrue(messageMap.size() == 1, "messages size is wrong after upate");
-        Assert.isTrue(messageMap.get("test") != null, "return messages is wrong after update");
+        assertEquals(1, messageMap.size(), "messages size is wrong after upate");
+        assertNotNull(messageMap.get("test"), "return messages is wrong after update");
         
         message = resourceBundleMessageDao.getMessage("test", "zh_CN");
         
@@ -125,12 +125,12 @@ public class TestCache {
         resourceBundleMessageDao.delete(message);
         
         //check cache is not exist
-        Assert.isTrue(!cache.containsKey(cacheKey), "cache should not exist after delete");
+        assertFalse(cache.containsKey(cacheKey), "cache should not exist after delete");
     }
     
     @Test
     @Transactional
-    public void testSessionFactoryCache() {
+    void testSessionFactoryCache() {
         Cache cache = cacheManager.getCache("org.joget.cache.SF_CACHE");
         String cacheKey = "test_session_factory";
                 
@@ -166,22 +166,22 @@ public class TestCache {
         SessionFactory sf = metadata.buildSessionFactory();
         
         //check session factory is open
-        Assert.isTrue(!sf.isClosed(), "session factory should not closed after creation");
+        assertFalse(sf.isClosed(), "session factory should not closed after creation");
         
         cache.put(cacheKey, sf);
         
         //check cache is exist
-        Assert.isTrue(cache.containsKey(cacheKey), "cache element should exist after put in cache");
+        assertTrue(cache.containsKey(cacheKey), "cache element should exist after put in cache");
         
         //check cached session factory is open
         SessionFactory cachedSf = (SessionFactory) cache.get(cacheKey);
-        Assert.isTrue(!cachedSf.isClosed(), "false");
+        assertFalse(cachedSf.isClosed(), "false");
         
         //remove session factory from cache
         cache.remove(cacheKey);
         
         //check cache is not exist
-        Assert.isTrue(!cache.containsKey(cacheKey), "cache element should not exist after remove from cache");
+        assertFalse(cache.containsKey(cacheKey), "cache element should not exist after remove from cache");
         
         try  {
             Thread.sleep(1000);
@@ -190,6 +190,6 @@ public class TestCache {
         }
         
         //check session factory is closed by cache listener
-        Assert.isTrue(sf.isClosed(), "the session factory should be closed after remove from cache");
+        assertTrue(sf.isClosed(), "the session factory should be closed after remove from cache");
     }
 }

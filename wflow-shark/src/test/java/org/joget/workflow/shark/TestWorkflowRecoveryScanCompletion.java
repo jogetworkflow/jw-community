@@ -6,17 +6,16 @@ import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.model.service.WorkflowManagerImpl;
 import org.joget.workflow.util.WorkflowRecoveryUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.joget.workflow.model.StoppedTransactionManagerContextListener;
 import org.springframework.test.context.TestExecutionListeners;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.util.Collections;
 
@@ -34,7 +33,7 @@ import static org.mockito.Mockito.when;
  * <p>The lease tests use the real database lease but report an empty candidate list, so their outcome
  * does not depend on rows other test classes leave in the shared database.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testSharkApplicationContext.xml"})
 @TestExecutionListeners(listeners = StoppedTransactionManagerContextListener.class, mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -47,12 +46,12 @@ public class TestWorkflowRecoveryScanCompletion {
     WorkflowAssignmentDao workflowAssignmentDao;
 
     /** The shared context's own follow-up must not trigger scans of its own while these run. */
-    @Before
+    @BeforeEach
     public void cancelContextFollowUp() {
         SharkDeadlineThreadManager.cancelFollowUpRecoveryScans();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         workflowAssignmentDao.releaseRecoveryLock(lockKey(), OTHER_NODE);
         HostManager.setCurrentProfile(null);
@@ -73,8 +72,8 @@ public class TestWorkflowRecoveryScanCompletion {
             Thread.sleep(1000);
         }
 
-        Assert.assertTrue("a scan that ran to completion must be recorded",
-                WorkflowRecoveryUtil.hasCompletedScanSince(profile, before));
+        Assertions.assertTrue(WorkflowRecoveryUtil.hasCompletedScanSince(profile, before),
+                "a scan that ran to completion must be recorded");
     }
 
     @Test
@@ -82,8 +81,8 @@ public class TestWorkflowRecoveryScanCompletion {
         HostManager.setCurrentProfile(DynamicDataSourceManager.getCurrentProfile());
         String profile = DynamicDataSourceManager.getCurrentProfile();
         awaitNoScanInProgress(profile);
-        Assert.assertTrue("precondition: another node must hold the recovery lease",
-                workflowAssignmentDao.acquireRecoveryLock(lockKey(), OTHER_NODE, WorkflowRecoveryUtil.getStaleTimeoutMillis()));
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey(), OTHER_NODE, WorkflowRecoveryUtil.getStaleTimeoutMillis()),
+                "precondition: another node must hold the recovery lease");
         long before = System.nanoTime();
 
         managerWithoutCandidates().internalRecoverStuckToolActivities();
@@ -91,11 +90,11 @@ public class TestWorkflowRecoveryScanCompletion {
         if (reservedByTest) {
             WorkflowRecoveryUtil.finishRecovery(profile);
         }
-        Assert.assertFalse("precondition: the trigger must have reserved a scan in this JVM", reservedByTest);
+        Assertions.assertFalse(reservedByTest, "precondition: the trigger must have reserved a scan in this JVM");
         awaitNoScanInProgress(profile);
 
-        Assert.assertFalse("a scan skipped because another node holds the lease must not count as completed",
-                WorkflowRecoveryUtil.hasCompletedScanSince(profile, before));
+        Assertions.assertFalse(WorkflowRecoveryUtil.hasCompletedScanSince(profile, before),
+                "a scan skipped because another node holds the lease must not count as completed");
     }
 
     /**
@@ -108,8 +107,8 @@ public class TestWorkflowRecoveryScanCompletion {
         HostManager.setCurrentProfile(DynamicDataSourceManager.getCurrentProfile());
         String profile = DynamicDataSourceManager.getCurrentProfile();
 
-        Assert.assertFalse("a scan whose restart failed must not count as completed", runStubbedScan(profile, null));
-        Assert.assertTrue("a scan whose candidate was skipped must count as completed", runStubbedScan(profile, Boolean.FALSE));
+        Assertions.assertFalse(runStubbedScan(profile, null), "a scan whose restart failed must not count as completed");
+        Assertions.assertTrue(runStubbedScan(profile, Boolean.FALSE), "a scan whose candidate was skipped must count as completed");
     }
 
     private boolean runStubbedScan(String profile, final Boolean restartResult) throws Exception {
@@ -168,7 +167,7 @@ public class TestWorkflowRecoveryScanCompletion {
     private void awaitNoScanInProgress(String profile) throws InterruptedException {
         long deadline = System.currentTimeMillis() + WAIT_MILLIS;
         while (!WorkflowRecoveryUtil.tryStartRecovery(profile)) {
-            Assert.assertTrue("the scan worker did not finish in time", System.currentTimeMillis() < deadline);
+            Assertions.assertTrue(System.currentTimeMillis() < deadline, "the scan worker did not finish in time");
             Thread.sleep(500);
         }
         WorkflowRecoveryUtil.finishRecovery(profile);

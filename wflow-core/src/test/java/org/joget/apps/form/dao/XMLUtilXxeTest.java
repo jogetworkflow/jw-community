@@ -5,11 +5,11 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import javax.xml.parsers.DocumentBuilder;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Verifies that the XML parsing helpers never resolve external entities.
@@ -44,7 +44,7 @@ public class XMLUtilXxeTest {
 
         Document doc = XMLUtil.loadDocument(xml.getAbsolutePath());
         assertNotNull(doc);
-        assertEquals("External entity was resolved", "", textContent(doc));
+        assertEquals("", textContent(doc), "External entity was resolved");
     }
 
     @Test
@@ -52,7 +52,7 @@ public class XMLUtilXxeTest {
         File secret = createSecretFile();
         Document doc = XMLUtil.loadDocument(new ByteArrayInputStream(xxeXml(secret).getBytes(StandardCharsets.UTF_8)));
         assertNotNull(doc);
-        assertEquals("External entity was resolved", "", textContent(doc));
+        assertEquals("", textContent(doc), "External entity was resolved");
     }
 
     /**
@@ -63,7 +63,7 @@ public class XMLUtilXxeTest {
         File secret = createSecretFile();
         DocumentBuilder builder = XMLUtil.newSecureDocumentBuilder(true);
         Document doc = builder.parse(new ByteArrayInputStream(xxeXml(secret).getBytes(StandardCharsets.UTF_8)));
-        assertEquals("External entity was resolved", "", textContent(doc));
+        assertEquals("", textContent(doc), "External entity was resolved");
     }
 
     /**
@@ -83,7 +83,7 @@ public class XMLUtilXxeTest {
 
         DocumentBuilder builder = XMLUtil.newSecureDocumentBuilder();
         Document doc = builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
-        assertEquals("External DTD was loaded", "", textContent(doc));
+        assertEquals("", textContent(doc), "External DTD was loaded");
     }
 
     /**
@@ -100,6 +100,6 @@ public class XMLUtilXxeTest {
         Document doc = builder.parse(new ByteArrayInputStream(xhtml.getBytes(StandardCharsets.UTF_8)));
         assertEquals("content", textContent(doc));
         //XMLUtil.saveDocument dereferences getDoctype() without a null check
-        assertNotNull("DOCTYPE node was dropped", doc.getDoctype());
+        assertNotNull(doc.getDoctype(), "DOCTYPE node was dropped");
     }
 }

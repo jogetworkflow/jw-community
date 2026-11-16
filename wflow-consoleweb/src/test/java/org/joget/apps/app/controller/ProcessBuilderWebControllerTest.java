@@ -11,7 +11,7 @@ import org.joget.apps.ext.ConsoleWebPlugin;
 import org.joget.commons.util.SetupManager;
 import org.joget.plugin.base.PluginManager;
 import org.joget.plugin.property.service.PropertyUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -21,9 +21,9 @@ import org.springframework.ui.ModelMap;
 import java.io.StringWriter;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -95,7 +95,7 @@ public class ProcessBuilderWebControllerTest {
 
             assertEquals("pbuilder/pbuilder", view);
             assertEquals(Boolean.TRUE, model.get("processMigrationInProgress"));
-            assertTrue("The existing committed design remains visible during migration", ((String) model.get("json")).contains("xpdl"));
+            assertTrue(((String) model.get("json")).contains("xpdl"), "The existing committed design remains visible during migration");
             appUtil.verify(() -> AppUtil.getXpdlAndMappingJson(appDef));
         }
     }
@@ -131,8 +131,8 @@ public class ProcessBuilderWebControllerTest {
 
             assertEquals("pbuilder/pbuilder", view);
             assertEquals(Boolean.TRUE, model.get("processMigrationInProgress"));
-            assertTrue("The loaded snapshot remains visible until the client merges", ((String) model.get("json")).contains("xpdl"));
-            assertSame("The originally resolved app definition (same id/version) remains on the model", appDefBefore, model.get("appDefinition"));
+            assertTrue(((String) model.get("json")).contains("xpdl"), "The loaded snapshot remains visible until the client merges");
+            assertSame(appDefBefore, model.get("appDefinition"), "The originally resolved app definition (same id/version) remains on the model");
         }
     }
 
@@ -191,7 +191,7 @@ public class ProcessBuilderWebControllerTest {
             controller.getJson(writer, request, response, "t8086", "1");
 
             verify(response).sendError(eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE), any());
-            assertEquals("No JSON should be written once a concurrent change is detected", "", writer.toString());
+            assertEquals("", writer.toString(), "No JSON should be written once a concurrent change is detected");
         }
     }
 
@@ -217,7 +217,7 @@ public class ProcessBuilderWebControllerTest {
             controller.getJson(writer, request, response, "t8086", "1");
 
             verify(response, never()).sendError(eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE), any());
-            assertTrue("The generated JSON should be written when no concurrent change is detected", writer.toString().contains("xpdl"));
+            assertTrue(writer.toString().contains("xpdl"), "The generated JSON should be written when no concurrent change is detected");
         }
     }
 
@@ -255,7 +255,7 @@ public class ProcessBuilderWebControllerTest {
                 verify(appService, never()).tryReleaseProcessUpdate(any());
 
                 List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
-                assertEquals("Exactly one release-on-completion callback should be registered", 1, synchronizations.size());
+                assertEquals(1, synchronizations.size(), "Exactly one release-on-completion callback should be registered");
 
                 synchronizations.get(0).afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
 

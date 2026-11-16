@@ -6,10 +6,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.model.service.WorkflowManagerImpl;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -22,12 +22,12 @@ import static org.mockito.Mockito.mock;
  */
 public class TestRecoveryThreadsSurviveInterrupts {
 
-    @Before
+    @BeforeEach
     public void setUp() {
         HostManager.setCurrentProfile("interrupt-survival-test");
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         HostManager.setCurrentProfile(null);
     }
@@ -56,11 +56,11 @@ public class TestRecoveryThreadsSurviveInterrupts {
                 Thread.sleep(100);
                 checker.interrupt();
             }
-            Assert.assertTrue("the check must run although every wait was interrupted, but it ran " + runs.get() + " times",
-                    runs.get() >= 2);
+            Assertions.assertTrue(runs.get() >= 2,
+                    "the check must run although every wait was interrupted, but it ran " + runs.get() + " times");
             long waited = TimeUnit.NANOSECONDS.toMillis(firstRunNanos[0] - started);
-            Assert.assertTrue("an interrupt must not make the check run early either, but it ran after " + waited + " ms",
-                    waited >= 1000);
+            Assertions.assertTrue(waited >= 1000,
+                    "an interrupt must not make the check run early either, but it ran after " + waited + " ms");
         } finally {
             checker.stopChecker();
             checker.setDelay(TimeUnit.DAYS.toMillis(1));
@@ -86,15 +86,15 @@ public class TestRecoveryThreadsSurviveInterrupts {
                 Thread.sleep(500);
                 heartbeat.interrupt();
             }
-            Assert.assertTrue("an interrupt that is not a stop must not end the lease heartbeat", heartbeat.isAlive());
-            Assert.assertTrue("the lease must be refreshed on time although every wait was interrupted", heartbeats.get() >= 1);
+            Assertions.assertTrue(heartbeat.isAlive(), "an interrupt that is not a stop must not end the lease heartbeat");
+            Assertions.assertTrue(heartbeats.get() >= 1, "the lease must be refreshed on time although every wait was interrupted");
         } finally {
             running.set(false);
             heartbeat.interrupt();
         }
         heartbeat.join(5000);
 
-        Assert.assertFalse("clearing running and interrupting must still stop it", heartbeat.isAlive());
+        Assertions.assertFalse(heartbeat.isAlive(), "clearing running and interrupting must still stop it");
     }
 
     private static class ExposedManager extends WorkflowManagerImpl {

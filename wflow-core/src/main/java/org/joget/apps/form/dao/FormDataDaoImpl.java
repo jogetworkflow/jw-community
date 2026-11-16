@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -55,6 +56,7 @@ import org.hibernate.service.ServiceRegistry;
 import org.hibernate.tool.hbm2ddl.SchemaExport;
 import org.hibernate.tool.hbm2ddl.SchemaUpdate;
 import org.hibernate.tool.schema.TargetType;
+import org.hibernate.tool.schema.spi.CommandAcceptanceException;
 import org.joget.apps.app.dao.BuilderDefinitionDao;
 import org.joget.apps.app.dao.FormDefinitionDao;
 import org.joget.apps.app.model.FormDefinition;
@@ -187,6 +189,86 @@ public class FormDataDaoImpl implements FormDataDao {
      */
     private final Map<SessionFactory, CasingResolution> sessionFactoryCasings =
             Collections.synchronizedMap(new WeakHashMap<SessionFactory, CasingResolution>());
+
+    /**
+     * Session factory cache keys whose form-table DDL failed (#1980), each with its
+     * {@link SchemaUpdateRetryState}: {@code internalUpdateSchema} reported errors, or the schema
+     * update threw. The mapping file is written before the DDL runs, so without this mark the next
+     * {@code findSessionFactory} would find that mapping unchanged and keep using it, and the
+     * missing column would stay missing until a form save or an app import deletes the mapping
+     * file. ({@code clearCache} has no caller, and it keeps the mapping file.)
+     *
+     * <p>With it, the DDL is retried on a backoff: the first request that needs the factory 1
+     * minute after the failed attempt builds it again, which runs the DDL again; if that fails, 5
+     * minutes after it; if that fails, 30 minutes after it. If that fails too, automatic retries
+     * stop for the key, with one warning (see {@link #claimSchemaUpdateRetry} and
+     * {@code markSchemaUpdateFailed}). Requests in between, and after the stop, use the cached
+     * factory as for an unmarked key, so a DDL that keeps failing is not run in a loop. One caller
+     * claims each due retry, and its DDL normally runs once per node. It can still run a second
+     * time if a request reads the key while the retry's factory is being published and the
+     * publishing thread stalls there (an older race in {@code getSessionFactory}); that second
+     * failure then starts the backoff again.</p>
+     *
+     * <p>A successful build clears the mark, and so does {@code clearCache} for every key. A failed
+     * DDL that does not follow a claimed retry, such as the first one or that of a changed
+     * mapping, starts the backoff again.</p>
+     *
+     * <p>{@code clearFormTableCache} (an app import; a form save through {@code clearFormCache})
+     * removes the mark of the table's load key in the current profile, the key without a row's
+     * field set, together with its factory, and deletes the mapping file. So the next request that
+     * uses the table builds the factory again and runs the DDL at once, also after the retries
+     * stopped; a failure then starts the backoff again at 1 minute.</p>
+     *
+     * <p>The load key is the only key shipped code uses. A store key, which a call with
+     * {@code ACTION_TYPE_STORE} builds with a row's field set (see {@code getHibernateSession}),
+     * is not created by shipped code since 9.0. The clear methods do not reset a store key's
+     * mark.</p>
+     *
+     * <p>Keyed like {@code formSessionFactoryCache} (the key includes the profile), so the backoff
+     * is per table and profile; node-local like that cache, in memory only, so a restart forgets
+     * it, and bounded like {@code formSessionFactorySourceCache}.</p>
+     */
+    private final Map<String, SchemaUpdateRetryState> formSchemaUpdateFailedKeys =
+            Collections.synchronizedMap(new LRUMap(5000));
+
+    /**
+     * The delays of the automatic retries of a failed form-table DDL (#1980), each counted from the
+     * failed attempt before it: 1, 5 and 30 minutes. After the last retry fails, retries stop.
+     */
+    private static final long[] SCHEMA_UPDATE_RETRY_DELAYS_SECONDS = {60, 5 * 60, 30 * 60};
+
+    /**
+     * The retry state of a form-table DDL that failed (#1980), the value of
+     * {@code formSchemaUpdateFailedKeys}.
+     *
+     * <p>Immutable, and compared by identity: {@code equals} is deliberately not overridden. The
+     * compare-and-replace in {@link #claimSchemaUpdateRetry} therefore succeeds for exactly one of
+     * several callers that read the same state, even if another state ever held equal values.</p>
+     */
+    static final class SchemaUpdateRetryState {
+        /** {@link #schemaUpdateRetryClockNanos()} at the last failed attempt, or at the last claim. */
+        final long lastAttemptNanos;
+        /**
+         * Claimed retries that failed since the last failure that was not a retry: 0 to the number
+         * of delays. At the number of delays, automatic retries have stopped.
+         */
+        final int failedRetries;
+        /** A caller claimed the next retry, and no failure has been recorded since. */
+        final boolean retryClaimed;
+
+        SchemaUpdateRetryState(long lastAttemptNanos, int failedRetries, boolean retryClaimed) {
+            this.lastAttemptNanos = lastAttemptNanos;
+            this.failedRetries = failedRetries;
+            this.retryClaimed = retryClaimed;
+        }
+    }
+
+    /**
+     * Carries "the DDL failed" from {@code internalUpdateSchema} back to the
+     * {@code getSessionFactory} call that runs it, without changing the signature of that
+     * protected method. Set and removed in {@code getSessionFactory}.
+     */
+    private static final ThreadLocal<boolean[]> SCHEMA_UPDATE_FAILED = new ThreadLocal<boolean[]>();
 
     private static final Document formRowDocument;
     static {
@@ -910,6 +992,7 @@ public class FormDataDaoImpl implements FormDataDao {
         formSessionFactoryCache.removeAll();
         formPersistentClassCache.removeAll();
         formSessionFactorySourceCache.clear();
+        formSchemaUpdateFailedKeys.clear();
         formColumnCache.clear();
     }
 
@@ -918,8 +1001,9 @@ public class FormDataDaoImpl implements FormDataDao {
         String tableName = getFormTableName(form);
         formSessionFactoryCache.remove(getSessionFactoryCacheKey(entityName, tableName, null));
         formSessionFactorySourceCache.remove(getSessionFactoryCacheKey(entityName, tableName, null));
+        formSchemaUpdateFailedKeys.remove(getSessionFactoryCacheKey(entityName, tableName, null));
         formPersistentClassCache.remove(getPersistentClassCacheKey(entityName));
-        
+
         // strip table prefix for form column cache
         if (tableName.startsWith(FORM_PREFIX_TABLE_NAME)) {
             tableName = tableName.substring(FORM_PREFIX_TABLE_NAME.length());
@@ -938,6 +1022,7 @@ public class FormDataDaoImpl implements FormDataDao {
         tableName = FormDataDaoImpl.FORM_PREFIX_TABLE_NAME + tableName;
         formSessionFactoryCache.remove(getSessionFactoryCacheKey(tableName, tableName, null));
         formSessionFactorySourceCache.remove(getSessionFactoryCacheKey(tableName, tableName, null));
+        formSchemaUpdateFailedKeys.remove(getSessionFactoryCacheKey(tableName, tableName, null));
         formPersistentClassCache.remove(getPersistentClassCacheKey(tableName));
         clearJoinCache(tableName);
         
@@ -1127,9 +1212,13 @@ public class FormDataDaoImpl implements FormDataDao {
         // Sol independently found the same race against an earlier version of this fix that trusted
         // a same-key lookup without checking whose sf it actually described).
         PersistentClass sfBuiltFromPc = null;
+        // sf's own record, the only one this call may remove when it discards sf: see
+        // removeSessionFactoryProvenance.
+        SessionFactoryProvenance sfProvenance = null;
         if (sf != null) {
             SessionFactoryProvenance provenance = formSessionFactorySourceCache.get(cacheKey);
             if (provenance != null && provenance.sf == sf) {
+                sfProvenance = provenance;
                 sfBuiltFromPc = provenance.pc;
             }
         }
@@ -1138,8 +1227,34 @@ public class FormDataDaoImpl implements FormDataDao {
                 LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form " + entityName + " session factory found in cache");
             }
         }
-            
-        if (actionType == ACTION_TYPE_LOAD) {
+
+        // The DDL of the last build for this key failed (#1980): once its next retry is due (1, 5
+        // and 30 minutes after each failed attempt, then no more; see formSchemaUpdateFailedKeys),
+        // build again, which runs the DDL again, for the store path as well as the load path. Once
+        // per due retry, never in a loop: before it is due, after the retries stopped, or when
+        // another caller has claimed this retry, carry on below exactly as for an unmarked key,
+        // with the cached factory. When retrying, skip the mapping check below: the mapping file
+        // written by that build would pass it, and its "no change" path builds without DDL.
+        // Closed and dropped exactly as for a detected mapping change.
+        boolean retrySchemaUpdate = claimSchemaUpdateRetry(cacheKey);
+        if (retrySchemaUpdate) {
+            if (LogUtil.isDebugEnabled(FormDataDaoImpl.class.getName())) {
+                LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form " + entityName + " schema update failed last time; rebuilding session factory");
+            }
+            if (sf != null && !sf.isClosed()) {
+                sf.close();
+            }
+            sf = null;
+            // Only sf's own record: once sf reports closed, a caller that still holds it can build
+            // the retry's factory and file its record under the key before this line runs.
+            removeSessionFactoryProvenance(cacheKey, sfProvenance);
+            if (actionType == ACTION_TYPE_LOAD) {
+                formPersistentClassCache.remove(getPersistentClassCacheKey(entityName));
+                clearJoinCache(entityName);
+            }
+        }
+
+        if (actionType == ACTION_TYPE_LOAD && !retrySchemaUpdate) {
             // find existing persistent class for comparison
             if (sf != null) {
                 pc = (PersistentClass)formPersistentClassCache.get(getPersistentClassCacheKey(entityName));
@@ -1259,7 +1374,9 @@ public class FormDataDaoImpl implements FormDataDao {
                     // The closed sf's provenance record is now stale; the identity check on the read
                     // side would already ignore it once a NEW sf is cached under this key, but clear
                     // it explicitly rather than leave a record describing a closed factory around.
-                    formSessionFactorySourceCache.remove(cacheKey);
+                    // Only sf's own record: another thread may already have filed the record of the
+                    // factory it built in place of sf (see removeSessionFactoryProvenance).
+                    removeSessionFactoryProvenance(cacheKey, sfProvenance);
                     clearJoinCache(entityName);
                 } else if (metadata != null && sf == null) {
                     //no change, use existing mapping file if session factory not exist
@@ -1289,7 +1406,7 @@ public class FormDataDaoImpl implements FormDataDao {
                     sf.close();
                 }
                 sf = null;
-                formSessionFactorySourceCache.remove(cacheKey);
+                removeSessionFactoryProvenance(cacheKey, sfProvenance);
                 clearJoinCache(entityName);
             }
         }
@@ -1301,6 +1418,32 @@ public class FormDataDaoImpl implements FormDataDao {
             sf = createSessionFactoryWithSingleFlight(entityName, tableName, rowSet, actionType, cacheKey);
         }
         return sf;
+    }
+
+    /**
+     * Removes the provenance record of a cached factory that {@code findSessionFactory} is
+     * discarding, but only while it is still the record filed under {@code cacheKey}.
+     *
+     * <p>A caller can hold a factory that another thread has already closed and replaced: it read
+     * the factory from the cache before the replacement was published (a closed factory stays
+     * cached until then). When such a caller reaches a discard path, the record under the key may
+     * already describe the replacement. Removing it left
+     * the replacement without provenance, so the next caller treated it as unverifiable, closed it
+     * and built it again, with DDL. Under concurrent load one due retry of a failed form-table DDL
+     * ran two or more times this way (#1980).</p>
+     *
+     * <p>The claimant of a due retry is in the same position: it closes the cached factory, and a
+     * caller that holds that factory can see it closed, build the retry's factory and file its
+     * record before the claimant removes the record of the factory it closed.</p>
+     *
+     * @param provenance the record of the factory the caller found, or null if it had none; null
+     *                   removes nothing
+     */
+    private void removeSessionFactoryProvenance(String cacheKey, SessionFactoryProvenance provenance) {
+        if (provenance != null) {
+            // compares by identity: SessionFactoryProvenance does not override equals
+            formSessionFactorySourceCache.remove(cacheKey, provenance);
+        }
     }
 
     /**
@@ -1376,6 +1519,81 @@ public class FormDataDaoImpl implements FormDataDao {
     /** Overridable so tests can drive the timeout paths without a 20s wait. */
     protected int getLockTimeoutSeconds() {
         return FormBuildGuard.DEFAULT_LOCK_TIMEOUT_SECONDS;
+    }
+
+    /**
+     * The clock of the form-table DDL retry backoff (#1980), {@link System#nanoTime()}. Overridable
+     * so tests can move time instead of waiting.
+     */
+    long schemaUpdateRetryClockNanos() {
+        return System.nanoTime();
+    }
+
+    /**
+     * Claims the retry of a failed form-table DDL for {@code cacheKey} (#1980): true when the key
+     * is marked, its retries have not stopped, and the delay of its next retry (see
+     * {@code SCHEMA_UPDATE_RETRY_DELAYS_SECONDS}) has passed since its last failed attempt or its
+     * last claim.
+     *
+     * <p>The claim moves the state's time to now and records the claim, with a compare-and-replace
+     * on the synchronized map. So of several callers that read the same due state only one gets
+     * true; the others find a different state and get false, as does every caller before the
+     * retry is due and after the retries stopped.</p>
+     *
+     * <p>The claim stays recorded until the next failure, or until a success, a clear or an
+     * eviction from the map removes the key's mark: whichever request runs the next failed DDL for
+     * the key counts as this retry, also when the claimant's own build failed before its DDL ran
+     * and the next request rebuilt the factory the claim closed.</p>
+     */
+    boolean claimSchemaUpdateRetry(String cacheKey) {
+        SchemaUpdateRetryState state = formSchemaUpdateFailedKeys.get(cacheKey);
+        if (state == null || state.failedRetries >= SCHEMA_UPDATE_RETRY_DELAYS_SECONDS.length) {
+            return false;
+        }
+        long now = schemaUpdateRetryClockNanos();
+        long delay = TimeUnit.SECONDS.toNanos(SCHEMA_UPDATE_RETRY_DELAYS_SECONDS[state.failedRetries]);
+        if (now - state.lastAttemptNanos < delay) {
+            return false;
+        }
+        return formSchemaUpdateFailedKeys.replace(cacheKey, state,
+                new SchemaUpdateRetryState(now, state.failedRetries, true));
+    }
+
+    /**
+     * Marks {@code cacheKey} after its form-table DDL failed (#1980). A failure that follows a
+     * claimed retry counts as that retry, so the next retry gets the next delay; when it was the
+     * last retry, automatic retries stop and one warning names the table and the profile. Any
+     * other failure, such as the first one or that of a changed mapping, starts the delays again.
+     */
+    private void markSchemaUpdateFailed(String entityName, String cacheKey, Metadata metadata) {
+        long now = schemaUpdateRetryClockNanos();
+        boolean stopped;
+        synchronized (formSchemaUpdateFailedKeys) {
+            SchemaUpdateRetryState previous = formSchemaUpdateFailedKeys.get(cacheKey);
+            int failedRetries = (previous != null && previous.retryClaimed) ? previous.failedRetries + 1 : 0;
+            formSchemaUpdateFailedKeys.put(cacheKey, new SchemaUpdateRetryState(now, failedRetries, false));
+            stopped = failedRetries == SCHEMA_UPDATE_RETRY_DELAYS_SECONDS.length;
+        }
+        if (stopped) {
+            LogUtil.warn(getClass().getName(), "Schema update for form table [" + formTableNameOf(entityName, metadata)
+                    + "] in profile [" + DynamicDataSourceManager.getCurrentProfile() + "] failed again after "
+                    + SCHEMA_UPDATE_RETRY_DELAYS_SECONDS.length + " automatic retries (1, 5 and 30 minutes after each"
+                    + " failed attempt), so it is no longer retried automatically. Saving the form or importing the app"
+                    + " runs it again.");
+        }
+    }
+
+    /** The table {@code entityName} is mapped to in {@code metadata}, or the entity name if that is not known. */
+    private static String formTableNameOf(String entityName, Metadata metadata) {
+        try {
+            PersistentClass binding = metadata.getEntityBinding(entityName);
+            if (binding != null && binding.getTable() != null && binding.getTable().getName() != null) {
+                return binding.getTable().getName();
+            }
+        } catch (RuntimeException e) {
+            // only used to name the table in a log message
+        }
+        return entityName;
     }
     
     /**
@@ -2154,10 +2372,36 @@ public class FormDataDaoImpl implements FormDataDao {
         LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form " + entityName + " session factory created");
 
         if (needUpdate) {
-            // update schema
-            internalUpdateSchema(sf, metadata, entityName);
+            // update schema, and mark the key when the DDL failed so the first request once its next
+            // retry is due runs it again (#1980). The mark is set or cleared before sf is published below.
+            boolean[] schemaUpdateFailed = new boolean[1];
+            boolean[] outerSchemaUpdateFailed = SCHEMA_UPDATE_FAILED.get();
+            SCHEMA_UPDATE_FAILED.set(schemaUpdateFailed);
+            try {
+                internalUpdateSchema(sf, metadata, entityName);
+            } catch (RuntimeException e) {
+                // sf is not cached, so close it; the mapping file written for it stays, so mark the key
+                markSchemaUpdateFailed(entityName, cacheKey, metadata);
+                try {
+                    sf.close();
+                } catch (RuntimeException closeException) {
+                    e.addSuppressed(closeException);
+                }
+                throw e;
+            } finally {
+                if (outerSchemaUpdateFailed != null) {
+                    SCHEMA_UPDATE_FAILED.set(outerSchemaUpdateFailed);
+                } else {
+                    SCHEMA_UPDATE_FAILED.remove();
+                }
+            }
+            if (schemaUpdateFailed[0]) {
+                markSchemaUpdateFailed(entityName, cacheKey, metadata);
+            } else {
+                formSchemaUpdateFailedKeys.remove(cacheKey);
+            }
         }
-        
+
         PersistentClass pc = null;
         if (actionType == ACTION_TYPE_LOAD) {
             pc = metadata.getEntityBinding(entityName);
@@ -2241,22 +2485,89 @@ public class FormDataDaoImpl implements FormDataDao {
             if (!tableExist) {
                 // table does not exist, create it. Use createOnly so Hibernate does NOT issue a DROP first.
                 try {
-                    new SchemaExport().createOnly(EnumSet.of(TargetType.DATABASE), metadata);
-                    LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form [" + entityName + "] schema created");
+                    SchemaExport schemaExport = new SchemaExport();
+                    schemaExport.createOnly(EnumSet.of(TargetType.DATABASE), metadata);
+                    if (!logSchemaErrors(schemaExport.getExceptions(), "Error creating schema for [" + entityName + "]")) {
+                        LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form [" + entityName + "] schema created");
+                    } else {
+                        reportSchemaUpdateFailure();
+                    }
                 } catch (Exception e) {
                     LogUtil.error(getClass().getName(), e, "Error creating schema");
+                    reportSchemaUpdateFailure();
                 }
             } else {
                 // table exists, update it
                 try {
-                    new SchemaUpdate().execute(EnumSet.of(TargetType.DATABASE), metadata);
+                    SchemaUpdate schemaUpdate = new SchemaUpdate();
+                    schemaUpdate.execute(EnumSet.of(TargetType.DATABASE), metadata);
+                    if (!logSchemaErrors(schemaUpdate.getExceptions(), "Error updating schema for [" + entityName + "]")) {
+                        LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form [" + entityName + "] schema updated");
+                    } else {
+                        reportSchemaUpdateFailure();
+                    }
                 } catch (Exception e) {
                     LogUtil.error(getClass().getName(), e, "Error updating schema");
+                    reportSchemaUpdateFailure();
                 }
-                LogUtil.debug(FormDataDaoImpl.class.getName(), "  --- Form [" + entityName + "] schema updated");
             }
         }
     }
+
+    /**
+     * Tells the {@code getSessionFactory} call running this schema update that the DDL failed, so
+     * it marks the factory's cache key and the first request once the next retry is due builds the
+     * factory and runs the DDL again (#1980). Does nothing when no such call is running.
+     */
+    static void reportSchemaUpdateFailure() {
+        boolean[] schemaUpdateFailed = SCHEMA_UPDATE_FAILED.get();
+        if (schemaUpdateFailed != null) {
+            schemaUpdateFailed[0] = true;
+        }
+    }
+
+    /**
+     * Logs the DDL errors that SchemaExport/SchemaUpdate collect instead of throwing or logging
+     * them (halt on error is off), e.g. a failed "alter table ... add column".
+     *
+     * <p>A failed "create index" is logged as a warning and does not count as a failure: an index
+     * the database cannot create, such as one on a form field's TEXT column on MySQL (error 1170),
+     * fails the same way on every retry, and a missing index loses no data. Counting it would mark
+     * the table and rebuild its session factory on every retry.</p>
+     * @param exceptions the collected exceptions
+     * @param message the log message
+     * @return true if there was any error other than a failed "create index"
+     */
+    boolean logSchemaErrors(List<?> exceptions, String message) {
+        if (exceptions == null || exceptions.isEmpty()) {
+            return false;
+        }
+        boolean failed = false;
+        for (Object ex : exceptions) {
+            Throwable t = (Throwable) ex;
+            if (isIndexDdlError(t)) {
+                LogUtil.warn(getClass().getName(), message + ": " + t.getMessage());
+            } else {
+                LogUtil.error(getClass().getName(), t, message + ": " + t.getMessage());
+                failed = true;
+            }
+        }
+        return failed;
+    }
+
+    /**
+     * Whether a collected schema tool error is a failed "create index" statement. Hibernate wraps
+     * each failed statement in a CommandAcceptanceException whose message quotes the DDL.
+     */
+    static boolean isIndexDdlError(Throwable t) {
+        if (!(t instanceof CommandAcceptanceException) || t.getMessage() == null) {
+            return false;
+        }
+        return INDEX_DDL_ERROR.matcher(t.getMessage()).find();
+    }
+
+    private static final Pattern INDEX_DDL_ERROR =
+            Pattern.compile("Error executing DDL \"\\s*create\\s+index\\s", Pattern.CASE_INSENSITIVE);
 
     /**
      * Returns true only when the throwable chain contains a SQLException whose

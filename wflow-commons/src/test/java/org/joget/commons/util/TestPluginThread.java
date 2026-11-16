@@ -2,14 +2,14 @@ package org.joget.commons.util;
 
 import java.lang.reflect.Field;
 import java.util.Map;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class TestPluginThread {
 
-    @After
+    @AfterEach
     public void resetProfile() {
         // HostManager's profile ThreadLocals are inheritable and this JVM fork's
         // thread is reused across tests; don't let the injected profile leak out.
@@ -44,8 +44,7 @@ public class TestPluginThread {
             profileField.setAccessible(true);
             profileField.set(thread, "invalid profile with spaces");
 
-            assertTrue("thread should be registered in ACTIVE_THREADS after construction",
-                    activeThreads.containsKey(thread.getName()));
+            assertTrue(activeThreads.containsKey(thread.getName()), "thread should be registered in ACTIVE_THREADS after construction");
 
             try {
                 thread.run();
@@ -54,8 +53,7 @@ public class TestPluginThread {
                 // HostManager.setCurrentProfile() rejects the injected value
             }
 
-            assertFalse("PluginThread must not leak its ACTIVE_THREADS entry when pre-run setup throws",
-                    activeThreads.containsKey(thread.getName()));
+            assertFalse(activeThreads.containsKey(thread.getName()), "PluginThread must not leak its ACTIVE_THREADS entry when pre-run setup throws");
         } finally {
             activeThreads.remove(thread.getName());
         }
@@ -79,16 +77,14 @@ public class TestPluginThread {
         try {
             thread.setName("AsyncExecutor-" + originalName);
 
-            assertTrue("thread should still be registered under its original constructor-time name",
-                    activeThreads.containsKey(originalName));
+            assertTrue(activeThreads.containsKey(originalName), "thread should still be registered under its original constructor-time name");
 
             thread.run();
 
-            assertFalse("PluginThread must not leak its ACTIVE_THREADS entry under the original name "
-                    + "when the caller renames the thread after construction",
-                    activeThreads.containsKey(originalName));
-            assertFalse("the renamed key must not be left behind in ACTIVE_THREADS either",
-                    activeThreads.containsKey(thread.getName()));
+            assertFalse(activeThreads.containsKey(originalName),
+                    "PluginThread must not leak its ACTIVE_THREADS entry under the original name "
+                    + "when the caller renames the thread after construction");
+            assertFalse(activeThreads.containsKey(thread.getName()), "the renamed key must not be left behind in ACTIVE_THREADS either");
         } finally {
             activeThreads.remove(originalName);
             activeThreads.remove(thread.getName());

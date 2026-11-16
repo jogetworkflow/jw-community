@@ -6,13 +6,12 @@ import org.hibernate.SessionFactory;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.util.AopTestUtils;
 
 /**
@@ -33,7 +32,7 @@ import org.springframework.test.util.AopTestUtils;
  *
  * @see <a href="https://gitlab.joget.org/joget/jw-community/-/issues/2253">#2253</a>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class FormMetadataExtractionStrategyTest {
 
@@ -114,17 +113,18 @@ public class FormMetadataExtractionStrategyTest {
                     .getService(ConfigurationService.class).getSettings();
             Object strategy = settings.get(FormDataDaoImpl.HBM2DDL_JDBC_METADATA_EXTRACTION_STRATEGY);
             checked++;
-            Assert.assertEquals(beanName + " runs hbm2ddl but its BUILT SessionFactory does not have "
+            Assertions.assertEquals("individually",
+                    String.valueOf(strategy),
+                    beanName + " runs hbm2ddl but its BUILT SessionFactory does not have "
                     + FormDataDaoImpl.HBM2DDL_JDBC_METADATA_EXTRACTION_STRATEGY + "=individually in"
                     + " effect. The XML <prop> is present but was lost during bean construction —"
                     + " most likely InMemoryCacheSessionFactoryBean.setHibernateProperties()"
                     + " putAll-ing a cache manager property over it. Startup has silently reverted"
-                    + " to reading the WHOLE database catalog (#2253).",
-                    "individually", String.valueOf(strategy));
+                    + " to reading the WHOLE database catalog (#2253).");
         }
-        Assert.assertTrue("only " + checked + " DDL SessionFactory bean(s) were in this context"
-                + " (skipped:" + skipped + ") — this test would pass without checking anything.",
-                checked >= MIN_BEANS_CHECKED);
+        Assertions.assertTrue(checked >= MIN_BEANS_CHECKED,
+                "only " + checked + " DDL SessionFactory bean(s) were in this context"
+                + " (skipped:" + skipped + ") — this test would pass without checking anything.");
     }
 
     @Test
@@ -136,11 +136,13 @@ public class FormMetadataExtractionStrategyTest {
                 .getService(ConfigurationService.class).getSettings();
         Object strategy = settings.get(FormDataDaoImpl.HBM2DDL_JDBC_METADATA_EXTRACTION_STRATEGY);
 
-        Assert.assertEquals("FormDataDaoImpl.createMetadataSources() must configure "
+        Assertions.assertEquals("individually",
+                String.valueOf(strategy),
+                "FormDataDaoImpl.createMetadataSources() must configure "
                 + FormDataDaoImpl.HBM2DDL_JDBC_METADATA_EXTRACTION_STRATEGY + "=individually."
                 + " Without it every form schema change reads the column metadata of the WHOLE"
                 + " database (#2253): measured at 46,678 rows and ~3.9s per call on a"
-                + " 46,679-column database.", "individually", String.valueOf(strategy));
+                + " 46,679-column database.");
     }
 
     /**
@@ -166,15 +168,18 @@ public class FormMetadataExtractionStrategyTest {
             }
             int ddlBeans = count(xml, "hibernate.hbm2ddl.auto\">update<");
             int pinned = count(xml, FormDataDaoImpl.HBM2DDL_JDBC_METADATA_EXTRACTION_STRATEGY);
-            Assert.assertEquals(resource + " has " + ddlBeans + " SessionFactory bean(s) with"
+            Assertions.assertEquals(ddlBeans,
+                    pinned,
+                    resource + " has " + ddlBeans + " SessionFactory bean(s) with"
                     + " hbm2ddl.auto=update but " + pinned + " with"
                     + " hibernate.hbm2ddl.jdbc_metadata_extraction_strategy. Every bean that runs"
                     + " DDL must pin the strategy, or it silently reverts to reading the whole"
-                    + " catalog on startup (#2253).", ddlBeans, pinned);
+                    + " catalog on startup (#2253).");
         }
-        Assert.assertTrue("only " + checked + " DDL context(s) were on the classpath (skipped:"
+        Assertions.assertTrue(checked >= MIN_CONTEXTS_CHECKED,
+                "only " + checked + " DDL context(s) were on the classpath (skipped:"
                 + skipped + ") — this test would pass without checking anything. Fix the classpath"
-                + " or the DDL_CONTEXTS list.", checked >= MIN_CONTEXTS_CHECKED);
+                + " or the DDL_CONTEXTS list.");
     }
 
     private static String read(String resource) throws Exception {

@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import junit.framework.Assert;
+import org.junit.jupiter.api.Assertions;
 import org.joget.plugin.base.PluginProperty;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Regression test for GitLab issue #2271 Issue 7 (NestedDatalistFormatter): the fix does not
@@ -66,15 +66,14 @@ public class TestDataListSelectionScope {
     @Test
     public void nullOrEmptySelectionIsAlwaysWithinScope() {
         DataList dataList = newDataListWithRows("row1", "row2");
-        Assert.assertTrue(dataList.isSelectionWithinScope(null));
-        Assert.assertTrue(dataList.isSelectionWithinScope(new String[0]));
+        Assertions.assertTrue(dataList.isSelectionWithinScope(null));
+        Assertions.assertTrue(dataList.isSelectionWithinScope(new String[0]));
     }
 
     @Test
     public void selectionMatchingTheListsOwnRowsIsWithinScope() {
         DataList dataList = newDataListWithRows("row1", "row2", "row3");
-        Assert.assertTrue("keys that are genuinely part of this list's own rows must be in scope",
-                dataList.isSelectionWithinScope(new String[]{"row1", "row3"}));
+        Assertions.assertTrue(dataList.isSelectionWithinScope(new String[]{"row1", "row3"}), "keys that are genuinely part of this list's own rows must be in scope");
     }
 
     @Test
@@ -83,9 +82,9 @@ public class TestDataListSelectionScope {
 
         // "attackerRow" is not part of this list's own query result - eg. a record from the same
         // underlying table that this specific list's filter/scope never returned
-        Assert.assertFalse("a key not among this list's own rows must not be in scope, even if "
-                + "some of the other submitted keys are genuine",
-                dataList.isSelectionWithinScope(new String[]{"row1", "attackerRow"}));
+        Assertions.assertFalse(dataList.isSelectionWithinScope(new String[]{"row1", "attackerRow"}),
+                "a key not among this list's own rows must not be in scope, even if "
+                + "some of the other submitted keys are genuine");
     }
 
     /**
@@ -111,19 +110,17 @@ public class TestDataListSelectionScope {
         }
         dataList.setBinder(new FakeBinder(rows));
 
-        Assert.assertTrue("a key that this list genuinely returns must be in scope even when the "
-                + "binder wraps its rows in a DataListRow",
-                dataList.isSelectionWithinScope(new String[]{"row1"}));
-        Assert.assertFalse("a key this list never returned must still be rejected",
-                dataList.isSelectionWithinScope(new String[]{"attackerRow"}));
+        Assertions.assertTrue(dataList.isSelectionWithinScope(new String[]{"row1"}),
+                "a key that this list genuinely returns must be in scope even when the "
+                + "binder wraps its rows in a DataListRow");
+        Assertions.assertFalse(dataList.isSelectionWithinScope(new String[]{"attackerRow"}), "a key this list never returned must still be rejected");
     }
 
     @Test
     public void noBinderFailsClosed() {
         DataList dataList = new DataList();
         dataList.setId("nolist");
-        Assert.assertFalse("with no binder to check against, a non-empty selection must fail closed",
-                dataList.isSelectionWithinScope(new String[]{"row1"}));
+        Assertions.assertFalse(dataList.isSelectionWithinScope(new String[]{"row1"}), "with no binder to check against, a non-empty selection must fail closed");
     }
 
     /** Minimal action stub that only records whether it was invoked. */
@@ -169,11 +166,9 @@ public class TestDataListSelectionScope {
         requestParamMap.put(dataList.getDataListEncodedParamName(DataList.CHECKBOX_PREFIX + "id"), new String[]{"row1"});
         dataList.setRequestParamMap(requestParamMap);
 
-        Assert.assertTrue("row1 is genuinely part of this list, the caller-side scope check must pass",
-                dataList.isSelectionWithinScope(dataList.getSelectedKeys()));
+        Assertions.assertTrue(dataList.isSelectionWithinScope(dataList.getSelectedKeys()), "row1 is genuinely part of this list, the caller-side scope check must pass");
 
         dataList.getActionResult();
-        Assert.assertTrue("a configured action must still dispatch normally for an in-scope key",
-                rowAction.executed);
+        Assertions.assertTrue(rowAction.executed, "a configured action must still dispatch normally for an in-scope key");
     }
 }

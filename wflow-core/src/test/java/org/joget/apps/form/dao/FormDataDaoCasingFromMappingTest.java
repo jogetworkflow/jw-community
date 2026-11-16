@@ -5,21 +5,22 @@ import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.RootClass;
 import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
 import org.joget.apps.form.service.FormUtil;
 import org.joget.commons.util.DynamicDataSourceManager;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import java.util.Arrays;
 import org.hibernate.mapping.Property;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The writable casing must come from the mapping in use, so a save never lands on an insert="false" property. */
 public class FormDataDaoCasingFromMappingTest {
@@ -76,13 +77,13 @@ public class FormDataDaoCasingFromMappingTest {
 
     private MockedStatic<DynamicDataSourceManager> dataSources;
 
-    @Before
+    @BeforeEach
     public void fixedProfile() {
         dataSources = Mockito.mockStatic(DynamicDataSourceManager.class);
         dataSources.when(DynamicDataSourceManager::getCurrentProfile).thenReturn("default");
     }
 
-    @After
+    @AfterEach
     public void releaseProfile() {
         dataSources.close();
     }
@@ -93,7 +94,9 @@ public class FormDataDaoCasingFromMappingTest {
         Mockito.when(component.getProperties()).thenReturn(Arrays.asList(props));
         Property custom = Mockito.mock(Property.class);
         Mockito.when(custom.getValue()).thenReturn(component);
-        PersistentClass pc = Mockito.mock(PersistentClass.class);
+        // PersistentClass is a sealed abstract class in Hibernate 7 and cannot be mocked directly;
+        // mock its concrete permitted subclass RootClass, exactly as FormDataDaoImplTest does.
+        PersistentClass pc = Mockito.mock(RootClass.class);
         Mockito.when(pc.getProperty(FormUtil.PROPERTY_CUSTOM_PROPERTIES)).thenReturn(custom);
         dao.registerSessionFactoryCasing(sf, pc);
     }
@@ -164,7 +167,7 @@ public class FormDataDaoCasingFromMappingTest {
 
         dao.internalSaveOrUpdate(TABLE, TABLE, rows);
 
-        assertTrue("the session (and so the mapping) must be opened before keys are aligned", keyWasStillOriginalWhenOpened[0]);
+        assertTrue(keyWasStillOriginalWhenOpened[0], "the session (and so the mapping) must be opened before keys are aligned");
         Mockito.verify(session).merge(Mockito.eq(TABLE), Mockito.argThat((Object r) -> ((FormRow) r).containsKey("ADDR")));
     }
 

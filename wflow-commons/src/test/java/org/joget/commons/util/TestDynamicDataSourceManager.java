@@ -31,11 +31,11 @@ import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.cache.Cache;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
@@ -207,7 +207,7 @@ public class TestDynamicDataSourceManager {
      * captured and restored regardless of outcome, the way DynamicDataSourceManagerCacheGuardTest
      * captures and restores the same field.
      */
-    @Before
+    @BeforeEach
     public void installStandIns() throws Exception {
         propertiesFactory = new PropertiesFactory() {
             public Properties newProperties() {
@@ -236,7 +236,7 @@ public class TestDynamicDataSourceManager {
         new SecurityUtil().setApplicationContext(context);
     }
 
-    @After
+    @AfterEach
     public void removeStandIns() throws Exception {
         propertiesFactory = null;
         onStore = null;
@@ -431,10 +431,10 @@ public class TestDynamicDataSourceManager {
         String profileName = createProfile(content);
         File file = profileFile(profileName);
 
-        Assert.assertTrue("the profile holds a plain text password, so it has to be rewritten",
-                DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertEquals("a rewrite must not leave a temporary profile behind",
-                0, leftOverTempFiles(file).size());
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName),
+                "the profile holds a plain text password, so it has to be rewritten");
+        Assertions.assertEquals(0,
+                leftOverTempFiles(file).size(), "a rewrite must not leave a temporary profile behind");
         return file;
     }
 
@@ -449,12 +449,12 @@ public class TestDynamicDataSourceManager {
 
         //a profile saved from the UI has always come back without the comments and the key order
         //keyed in by hand, so encrypting one on startup is held to the same expectation
-        Assert.assertFalse(rewritten.contains("staging DB"));
-        Assert.assertFalse(rewritten.contains("keyed in by hand"));
+        Assertions.assertFalse(rewritten.contains("staging DB"));
+        Assertions.assertFalse(rewritten.contains("keyed in by hand"));
 
-        Assert.assertTrue(rewritten.contains("workflowPassword=" + ENVELOPE + "txetnialp" + ENVELOPE + "\n"));
-        Assert.assertTrue(rewritten.contains("workflowDriver=com.mysql.jdbc.Driver\n"));
-        Assert.assertTrue(rewritten.contains("workflowUser=root\n"));
+        Assertions.assertTrue(rewritten.contains("workflowPassword=" + ENVELOPE + "txetnialp" + ENVELOPE + "\n"));
+        Assertions.assertTrue(rewritten.contains("workflowDriver=com.mysql.jdbc.Driver\n"));
+        Assertions.assertTrue(rewritten.contains("workflowUser=root\n"));
     }
 
     @Test
@@ -462,8 +462,8 @@ public class TestDynamicDataSourceManager {
         //without the marker the password is never decrypted again, and the datasource breaks
         File file = rewrite("# a comment\nworkflowUser=root\nworkflowPassword=plaintext\n");
 
-        Assert.assertTrue(read(file).contains("encryption="));
-        Assert.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
+        Assertions.assertTrue(read(file).contains("encryption="));
+        Assertions.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
     @Test
@@ -473,8 +473,8 @@ public class TestDynamicDataSourceManager {
                 + "workflowUser=root\n"
                 + "workflowPassword=plaintext\n");
 
-        Assert.assertEquals("an older salt", loadAsStored(file).getProperty("encryption"));
-        Assert.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
+        Assertions.assertEquals("an older salt", loadAsStored(file).getProperty("encryption"));
+        Assertions.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
     @Test
@@ -483,7 +483,7 @@ public class TestDynamicDataSourceManager {
         //than once is encrypted more than once and never decrypts to what was keyed in
         File file = rewrite("workflowUser=root\nworkflowPassword=plaintext\n");
 
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
@@ -500,10 +500,10 @@ public class TestDynamicDataSourceManager {
                 duringStore.addAll(leftOverTempFiles(file));
             }
         };
-        Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
 
-        Assert.assertEquals("the profile must not be copied anywhere while its password is still "
-                + "plain text, " + duringStore + " was", 0, duringStore.size());
+        Assertions.assertEquals(0, duringStore.size(), "the profile must not be copied anywhere while its password is still "
+                + "plain text, " + duringStore + " was");
     }
 
     @Test
@@ -525,13 +525,13 @@ public class TestDynamicDataSourceManager {
             }
         };
 
-        Assert.assertFalse("nothing was protected, so nothing may be reported as rewritten",
-                DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertArrayEquals("the profile has to be left exactly as it was",
-                original, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals("a profile nothing protects must not be written out in plain text under "
-                + "another name, " + duringStore + " was", 0, duringStore.size());
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName),
+                "nothing was protected, so nothing may be reported as rewritten");
+        Assertions.assertArrayEquals(original,
+                Files.readAllBytes(file.toPath()), "the profile has to be left exactly as it was");
+        Assertions.assertEquals(0, duringStore.size(), "a profile nothing protects must not be written out in plain text under "
+                + "another name, " + duringStore + " was");
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -552,11 +552,11 @@ public class TestDynamicDataSourceManager {
             }
         };
 
-        Assert.assertFalse("a profile somebody else wrote to must not be reported as rewritten",
-                DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertArrayEquals("the save that was asked for has to survive the encryption that "
-                + "was not", theirs, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName),
+                "a profile somebody else wrote to must not be reported as rewritten");
+        Assertions.assertArrayEquals(theirs, Files.readAllBytes(file.toPath()), "the save that was asked for has to survive the encryption that "
+                + "was not");
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -564,12 +564,12 @@ public class TestDynamicDataSourceManager {
         //a second startup must not encrypt the password a first startup already encrypted
         String profileName = createProfile("workflowUser=root\nworkflowPassword=plaintext\n");
         File file = profileFile(profileName);
-        Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
         byte[] encrypted = Files.readAllBytes(file.toPath());
 
-        Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertArrayEquals(encrypted, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertArrayEquals(encrypted, Files.readAllBytes(file.toPath()));
+        Assertions.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
     @Test
@@ -578,9 +578,9 @@ public class TestDynamicDataSourceManager {
         File file = profileFile(profileName);
         byte[] original = Files.readAllBytes(file.toPath());
 
-        Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -596,9 +596,9 @@ public class TestDynamicDataSourceManager {
         File file = profileFile(profileName);
         byte[] original = Files.readAllBytes(file.toPath());
 
-        Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -628,9 +628,9 @@ public class TestDynamicDataSourceManager {
             }
         };
 
-        Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertEquals("root", load(file).getProperty("workflowUser"));
-        Assert.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertEquals("root", load(file).getProperty("workflowUser"));
+        Assertions.assertEquals("plaintext", load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
     @Test
@@ -646,15 +646,15 @@ public class TestDynamicDataSourceManager {
         try {
             Files.createSymbolicLink(link.toPath(), target);
         } catch (IOException | UnsupportedOperationException e) {
-            Assume.assumeNoException("this file system or user cannot create a symbolic link", e);
+            Assumptions.abort("this file system or user cannot create a symbolic link" + ": " + e);
         }
         fixtures.add(link);
 
-        Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertTrue("the profile has to stay a link", Files.isSymbolicLink(link.toPath()));
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertTrue(Files.isSymbolicLink(link.toPath()), "the profile has to stay a link");
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(target.toFile()).getProperty(DynamicDataSourceManager.SECURE_FIELD));
-        Assert.assertEquals(0, leftOverTempFiles(target.toFile()).size());
+        Assertions.assertEquals(0, leftOverTempFiles(target.toFile()).size());
     }
 
     @Test
@@ -663,15 +663,15 @@ public class TestDynamicDataSourceManager {
         //every later change to the profile would no longer reach it
         String profileName = createProfile("workflowUser=root\nworkflowPassword=plaintext\n");
         File file = profileFile(profileName);
-        Assume.assumeNotNull(Files.getFileAttributeView(file.toPath(), PosixFileAttributeView.class));
+        Assumptions.assumeTrue((Files.getFileAttributeView(file.toPath(), PosixFileAttributeView.class)) != null);
         File secondLink = new File(file.getParentFile(), file.getName() + ".link");
         Files.createLink(secondLink.toPath(), file.toPath());
         fixtures.add(secondLink);
         byte[] original = Files.readAllBytes(file.toPath());
 
-        Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -689,22 +689,22 @@ public class TestDynamicDataSourceManager {
             Files.setAttribute(path, "dos:readonly", true);
         }
         try {
-            Assume.assumeFalse("root can write to a read-only file", Files.isWritable(path));
+            Assumptions.assumeFalse(Files.isWritable(path), "root can write to a read-only file");
             byte[] original = Files.readAllBytes(path);
             String account = accountRunningThis(path.getParent());
 
             List<String> warnings = new ArrayList<String>();
             try (MockedStatic<LogUtil> log = recordWarnings(warnings)) {
-                Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+                Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
             }
-            Assert.assertArrayEquals(original, Files.readAllBytes(path));
-            Assert.assertEquals("a read-only profile must not be copied at all",
-                    0, leftOverTempFiles(file).size());
+            Assertions.assertArrayEquals(original, Files.readAllBytes(path));
+            Assertions.assertEquals(0,
+                    leftOverTempFiles(file).size(), "a read-only profile must not be copied at all");
             //the name the process was started under is a bare user name on Windows, or ? for an
             //account missing from the system's list of users, unlike the name every other reason uses
-            Assert.assertEquals(1, warnings.size());
-            Assert.assertTrue(warnings.get(0), warnings.get(0).contains(": it is read-only for " + account + ", which runs this,")
-                    && warnings.get(0).contains("Make it writable for " + account + " to have it encrypted"));
+            Assertions.assertEquals(1, warnings.size());
+            Assertions.assertTrue(warnings.get(0).contains(": it is read-only for " + account + ", which runs this,")
+                    && warnings.get(0).contains("Make it writable for " + account + " to have it encrypted"), warnings.get(0));
         } finally {
             //Windows refuses to delete a read-only file, so it is made writable again for cleanup
             if (posix) {
@@ -725,7 +725,7 @@ public class TestDynamicDataSourceManager {
         String profileName = createProfile("workflowUser=root\nworkflowPassword=plaintext\n");
         File file = profileFile(profileName);
         final Path path = file.toPath().toRealPath();
-        Assume.assumeNotNull(Files.getFileAttributeView(path, PosixFileAttributeView.class));
+        Assumptions.assumeTrue((Files.getFileAttributeView(path, PosixFileAttributeView.class)) != null);
         String account = accountRunningThis(path.getParent());
         byte[] original = Files.readAllBytes(path);
 
@@ -749,14 +749,14 @@ public class TestDynamicDataSourceManager {
         List<String> warnings = new ArrayList<String>();
         try (MockedStatic<LogUtil> log = recordWarnings(warnings);
                 MockedStatic<Files> files = Mockito.mockStatic(Files.class, ownedBySomebodyElse)) {
-            Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+            Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
         }
 
-        Assert.assertArrayEquals(original, Files.readAllBytes(path));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
-        Assert.assertEquals(1, warnings.size());
-        Assert.assertTrue(warnings.get(0), warnings.get(0).contains(": it is owned by somebody-else rather than by " + account + ", which runs this,")
-                && warnings.get(0).contains("Make " + account + " its owner, give it a group " + account + " is a member of, and make it writable for " + account + " to have it encrypted"));
+        Assertions.assertArrayEquals(original, Files.readAllBytes(path));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertEquals(1, warnings.size());
+        Assertions.assertTrue(warnings.get(0).contains(": it is owned by somebody-else rather than by " + account + ", which runs this,")
+                && warnings.get(0).contains("Make " + account + " its owner, give it a group " + account + " is a member of, and make it writable for " + account + " to have it encrypted"), warnings.get(0));
     }
 
     /**
@@ -785,8 +785,8 @@ public class TestDynamicDataSourceManager {
 
         PosixFileAttributeView posixView = Files.getFileAttributeView(path, PosixFileAttributeView.class);
         AclFileAttributeView aclView = Files.getFileAttributeView(path, AclFileAttributeView.class);
-        Assume.assumeTrue("this file system has neither posix ownership nor access control lists",
-                posixView != null || aclView != null);
+        Assumptions.assumeTrue(posixView != null || aclView != null,
+                "this file system has neither posix ownership nor access control lists");
 
         PosixFileAttributes posixBefore = null;
         if (posixView != null) {
@@ -799,21 +799,21 @@ public class TestDynamicDataSourceManager {
             aclBefore = aclView.getAcl();
         }
 
-        Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
 
         if (posixBefore != null) {
             PosixFileAttributes after = Files.readAttributes(path, PosixFileAttributes.class);
-            Assert.assertEquals(posixBefore.owner(), after.owner());
-            Assert.assertEquals(posixBefore.group(), after.group());
-            Assert.assertEquals(PosixFilePermissions.toString(posixBefore.permissions()),
+            Assertions.assertEquals(posixBefore.owner(), after.owner());
+            Assertions.assertEquals(posixBefore.group(), after.group());
+            Assertions.assertEquals(PosixFilePermissions.toString(posixBefore.permissions()),
                     PosixFilePermissions.toString(after.permissions()));
         }
         if (aclBefore != null) {
-            Assert.assertEquals("the access control list has to be carried over, entries granted on "
-                    + "the profile itself included",
-                    aclBefore, Files.getFileAttributeView(path, AclFileAttributeView.class).getAcl());
+            Assertions.assertEquals(aclBefore,
+                    Files.getFileAttributeView(path, AclFileAttributeView.class).getAcl(), "the access control list has to be carried over, entries granted on "
+                    + "the profile itself included");
         }
     }
 
@@ -825,27 +825,27 @@ public class TestDynamicDataSourceManager {
         File file = profileFile(profileName);
         Path path = file.toPath();
         Path tempFile = DynamicDataSourceManager.createProfileTempFile(file);
-        Assert.assertNull("a copy carrying everything over can replace the profile",
-                DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile));
+        Assertions.assertNull(DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile),
+                "a copy carrying everything over can replace the profile");
 
         if (Files.getFileAttributeView(path, PosixFileAttributeView.class) != null) {
             Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-r-----"));
             Files.setPosixFilePermissions(tempFile, PosixFilePermissions.fromString("rw-------"));
             String reason = DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile);
-            Assert.assertNotNull("permissions that were not carried over have to be caught", reason);
-            Assert.assertTrue(reason, reason.contains("permissions"));
-            Assert.assertTrue("the reason has to say what would let the profile be encrypted",
-                    reason.endsWith("to have it encrypted"));
+            Assertions.assertNotNull(reason, "permissions that were not carried over have to be caught");
+            Assertions.assertTrue(reason.contains("permissions"), reason);
+            Assertions.assertTrue(reason.endsWith("to have it encrypted"),
+                    "the reason has to say what would let the profile be encrypted");
         } else if (Files.getFileAttributeView(path, AclFileAttributeView.class) != null) {
             grantExtraAccess(path);
             String reason = DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile);
-            Assert.assertNotNull("an access control list that was not carried over has to be caught", reason);
-            Assert.assertTrue(reason, reason.contains("access control list"));
-            Assert.assertTrue("the reason has to say what would let the profile be encrypted",
-                    reason.contains("Full control of the folder it is in, inheritable to files")
-                    && reason.contains("icacls /setowner") && reason.endsWith("to have it encrypted"));
+            Assertions.assertNotNull(reason, "an access control list that was not carried over has to be caught");
+            Assertions.assertTrue(reason.contains("access control list"), reason);
+            Assertions.assertTrue(reason.contains("Full control of the folder it is in, inheritable to files")
+                    && reason.contains("icacls /setowner") && reason.endsWith("to have it encrypted"),
+                    "the reason has to say what would let the profile be encrypted");
         } else {
-            Assume.assumeTrue("this file system has neither posix ownership nor access control lists", false);
+            Assumptions.assumeTrue(false, "this file system has neither posix ownership nor access control lists");
         }
     }
 
@@ -877,9 +877,9 @@ public class TestDynamicDataSourceManager {
         File file = profileFile(profileName);
         Path path = file.toPath();
         PosixFileAttributeView view = Files.getFileAttributeView(path, PosixFileAttributeView.class);
-        Assume.assumeTrue("this file system has no posix ownership", view != null);
-        Assume.assumeTrue("only root can change the owner or the group of a file to set this up",
-                "root".equals(view.getOwner().getName()));
+        Assumptions.assumeTrue(view != null, "this file system has no posix ownership");
+        Assumptions.assumeTrue("root".equals(view.getOwner().getName()),
+                "only root can change the owner or the group of a file to set this up");
 
         UserPrincipalLookupService lookup = path.getFileSystem().getUserPrincipalLookupService();
         UserPrincipal anotherOwner;
@@ -889,24 +889,24 @@ public class TestDynamicDataSourceManager {
             anotherOwner = null;
         }
         GroupPrincipal anotherGroup = anotherGroup(lookup, view.readAttributes().group(), "nogroup", "nobody", "daemon", "bin");
-        Assume.assumeTrue("this system has no other user or group to hand the copy to",
-                anotherOwner != null && anotherGroup != null);
+        Assumptions.assumeTrue(anotherOwner != null && anotherGroup != null,
+                "this system has no other user or group to hand the copy to");
 
         Path tempFile = DynamicDataSourceManager.createProfileTempFile(file);
         PosixFileAttributeView tempView = Files.getFileAttributeView(tempFile, PosixFileAttributeView.class);
-        Assert.assertNull("a copy carrying everything over can replace the profile",
-                DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile));
+        Assertions.assertNull(DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile),
+                "a copy carrying everything over can replace the profile");
 
         tempView.setOwner(anotherOwner);
         String reason = DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile);
-        Assert.assertNotNull("an owner that was not carried over has to be caught", reason);
-        Assert.assertTrue(reason, reason.contains("owned by") && reason.endsWith("to have it encrypted"));
+        Assertions.assertNotNull(reason, "an owner that was not carried over has to be caught");
+        Assertions.assertTrue(reason.contains("owned by") && reason.endsWith("to have it encrypted"), reason);
 
         tempView.setOwner(view.getOwner());
         tempView.setGroup(anotherGroup);
         reason = DynamicDataSourceManager.getReasonNotReplaceable(path, tempFile);
-        Assert.assertNotNull("a group that was not carried over has to be caught", reason);
-        Assert.assertTrue(reason, reason.contains("its group") && reason.endsWith("to have it encrypted"));
+        Assertions.assertNotNull(reason, "a group that was not carried over has to be caught");
+        Assertions.assertTrue(reason.contains("its group") && reason.endsWith("to have it encrypted"), reason);
     }
 
     @Test
@@ -942,20 +942,20 @@ public class TestDynamicDataSourceManager {
         };
 
         try (MockedStatic<FileChannel> channels = Mockito.mockStatic(FileChannel.class, forceRecorder)) {
-            Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+            Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
         }
 
-        Assert.assertEquals("the rewrite has to be forced to disk, length included, once it holds the "
-                + "encrypted profile and before it replaces the profile",
-                "[metadata=true rewrite=" + ENVELOPE + "txetnialp" + ENVELOPE + " profile=plaintext]",
-                forced.toString());
+        Assertions.assertEquals("[metadata=true rewrite=" + ENVELOPE + "txetnialp" + ENVELOPE + " profile=plaintext]",
+                forced.toString(),
+                "the rewrite has to be forced to disk, length included, once it holds the "
+                + "encrypted profile and before it replaces the profile");
     }
 
     @Test
     public void testRejectsAProfileNameOutsideTheSharedDirectory() throws Exception {
         try {
             DynamicDataSourceManager.encryptProfilePassword("/../../junit-encrypt-outside");
-            Assert.fail("a profile name has to be validated the way every other profile method validates it");
+            Assertions.fail("a profile name has to be validated the way every other profile method validates it");
         } catch (IllegalArgumentException e) {
             //expected
         }
@@ -969,9 +969,9 @@ public class TestDynamicDataSourceManager {
                 + "workflowPassword=plain text with spaces\n");
 
         Properties properties = load(file);
-        Assert.assertEquals("plain text with spaces", properties.getProperty(DynamicDataSourceManager.SECURE_FIELD));
-        Assert.assertEquals("root", properties.getProperty("workflowUser"));
-        Assert.assertEquals("jdbc:mysql://localhost/jwdb?useSSL=false", properties.getProperty("workflowUrl"));
+        Assertions.assertEquals("plain text with spaces", properties.getProperty(DynamicDataSourceManager.SECURE_FIELD));
+        Assertions.assertEquals("root", properties.getProperty("workflowUser"));
+        Assertions.assertEquals("jdbc:mysql://localhost/jwdb?useSSL=false", properties.getProperty("workflowUrl"));
     }
 
     @Test
@@ -982,7 +982,7 @@ public class TestDynamicDataSourceManager {
         File file = rewrite("workflowUser=root\n"
                 + "workflowPassword=\\ lead\\=ing\\:and\\\\back \\t\\u00e9\\u4e2d\n");
 
-        Assert.assertEquals(awkward, load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
+        Assertions.assertEquals(awkward, load(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
     @Test
@@ -993,9 +993,9 @@ public class TestDynamicDataSourceManager {
 
         try {
             DynamicDataSourceManager.verifyProfile(expected, rewritten);
-            Assert.fail("a profile that lost a key has to be rejected");
+            Assertions.fail("a profile that lost a key has to be rejected");
         } catch (IOException e) {
-            Assert.assertTrue(e.getMessage().contains("workflowUser"));
+            Assertions.assertTrue(e.getMessage().contains("workflowUser"));
         }
     }
 
@@ -1004,7 +1004,7 @@ public class TestDynamicDataSourceManager {
         File file = writeProfile("# staging DB, rotate quarterly\nworkflowUser=root\n");
         byte[] original = Files.readAllBytes(file.toPath());
 
-        Assert.assertTrue(DynamicDataSourceManager.isProfileUnchanged(file, original));
+        Assertions.assertTrue(DynamicDataSourceManager.isProfileUnchanged(file, original));
     }
 
     @Test
@@ -1022,7 +1022,7 @@ public class TestDynamicDataSourceManager {
             properties.store(os, "");
         }
 
-        Assert.assertFalse(DynamicDataSourceManager.isProfileUnchanged(file, original));
+        Assertions.assertFalse(DynamicDataSourceManager.isProfileUnchanged(file, original));
     }
 
     @Test
@@ -1034,16 +1034,16 @@ public class TestDynamicDataSourceManager {
         //Properties#load accepts without complaint, so only the bytes tell the two apart
         Files.write(file.toPath(), "workflowUser=root\n".getBytes(StandardCharsets.ISO_8859_1));
 
-        Assert.assertFalse(DynamicDataSourceManager.isProfileUnchanged(file, original));
+        Assertions.assertFalse(DynamicDataSourceManager.isProfileUnchanged(file, original));
     }
 
     @Test
     public void testIsProfileUnchangedRejectsAProfileItCannotRead() throws Exception {
         File file = writeProfile("workflowUser=root\n");
         byte[] original = Files.readAllBytes(file.toPath());
-        Assert.assertTrue(file.delete());
+        Assertions.assertTrue(file.delete());
 
-        Assert.assertFalse(DynamicDataSourceManager.isProfileUnchanged(file, original));
+        Assertions.assertFalse(DynamicDataSourceManager.isProfileUnchanged(file, original));
     }
 
     @Test
@@ -1062,13 +1062,13 @@ public class TestDynamicDataSourceManager {
         Object originalCache = cacheField.get(null);
         cacheField.set(null, closedCache);
         try {
-            Assert.assertTrue("the profile was rewritten, so it must not be reported as unable to be encrypted",
-                    DynamicDataSourceManager.encryptProfilePasswordOnStartup(profileName));
+            Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePasswordOnStartup(profileName),
+                    "the profile was rewritten, so it must not be reported as unable to be encrypted");
         } finally {
             cacheField.set(null, originalCache);
         }
 
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(file).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
@@ -1090,10 +1090,10 @@ public class TestDynamicDataSourceManager {
         File file = profileFile(profileName);
         byte[] original = Files.readAllBytes(file.toPath());
 
-        Assert.assertFalse("a profile that could not be encrypted must not be reported as encrypted",
-                DynamicDataSourceManager.encryptProfilePasswordOnStartup(profileName));
-        Assert.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePasswordOnStartup(profileName),
+                "a profile that could not be encrypted must not be reported as encrypted");
+        Assertions.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -1102,7 +1102,7 @@ public class TestDynamicDataSourceManager {
         //password behind under a second name, and the next startup finds the profile encrypted
         String profileName = createProfile("workflowUser=root\nworkflowPassword=plaintext\n");
         File file = profileFile(profileName);
-        Assert.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
+        Assertions.assertTrue(DynamicDataSourceManager.encryptProfilePassword(profileName));
         byte[] encrypted = Files.readAllBytes(file.toPath());
 
         byte[] plainText = "workflowUser=root\nworkflowPassword=plaintext\n".getBytes(StandardCharsets.ISO_8859_1);
@@ -1124,18 +1124,18 @@ public class TestDynamicDataSourceManager {
         Files.write(orphanLeftOver.toPath(), plainText);
         //named like one, but a folder, which a rewrite never leaves behind
         File folder = new File(file.getParentFile(), file.getName() + "987654321.tmp");
-        Assert.assertTrue(folder.mkdir());
+        Assertions.assertTrue(folder.mkdir());
 
         encryptOnStartup(profileName);
-        Assert.assertArrayEquals(encrypted, Files.readAllBytes(file.toPath()));
-        Assert.assertFalse("a temporary file left behind has to be deleted, the profile already encrypted or not",
-                leftOver.exists());
-        Assert.assertFalse("a temporary file left behind has to be deleted, its profile still there or not",
-                orphanLeftOver.exists());
-        Assert.assertTrue("only a file named the way createProfileTempFile() names one may be deleted",
-                notLeftOver.exists());
-        Assert.assertTrue("only a regular file may be deleted", folder.isDirectory());
-        Assert.assertArrayEquals(plainText, Files.readAllBytes(otherProfile.toPath()));
+        Assertions.assertArrayEquals(encrypted, Files.readAllBytes(file.toPath()));
+        Assertions.assertFalse(leftOver.exists(),
+                "a temporary file left behind has to be deleted, the profile already encrypted or not");
+        Assertions.assertFalse(orphanLeftOver.exists(),
+                "a temporary file left behind has to be deleted, its profile still there or not");
+        Assertions.assertTrue(notLeftOver.exists(),
+                "only a file named the way createProfileTempFile() names one may be deleted");
+        Assertions.assertTrue(folder.isDirectory(), "only a regular file may be deleted");
+        Assertions.assertArrayEquals(plainText, Files.readAllBytes(otherProfile.toPath()));
     }
 
     @Test
@@ -1158,9 +1158,9 @@ public class TestDynamicDataSourceManager {
         };
         encryptOnStartup(countListings, profileNames);
 
-        Assert.assertEquals(1, listings.get());
+        Assertions.assertEquals(1, listings.get());
         for (String profileName : profileNames) {
-            Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+            Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                     loadAsStored(profileFile(profileName)).getProperty(DynamicDataSourceManager.SECURE_FIELD));
         }
     }
@@ -1185,7 +1185,7 @@ public class TestDynamicDataSourceManager {
         try {
             Files.createSymbolicLink(link.toPath(), target);
         } catch (IOException | UnsupportedOperationException e) {
-            Assume.assumeNoException("this file system or user cannot create a symbolic link", e);
+            Assumptions.abort("this file system or user cannot create a symbolic link" + ": " + e);
         }
         fixtures.add(link);
 
@@ -1194,12 +1194,12 @@ public class TestDynamicDataSourceManager {
             encryptOnStartup(profileName);
         }
 
-        Assert.assertEquals(new ArrayList<String>(), warnings);
-        Assert.assertFalse("a temporary file left behind has to be deleted beside the file the profile links to",
-                leftOver.exists());
-        Assert.assertTrue("only a file named the way createProfileTempFile() names one may be deleted",
-                notLeftOver.exists());
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertEquals(new ArrayList<String>(), warnings);
+        Assertions.assertFalse(leftOver.exists(),
+                "a temporary file left behind has to be deleted beside the file the profile links to");
+        Assertions.assertTrue(notLeftOver.exists(),
+                "only a file named the way createProfileTempFile() names one may be deleted");
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(target.toFile()).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
@@ -1225,12 +1225,12 @@ public class TestDynamicDataSourceManager {
         };
 
         try (MockedStatic<Files> files = Mockito.mockStatic(Files.class, deleteAfterCopy)) {
-            Assert.assertFalse("a rewrite whose temporary file is gone must not be reported as encrypted",
-                    DynamicDataSourceManager.encryptProfilePasswordOnStartup(profileName));
+            Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePasswordOnStartup(profileName),
+                    "a rewrite whose temporary file is gone must not be reported as encrypted");
         }
 
-        Assert.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
     }
 
     @Test
@@ -1258,7 +1258,7 @@ public class TestDynamicDataSourceManager {
         };
         encryptOnStartup(recordSteps, profileName);
 
-        Assert.assertEquals(Arrays.asList("sweep", "encrypt"), steps);
+        Assertions.assertEquals(Arrays.asList("sweep", "encrypt"), steps);
     }
 
     @Test
@@ -1280,10 +1280,10 @@ public class TestDynamicDataSourceManager {
             encryptOnStartup(refuseListing, profileName);
         }
 
-        Assert.assertEquals(1, warnings.size());
-        Assert.assertTrue(warnings.get(0), warnings.get(0).startsWith("Unable to look for temporary files left behind in ")
-                && warnings.get(0).endsWith("listing refused"));
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertEquals(1, warnings.size());
+        Assertions.assertTrue(warnings.get(0).startsWith("Unable to look for temporary files left behind in ")
+                && warnings.get(0).endsWith("listing refused"), warnings.get(0));
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(profileFile(profileName)).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
@@ -1302,7 +1302,7 @@ public class TestDynamicDataSourceManager {
         try {
             Files.createSymbolicLink(link.toPath(), target.toPath());
         } catch (IOException | UnsupportedOperationException e) {
-            Assume.assumeNoException("this file system or user cannot create a symbolic link", e);
+            Assumptions.abort("this file system or user cannot create a symbolic link" + ": " + e);
         }
         fixtures.add(link);
 
@@ -1311,11 +1311,11 @@ public class TestDynamicDataSourceManager {
             encryptOnStartup(profileName, otherProfileName);
         }
 
-        Assert.assertEquals(new ArrayList<String>(), warnings);
-        Assert.assertTrue("the file a profile links to must never be deleted as a temporary file", target.isFile());
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertEquals(new ArrayList<String>(), warnings);
+        Assertions.assertTrue(target.isFile(), "the file a profile links to must never be deleted as a temporary file");
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(target).getProperty(DynamicDataSourceManager.SECURE_FIELD));
-        Assert.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
+        Assertions.assertEquals(ENVELOPE + "txetnialp" + ENVELOPE,
                 loadAsStored(otherProfile).getProperty(DynamicDataSourceManager.SECURE_FIELD));
     }
 
@@ -1348,16 +1348,16 @@ public class TestDynamicDataSourceManager {
         List<String> warnings = new ArrayList<String>();
         try (MockedStatic<LogUtil> log = recordWarnings(warnings);
                 MockedStatic<Files> files = Mockito.mockStatic(Files.class, folderNotWritable)) {
-            Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+            Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
         }
 
-        Assert.assertArrayEquals(original, Files.readAllBytes(path));
-        Assert.assertEquals(0, leftOverTempFiles(file).size());
-        Assert.assertEquals(1, warnings.size());
-        Assert.assertTrue(warnings.get(0), warnings.get(0).contains(" cannot create files in the folder it is in, leaving it as it is.")
-                && warnings.get(0).contains(" create files in " + path.getParent() + " to have it encrypted"));
+        Assertions.assertArrayEquals(original, Files.readAllBytes(path));
+        Assertions.assertEquals(0, leftOverTempFiles(file).size());
+        Assertions.assertEquals(1, warnings.size());
+        Assertions.assertTrue(warnings.get(0).contains(" cannot create files in the folder it is in, leaving it as it is.")
+                && warnings.get(0).contains(" create files in " + path.getParent() + " to have it encrypted"), warnings.get(0));
         if (Files.isDirectory(Paths.get("/proc/self"))) {
-            Assert.assertTrue(warnings.get(0), warnings.get(0).contains(": it is read-only for " + account + ", which runs this, and " + account + " cannot create files"));
+            Assertions.assertTrue(warnings.get(0).contains(": it is read-only for " + account + ", which runs this, and " + account + " cannot create files"), warnings.get(0));
         }
     }
 
@@ -1389,12 +1389,12 @@ public class TestDynamicDataSourceManager {
         List<String> warnings = new ArrayList<String>();
         try (MockedStatic<LogUtil> log = recordWarnings(warnings);
                 MockedStatic<Files> files = Mockito.mockStatic(Files.class, onAReadOnlyFileSystem)) {
-            Assert.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
+            Assertions.assertFalse(DynamicDataSourceManager.encryptProfilePassword(profileName));
         }
 
-        Assert.assertArrayEquals(original, Files.readAllBytes(path));
-        Assert.assertEquals(1, warnings.size());
-        Assert.assertTrue(warnings.get(0), warnings.get(0).contains(": it is on a read-only file system, leaving it as it is. Keep it on a file system ")
-                && !warnings.get(0).contains("Make "));
+        Assertions.assertArrayEquals(original, Files.readAllBytes(path));
+        Assertions.assertEquals(1, warnings.size());
+        Assertions.assertTrue(warnings.get(0).contains(": it is on a read-only file system, leaving it as it is. Keep it on a file system ")
+                && !warnings.get(0).contains("Make "), warnings.get(0));
     }
 }

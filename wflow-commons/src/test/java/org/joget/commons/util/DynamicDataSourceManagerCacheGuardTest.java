@@ -3,10 +3,10 @@ package org.joget.commons.util;
 import java.lang.reflect.Field;
 import javax.cache.Cache;
 import javax.cache.CacheManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -55,11 +55,11 @@ public class DynamicDataSourceManagerCacheGuardTest {
 
             Object wired = cacheField.get(null);
 
-            assertTrue("setCacheManager(..) must wrap the raw provider cache in net.sf.ehcache.Cache "
-                            + "so MultiTenantPluginAspect's guards can see it",
-                    wired instanceof net.sf.ehcache.Cache);
-            assertTrue("isManagedCache(..) must recognize the wrapped cache as this class's own",
-                    DynamicDataSourceManager.isManagedCache(wired));
+            assertTrue(wired instanceof net.sf.ehcache.Cache,
+                    "setCacheManager(..) must wrap the raw provider cache in net.sf.ehcache.Cache "
+                            + "so MultiTenantPluginAspect's guards can see it");
+            assertTrue(DynamicDataSourceManager.isManagedCache(wired),
+                    "isManagedCache(..) must recognize the wrapped cache as this class's own");
         } finally {
             profilePropertyManagerField.set(null, originalProfilePropertyManager);
             cacheField.set(null, originalCache);

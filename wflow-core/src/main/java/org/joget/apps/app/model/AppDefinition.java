@@ -3,11 +3,16 @@ package org.joget.apps.app.model;
 import java.util.ArrayList;
 import java.util.Collection;
 import org.hibernate.CacheMode;
+import org.hibernate.FlushMode;
 import org.hibernate.Hibernate;
+import org.hibernate.SessionFactory;
 import org.hibernate.collection.spi.AbstractPersistentCollection;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.joget.apps.app.dao.AppDefCache;
 import org.joget.apps.app.service.AppUtil;
+import org.joget.commons.util.LogUtil;
 import org.simpleframework.xml.Element;
 import org.simpleframework.xml.ElementList;
 import org.simpleframework.xml.Path;
@@ -119,11 +124,12 @@ public class AppDefinition extends AbstractVersionedObject {
      * <p>
      * A list is loaded from the database, not the second-level cache: a clustered (Ignite) cache
      * locks what a transaction reads until the transaction ends, so a load under this lock could
-     * wait for a transaction that is itself waiting for this lock. The cache mode is set on the
-     * list's session: a cached AppDefinition has a session of its own, and any other session is
-     * used by its transaction's thread only (a session is not safe to share across threads anyway),
-     * so no two of these locks set it at the same time. A list whose session is gone loads through
-     * a temporary session, at the default cache mode; a cached AppDefinition's session stays open.
+     * wait for a transaction that is itself waiting for this lock. While the list's session is in
+     * use, the cache mode is set on it: that session is used by its transaction's thread only (a
+     * session is not safe to share across threads anyway), so no two of these locks set it at the
+     * same time. A list whose session is gone, as a cached AppDefinition's is once the transaction
+     * that loaded it has ended, loads through a session opened for that load, which ignores the
+     * second-level cache as well.
      * </p>
      * <p>
      * The load takes a connection while it holds the lock. When the pool is exhausted, the other
@@ -170,20 +176,86 @@ public class AppDefinition extends AbstractVersionedObject {
 
     private <C extends Collection<?>> C initialized(C collection) {
         if (collection instanceof AbstractPersistentCollection && !Hibernate.isInitialized(collection)) {
-            SharedSessionContractImplementor session = ((AbstractPersistentCollection<?>) collection).getSession();
-            CacheMode cacheMode = session != null && session.isOpen() ? session.getCacheMode() : null;
-            if (cacheMode != null) {
+            AbstractPersistentCollection<?> list = (AbstractPersistentCollection<?>) collection;
+            SharedSessionContractImplementor session = list.getSession();
+            if (session != null && session.isOpenOrWaitingForAutoClose() && session.isConnected()) {
+                CacheMode cacheMode = session.getCacheMode();
                 session.setCacheMode(CacheMode.IGNORE);
-            }
-            try {
-                Hibernate.initialize(collection);
-            } finally {
-                if (cacheMode != null) {
+                try {
+                    Hibernate.initialize(collection);
+                } finally {
                     session.setCacheMode(cacheMode);
                 }
+            } else if (!initializedPastTheCache(list)) {
+                Hibernate.initialize(collection);
             }
         }
         return collection;
+    }
+
+    /**
+     * Loads a list whose session is gone through a session opened for the load, with the
+     * second-level cache ignored. Hibernate would load it by itself, but through a stateless
+     * session that reads the second-level cache (see the lock note above).
+     * @return false if there is no session factory to open a session from: nothing was loaded
+     */
+    private static boolean initializedPastTheCache(AbstractPersistentCollection<?> list) {
+        SessionFactoryImplementor factory;
+        try {
+            factory = ((SessionFactory) AppUtil.getApplicationContext().getBean("appSessionFactory")).unwrap(SessionFactoryImplementor.class);
+        } catch (RuntimeException e) {
+            // no application context (a unit test, a tool): Hibernate's own way
+            return false;
+        }
+        SessionImplementor session = (SessionImplementor) factory.openSession();
+        boolean attached = false;
+        boolean loaded = false;
+        try {
+            session.setCacheMode(CacheMode.IGNORE);
+            session.setDefaultReadOnly(true);
+            session.setHibernateFlushMode(FlushMode.MANUAL);
+            // as Hibernate does for its own temporary session: one transaction for the load,
+            // unless the session takes part in a JTA transaction
+            boolean ownTransaction = !session.getTransactionCoordinator().getTransactionCoordinatorBuilder().isJta();
+            if (ownTransaction) {
+                session.beginTransaction();
+            }
+            session.getPersistenceContextInternal().addUninitializedDetachedCollection(
+                    factory.getMappingMetamodel().getCollectionDescriptor(list.getRole()), list);
+            attached = list.setCurrentSession(session);
+            list.forceInitialization();
+            if (ownTransaction) {
+                session.getTransaction().commit();
+            }
+            loaded = true;
+        } finally {
+            try {
+                if (!loaded) {
+                    // a failed load or commit: closing the session does not end its transaction,
+                    // and the connection must not go back to the pool inside one
+                    rollbackQuietly(session);
+                }
+            } finally {
+                try {
+                    if (attached) {
+                        list.unsetSession(session);
+                    }
+                } finally {
+                    session.close();
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void rollbackQuietly(SessionImplementor session) {
+        try {
+            if (session.getTransaction().isActive()) {
+                session.getTransaction().rollback();
+            }
+        } catch (RuntimeException e) {
+            LogUtil.debug(AppDefinition.class.getName(), "Could not roll back a list load: " + e);
+        }
     }
 
     /**

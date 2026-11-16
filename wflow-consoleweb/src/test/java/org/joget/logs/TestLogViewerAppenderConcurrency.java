@@ -10,9 +10,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.joget.commons.util.SecurityUtil;
-import org.junit.AfterClass;
-import org.junit.Test;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Timeout;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Regression coverage for issue #2280's primary finding: an unbounded Guava {@code LoadingCache}
@@ -44,7 +46,7 @@ public class TestLogViewerAppenderConcurrency {
      * Removes the temporary wflow home with every log file and FIFO the tests made in it. Best
      * effort: a rollover still in flight may remove an entry while the walk runs.
      */
-    @AfterClass
+    @AfterAll
     public static void deleteTempHome() {
         try (java.util.stream.Stream<java.nio.file.Path> paths = Files.walk(TEMP_HOME.toPath())) {
             paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
@@ -95,7 +97,7 @@ public class TestLogViewerAppenderConcurrency {
         try {
             Files.createSymbolicLink(link, dir.resolve("target"));
         } catch (java.io.IOException | UnsupportedOperationException e) {
-            org.junit.Assume.assumeNoException("symbolic links cannot be created here", e);
+            Assumptions.abort("symbolic links cannot be created here" + ": " + e);
         } finally {
             Files.deleteIfExists(link);
             Files.delete(dir);
@@ -105,7 +107,7 @@ public class TestLogViewerAppenderConcurrency {
     /** Creates a FIFO at {@code f}, or skips the test on Windows or where mkfifo is unavailable. */
     static void makeFifoOrSkip(File f) throws Exception {
         // An MSYS or Cygwin mkfifo on a Windows PATH succeeds, but Java opens what it makes as a plain file.
-        org.junit.Assume.assumeFalse("needs a POSIX FIFO", System.getProperty("os.name").startsWith("Windows"));
+        Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"), "needs a POSIX FIFO");
         int rc;
         try {
             ProcessBuilder pb = new ProcessBuilder("mkfifo", f.getAbsolutePath());
@@ -114,7 +116,7 @@ public class TestLogViewerAppenderConcurrency {
         } catch (java.io.IOException noMkfifo) {
             rc = -1;
         }
-        org.junit.Assume.assumeTrue("needs mkfifo", rc == 0);
+        Assumptions.assumeTrue(rc == 0, "needs mkfifo");
     }
 
     /** A Writer that only counts close() calls. */
@@ -158,8 +160,8 @@ public class TestLogViewerAppenderConcurrency {
                 && System.currentTimeMillis() < deadline) {
             Thread.sleep(20);
         }
-        assertEquals("close threads left running by earlier tests", 0, LogViewerAppender.fallbackCloseThreads.get());
-        assertEquals("writer I/O left running by earlier tests", 0, pool.getActiveCount() + pool.getQueue().size());
+        assertEquals(0, LogViewerAppender.fallbackCloseThreads.get(), "close threads left running by earlier tests");
+        assertEquals(0, pool.getActiveCount() + pool.getQueue().size(), "writer I/O left running by earlier tests");
     }
 
     /**
@@ -240,7 +242,8 @@ public class TestLogViewerAppenderConcurrency {
      * unmodified) must unblock a concurrent same-key caller within the bounded timeout rather than
      * hanging indefinitely. Load-bearing: hangs (JUnit test timeout) against the pre-fix code.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testStuckSameKeyLoadIsBoundedByTimeout() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "stuckSameKey";
@@ -277,16 +280,17 @@ public class TestLogViewerAppenderConcurrency {
         }
         loaderThread.join(5000);
 
-        assertTrue("follower must have completed (not still blocked)", secondCallMs.get() >= 0);
-        assertTrue("follower's call must be bounded by the writer-open timeout, not the full FIFO hold: took "
-                + secondCallMs.get() + "ms", secondCallMs.get() < 15000);
+        assertTrue(secondCallMs.get() >= 0, "follower must have completed (not still blocked)");
+        assertTrue(secondCallMs.get() < 15000, "follower's call must be bounded by the writer-open timeout, not the full FIFO hold: took "
+                + secondCallMs.get() + "ms");
     }
 
     /**
      * A stuck key must not block an unrelated key's getWriter() call, as getWriter()'s former
      * instance-wide synchronized modifier did.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testStuckKeyDoesNotBlockDifferentKey() throws Exception {
         LogViewerAppender appender = newAppender();
 
@@ -325,9 +329,9 @@ public class TestLogViewerAppenderConcurrency {
         }
         stuckThread.join(15000);
 
-        assertTrue("a different key's getWriter() must not be blocked by a stuck key", observedOtherCallMs >= 0);
-        assertTrue("other-key call should be fast (well under 1s): took " + observedOtherCallMs + "ms",
-                observedOtherCallMs < 1000);
+        assertTrue(observedOtherCallMs >= 0, "a different key's getWriter() must not be blocked by a stuck key");
+        assertTrue(observedOtherCallMs < 1000,
+                "other-key call should be fast (well under 1s): took " + observedOtherCallMs + "ms");
     }
 
     /**
@@ -335,7 +339,8 @@ public class TestLogViewerAppenderConcurrency {
      * writer-open pool cap must be sized comfortably above realistic concurrency, not just above
      * zero.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testConcurrentDistinctKeysAllSucceed() throws Exception {
         LogViewerAppender appender = newAppender();
         int keyCount = 15;
@@ -360,8 +365,8 @@ public class TestLogViewerAppenderConcurrency {
             }
         }
         assertTrue(done.await(20, TimeUnit.SECONDS));
-        assertEquals("every legitimate concurrent call should succeed (no needless pool-cap rejections)",
-                keyCount * threadsPerKey, nonNullWriters.get());
+        assertEquals(keyCount * threadsPerKey,
+                nonNullWriters.get(), "every legitimate concurrent call should succeed (no needless pool-cap rejections)");
     }
 
     /**
@@ -369,39 +374,41 @@ public class TestLogViewerAppenderConcurrency {
      * not block the calling (logging) thread forever. Load-bearing: hangs against the pre-fix
      * code, which called {@code writer.write(...)} directly with no bound at all.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testWriteIsBoundedByTimeout() throws Exception {
         BlockableWriter stuck = new BlockableWriter();
         Thread caller = new Thread(() -> LogViewerAppender.writeBounded(stuck, "some log line"));
         long t0 = System.nanoTime();
         caller.start();
-        assertTrue("write() must have actually been invoked", stuck.entered.await(5, TimeUnit.SECONDS));
+        assertTrue(stuck.entered.await(5, TimeUnit.SECONDS), "write() must have actually been invoked");
         caller.join(15000);
         long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
         stuck.release.countDown();
 
-        assertFalse("calling thread must not still be blocked in write()", caller.isAlive());
-        assertTrue("write() must be bounded by the writer-open timeout, not hang forever: took " + elapsedMs + "ms",
-                elapsedMs < 15000);
+        assertFalse(caller.isAlive(), "calling thread must not still be blocked in write()");
+        assertTrue(elapsedMs < 15000,
+                "write() must be bounded by the writer-open timeout, not hang forever: took " + elapsedMs + "ms");
     }
 
     /**
      * Same as above, for flush(). Load-bearing: hangs against the pre-fix code.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testFlushIsBoundedByTimeout() throws Exception {
         BlockableWriter stuck = new BlockableWriter();
         Thread caller = new Thread(() -> LogViewerAppender.flushBounded(stuck));
         long t0 = System.nanoTime();
         caller.start();
-        assertTrue("flush() must have actually been invoked", stuck.entered.await(5, TimeUnit.SECONDS));
+        assertTrue(stuck.entered.await(5, TimeUnit.SECONDS), "flush() must have actually been invoked");
         caller.join(15000);
         long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
         stuck.release.countDown();
 
-        assertFalse("calling thread must not still be blocked in flush()", caller.isAlive());
-        assertTrue("flush() must be bounded by the writer-open timeout, not hang forever: took " + elapsedMs + "ms",
-                elapsedMs < 15000);
+        assertFalse(caller.isAlive(), "calling thread must not still be blocked in flush()");
+        assertTrue(elapsedMs < 15000,
+                "flush() must be bounded by the writer-open timeout, not hang forever: took " + elapsedMs + "ms");
     }
 
     /**
@@ -415,7 +422,8 @@ public class TestLogViewerAppenderConcurrency {
      * milliseconds) against synchronous dispatch, even though that code was itself already
      * bounded and would not hang the JUnit test outright.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRemovalListenerCloseDoesNotBlockInvalidatingThread() throws Exception {
         LogViewerAppender appender = newAppender();
         BlockableWriter stuck = new BlockableWriter();
@@ -427,13 +435,13 @@ public class TestLogViewerAppenderConcurrency {
         appender.getCache().invalidate(key);
         long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
 
-        assertTrue("close() must have actually been invoked by the (now asynchronously-dispatched) "
-                + "removal listener", stuck.entered.await(5, TimeUnit.SECONDS));
+        assertTrue(stuck.entered.await(5, TimeUnit.SECONDS), "close() must have actually been invoked by the (now asynchronously-dispatched) "
+                + "removal listener");
         stuck.release.countDown();
 
-        assertTrue("invalidate() must return near-instantly -- the removal listener dispatch must not "
-                + "wait for the (possibly slow) close() to finish: took " + elapsedMs + "ms",
-                elapsedMs < 3000);
+        assertTrue(elapsedMs < 3000,
+                "invalidate() must return near-instantly -- the removal listener dispatch must not "
+                + "wait for the (possibly slow) close() to finish: took " + elapsedMs + "ms");
     }
 
     /**
@@ -447,7 +455,8 @@ public class TestLogViewerAppenderConcurrency {
      * thread pool and has no reason to win the race with the very next line running synchronously
      * on the calling thread -- the rolling file reliably already exists by the time close() runs.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverClosesWriterBeforeRenaming() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "rolloverOrderKey";
@@ -509,18 +518,18 @@ public class TestLogViewerAppenderConcurrency {
 
         appender.rollOver(appId);
 
-        assertTrue("writer must actually be closed as part of rollover", closed.await(15, TimeUnit.SECONDS));
+        assertTrue(closed.await(15, TimeUnit.SECONDS), "writer must actually be closed as part of rollover");
         long deadline = System.currentTimeMillis() + 5000;
         while (!rollingFile.exists() && System.currentTimeMillis() < deadline) {
             Thread.sleep(20);
         }
 
-        assertTrue("close() must have been invoked by rollOver()", closeObserved.get());
-        assertTrue("close() must complete BEFORE the rename -- observed the rolling file already "
+        assertTrue(closeObserved.get(), "close() must have been invoked by rollOver()");
+        assertTrue(closedBeforeRename.get(), "close() must complete BEFORE the rename -- observed the rolling file already "
                 + "existing at close()-time, meaning a replacement writer could have been opened "
-                + "for the pre-rename filename in that window", closedBeforeRename.get());
-        assertTrue("file must actually have been renamed to the .rolling extension", rollingFile.exists());
-        assertFalse("original filename must no longer exist after rollover", currentFile.exists());
+                + "for the pre-rename filename in that window");
+        assertTrue(rollingFile.exists(), "file must actually have been renamed to the .rolling extension");
+        assertFalse(currentFile.exists(), "original filename must no longer exist after rollover");
     }
 
     /**
@@ -529,7 +538,8 @@ public class TestLogViewerAppenderConcurrency {
      * is not reported, and the line used to be lost. Load-bearing: against that code the line
      * never reaches the log file.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLineIsNotLostWhenRolloverClosesItsWriter() throws Exception {
         final LogViewerAppender appender = LogViewerAppender.createAppender("TEST", null,
                 org.apache.logging.log4j.core.layout.PatternLayout.newBuilder().withPattern("%m%n").build());
@@ -567,7 +577,7 @@ public class TestLogViewerAppenderConcurrency {
                 if (rolledOver.compareAndSet(false, true)) {
                     appender.getCache().asMap().remove(filename, closedByRollover);
                     appender.liveWriters.remove(filename, closedByRollover);
-                    assertTrue("the rollover close must finish", appender.closeBounded(closedByRollover));
+                    assertTrue(appender.closeBounded(closedByRollover), "the rollover close must finish");
                 }
             }
 
@@ -594,14 +604,14 @@ public class TestLogViewerAppenderConcurrency {
                     .setMessage(message)
                     .build());
 
-            assertTrue("the rollover must have run between taking the writer and writing", rolledOver.get());
-            assertEquals("the closed writer must be written to once", 1, writes.get());
-            assertTrue("the rollover must have closed the writer", closed.get());
+            assertTrue(rolledOver.get(), "the rollover must have run between taking the writer and writing");
+            assertEquals(1, writes.get(), "the closed writer must be written to once");
+            assertTrue(closed.get(), "the rollover must have closed the writer");
             // No file at all when the line was dropped: no replacement writer was opened.
             String content = logFile.exists()
                     ? new String(Files.readAllBytes(logFile.toPath()), java.nio.charset.StandardCharsets.UTF_8) : "";
-            assertTrue("the line must reach the log through the writer that replaced the closed one",
-                    content.contains(line));
+            assertTrue(content.contains(line),
+                    "the line must reach the log through the writer that replaced the closed one");
         } finally {
             LogViewerAppender.startLogging = wasLogging;
             appender.reset();
@@ -620,7 +630,8 @@ public class TestLogViewerAppenderConcurrency {
      * invalidateAll()-only code, {@code reset()} returns near-instantly while the stuck writer is
      * still blocked inside {@code close()} on a separate dispatched thread.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testResetDrainsWriterClosesSynchronously() throws Exception {
         LogViewerAppender appender = newAppender();
         BlockableWriter stuck = new BlockableWriter();
@@ -630,17 +641,17 @@ public class TestLogViewerAppenderConcurrency {
         Thread resetThread = new Thread(() -> appender.reset(), "reset-caller");
         resetThread.start();
 
-        assertTrue("close() must have actually been invoked as part of reset()'s drain",
-                stuck.entered.await(5, TimeUnit.SECONDS));
+        assertTrue(stuck.entered.await(5, TimeUnit.SECONDS),
+                "close() must have actually been invoked as part of reset()'s drain");
         // reset() must still be blocked here, waiting on the still-in-progress close().
-        assertTrue("reset() must not have returned yet -- it must wait for close() to finish",
-                resetThread.isAlive());
+        assertTrue(resetThread.isAlive(),
+                "reset() must not have returned yet -- it must wait for close() to finish");
 
         stuck.release.countDown();
         resetThread.join(15000);
 
-        assertFalse("reset() must have returned once close() actually completed", resetThread.isAlive());
-        assertTrue("writer's close() must have been fully invoked", stuck.closeCalled);
+        assertFalse(resetThread.isAlive(), "reset() must have returned once close() actually completed");
+        assertTrue(stuck.closeCalled, "writer's close() must have been fully invoked");
     }
 
     /**
@@ -650,7 +661,8 @@ public class TestLogViewerAppenderConcurrency {
      * just-rolled .rolling file. Load-bearing: against that code the second writer put in the
      * cache below is closed by a duplicate rollover.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverIsNotQueuedAgainWhileOneIsPending() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "rolloverDuplicateKey";
@@ -661,8 +673,8 @@ public class TestLogViewerAppenderConcurrency {
         BlockableWriter first = new BlockableWriter();
         appender.getCache().put(filename, first);
         appender.rollOver(appId);
-        assertTrue("the rollover must have started closing the current writer",
-                first.entered.await(5, TimeUnit.SECONDS));
+        assertTrue(first.entered.await(5, TimeUnit.SECONDS),
+                "the rollover must have started closing the current writer");
 
         // The rollover is now stuck in close(), before its rename: the file is still oversized.
         CountingWriter second = new CountingWriter();
@@ -677,14 +689,14 @@ public class TestLogViewerAppenderConcurrency {
         while (!rollingFile.exists() && System.currentTimeMillis() < deadline) {
             Thread.sleep(20);
         }
-        assertTrue("the first rollover must have renamed the file", rollingFile.exists());
+        assertTrue(rollingFile.exists(), "the first rollover must have renamed the file");
         Thread.sleep(500); // give any duplicate rollover time to run
 
-        assertEquals("no second rollover may close the writer opened after the first one",
-                0, second.closeCount.get());
+        assertEquals(0,
+                second.closeCount.get(), "no second rollover may close the writer opened after the first one");
         assertSame(second, appender.getCache().getIfPresent(filename));
-        assertTrue("the rolled log must still be the full oversized file",
-                rollingFile.length() >= LogViewerAppender.MAX_FILESIZE);
+        assertTrue(rollingFile.length() >= LogViewerAppender.MAX_FILESIZE,
+                "the rolled log must still be the full oversized file");
     }
 
     /**
@@ -692,7 +704,8 @@ public class TestLogViewerAppenderConcurrency {
      * thread; for the console log that string is shared by every tenant, so one stalled mount
      * stalled all logging. Load-bearing: against that code this call waits for the held monitor.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverDoesNotTakeSharedLockOnLoggingThread() throws Exception {
         LogViewerAppender appender = newAppender();
         final String appId = "rolloverInternLockKey";
@@ -717,7 +730,7 @@ public class TestLogViewerAppenderConcurrency {
         releaseHolder.countDown();
         holder.join(5000);
         caller.join(5000);
-        assertFalse("rollOver() must not wait on a lock another logging thread holds", blocked);
+        assertFalse(blocked, "rollOver() must not wait on a lock another logging thread holds");
     }
 
     /**
@@ -726,7 +739,8 @@ public class TestLogViewerAppenderConcurrency {
      * stuck close delayed every tenant's closes and rollovers. Load-bearing: against that pool the
      * second task never starts while the first is blocked.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRemovalDispatchRunsTasksConcurrently() throws Exception {
         CountDownLatch started = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
@@ -741,7 +755,7 @@ public class TestLogViewerAppenderConcurrency {
         LogViewerAppender.removalDispatchExecutor().submit(task);
         boolean bothStarted = started.await(5, TimeUnit.SECONDS);
         release.countDown();
-        assertTrue("two dispatched tasks must be able to run at the same time", bothStarted);
+        assertTrue(bothStarted, "two dispatched tasks must be able to run at the same time");
     }
 
     /**
@@ -749,7 +763,8 @@ public class TestLogViewerAppenderConcurrency {
      * listener's close again; with more than one dispatch thread the footer could be written twice.
      * Load-bearing: against the earlier closeBounded() the writer is closed twice.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testCloseBoundedClosesEachWriterOnce() throws Exception {
         LogViewerAppender appender = newAppender();
         CountingWriter writer = new CountingWriter();
@@ -764,7 +779,8 @@ public class TestLogViewerAppenderConcurrency {
      * was stuck. Load-bearing: against that code the second write below is submitted and waits out
      * the full timeout again.
      */
-    @Test(timeout = 40000)
+    @Test
+    @Timeout(value = 40, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testTimedOutWriteIsNotRetriedWhileStillStuck() throws Exception {
         UninterruptibleWriter writer = new UninterruptibleWriter();
         try {
@@ -776,9 +792,9 @@ public class TestLogViewerAppenderConcurrency {
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
 
             assertFalse(written);
-            assertTrue("a write behind a still-stuck one must be skipped at once, took " + elapsedMs + "ms",
-                    elapsedMs < 1000);
-            assertEquals("only the first write may have reached the writer", 1, writer.writeCount.get());
+            assertTrue(elapsedMs < 1000,
+                    "a write behind a still-stuck one must be skipped at once, took " + elapsedMs + "ms");
+            assertEquals(1, writer.writeCount.get(), "only the first write may have reached the writer");
         } finally {
             writer.release.countDown();
         }
@@ -791,7 +807,8 @@ public class TestLogViewerAppenderConcurrency {
      * reader appears. Load-bearing: against that code the retry blocks for the full timeout again,
      * and the reader below never sees end-of-file because the opened writer is never closed.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testTimedOutOpenClosesItsWriterAndIsNotRetriedWhileStuck() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "stuckOpenFdKey";
@@ -800,7 +817,7 @@ public class TestLogViewerAppenderConcurrency {
         f.getParentFile().mkdirs();
         makeFifoOrSkip(f);
 
-        assertNull("the first open must time out", appender.getWriter(appId));
+        assertNull(appender.getWriter(appId), "the first open must time out");
         LogViewerAppender.openUnhealthyUntil.remove(filename); // cooldown over
 
         long t0 = System.nanoTime();
@@ -824,9 +841,9 @@ public class TestLogViewerAppenderConcurrency {
         reader.join(10000);
 
         assertNull(retried);
-        assertTrue("an open behind a still-stuck one must be skipped at once, took " + retryMs + "ms",
-                retryMs < 1000);
-        assertTrue("the timed-out open must close the writer it eventually opened", sawEof.get());
+        assertTrue(retryMs < 1000,
+                "an open behind a still-stuck one must be skipped at once, took " + retryMs + "ms");
+        assertTrue(sawEof.get(), "the timed-out open must close the writer it eventually opened");
     }
 
     /**
@@ -836,10 +853,11 @@ public class TestLogViewerAppenderConcurrency {
      * against an expiring map the type check fails, and without the removal on return the record
      * stays.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testStuckOpenIsRememberedUntilItReturns() throws Exception {
-        assertTrue("stuckOpens must not expire its entries",
-                LogViewerAppender.stuckOpens instanceof java.util.concurrent.ConcurrentHashMap);
+        assertTrue(LogViewerAppender.stuckOpens instanceof java.util.concurrent.ConcurrentHashMap,
+                "stuckOpens must not expire its entries");
         LogViewerAppender appender = newAppender();
         String appId = "stuckOpenRememberedKey";
         String filename = LogViewerAppender.getFileName(appId, null);
@@ -847,9 +865,9 @@ public class TestLogViewerAppenderConcurrency {
         f.getParentFile().mkdirs();
         makeFifoOrSkip(f);
 
-        assertNull("the open must time out", appender.getWriter(appId));
-        assertTrue("a timed-out open that is still blocked must be recorded",
-                LogViewerAppender.stuckOpens.containsKey(filename));
+        assertNull(appender.getWriter(appId), "the open must time out");
+        assertTrue(LogViewerAppender.stuckOpens.containsKey(filename),
+                "a timed-out open that is still blocked must be recorded");
 
         // Opening the read end lets the stuck open finish; it then closes the writer it opened.
         try (FileInputStream in = new FileInputStream(f)) {
@@ -858,7 +876,7 @@ public class TestLogViewerAppenderConcurrency {
                 Thread.sleep(20);
             }
         }
-        assertFalse("the record must go when the open returns", LogViewerAppender.stuckOpens.containsKey(filename));
+        assertFalse(LogViewerAppender.stuckOpens.containsKey(filename), "the record must go when the open returns");
     }
 
     /**
@@ -867,7 +885,8 @@ public class TestLogViewerAppenderConcurrency {
      * event waits the full timeout again. Load-bearing: without the cooldown the second call below
      * waits the full timeout too.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLockTimeoutStartsCooldown() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "rolloverLockCooldownKey";
@@ -888,13 +907,13 @@ public class TestLogViewerAppenderConcurrency {
         holder.start();
         try {
             assertTrue(held.await(5, TimeUnit.SECONDS));
-            assertNull("the first load must give up on the held lock", appender.getWriter(appId));
+            assertNull(appender.getWriter(appId), "the first load must give up on the held lock");
 
             long t0 = System.nanoTime();
             assertNull(appender.getWriter(appId));
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
-            assertTrue("a load during the cooldown must not wait for the lock again, took " + elapsedMs + "ms",
-                    elapsedMs < 1000);
+            assertTrue(elapsedMs < 1000,
+                    "a load during the cooldown must not wait for the lock again, took " + elapsedMs + "ms");
         } finally {
             releaseHolder.countDown();
             holder.join(5000);
@@ -907,7 +926,8 @@ public class TestLogViewerAppenderConcurrency {
      * afterwards kept writing into .rolling. Models the end state: a cached writer that is not the
      * loader's live writer for its file. Load-bearing: the earlier getWriter() returns it as is.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testCachedWriterThatIsNoLongerLiveIsReplaced() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "staleCachedWriterKey";
@@ -919,8 +939,8 @@ public class TestLogViewerAppenderConcurrency {
 
         Writer writer = appender.getWriter(appId);
         assertNotNull(writer);
-        assertNotSame("a writer stored after its file was rolled over must not be used", stale, writer);
-        assertSame("the replacement must be the cached writer from now on", writer, appender.getWriter(appId));
+        assertNotSame(stale, writer, "a writer stored after its file was rolled over must not be used");
+        assertSame(writer, appender.getWriter(appId), "the replacement must be the cached writer from now on");
     }
 
     /**
@@ -929,7 +949,8 @@ public class TestLogViewerAppenderConcurrency {
      * while the first close was still running. Load-bearing: against that code the second call
      * below returns while the first close is still blocked.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testSecondCloseWaitsForTheFirstToFinish() throws Exception {
         LogViewerAppender appender = newAppender();
         BlockableWriter writer = new BlockableWriter();
@@ -945,7 +966,7 @@ public class TestLogViewerAppenderConcurrency {
         writer.release.countDown();
         first.join(5000);
         second.join(5000);
-        assertFalse("a second close must wait until the first one has finished", secondReturnedEarly);
+        assertFalse(secondReturnedEarly, "a second close must wait until the first one has finished");
         assertFalse(second.isAlive());
     }
 
@@ -954,7 +975,8 @@ public class TestLogViewerAppenderConcurrency {
      * notification and the writer was never closed. Load-bearing: against that wrapper the writer
      * below is never closed.
      */
-    @Test(timeout = 90000)
+    @Test
+    @Timeout(value = 90, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRemovalCloseRunsEvenWhenDispatchQueueIsFull() throws Exception {
         LogViewerAppender appender = newAppender();
         awaitRemovalDispatchIdle();
@@ -973,7 +995,7 @@ public class TestLogViewerAppenderConcurrency {
             while (writer.closeCount.get() == 0 && System.currentTimeMillis() < deadline) {
                 Thread.sleep(20);
             }
-            assertEquals("the evicted writer must still be closed", 1, writer.closeCount.get());
+            assertEquals(1, writer.closeCount.get(), "the evicted writer must still be closed");
         } finally {
             release.countDown();
         }
@@ -984,7 +1006,8 @@ public class TestLogViewerAppenderConcurrency {
      * of its own before the first timeout was recorded. Load-bearing: against that code all five
      * writes below reach the writer at the same time.
      */
-    @Test(timeout = 40000)
+    @Test
+    @Timeout(value = 40, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testConcurrentWritesToOneStuckWriterUseOnePoolThread() throws Exception {
         UninterruptibleWriter writer = new UninterruptibleWriter();
         Thread[] writers = new Thread[5];
@@ -994,7 +1017,7 @@ public class TestLogViewerAppenderConcurrency {
                 writers[i].start();
             }
             Thread.sleep(1000);
-            assertEquals("only one pool thread may be tied up by a stuck writer", 1, writer.arrivals.get());
+            assertEquals(1, writer.arrivals.get(), "only one pool thread may be tied up by a stuck writer");
         } finally {
             writer.release.countDown();
             for (Thread t : writers) {
@@ -1008,7 +1031,8 @@ public class TestLogViewerAppenderConcurrency {
      * could starve every other tenant's rollovers and closes. Load-bearing: against that code this
      * rollover waits behind the blocked dispatch threads and never happens.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverIsNotStarvedByBusyRemovalDispatch() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "rolloverOwnPoolKey";
@@ -1036,7 +1060,7 @@ public class TestLogViewerAppenderConcurrency {
             while (!rollingFile.exists() && System.currentTimeMillis() < deadline) {
                 Thread.sleep(20);
             }
-            assertTrue("rollover must run while every removal dispatch thread is busy", rollingFile.exists());
+            assertTrue(rollingFile.exists(), "rollover must run while every removal dispatch thread is busy");
         } finally {
             release.countDown();
         }
@@ -1046,7 +1070,8 @@ public class TestLogViewerAppenderConcurrency {
      * A log event arriving while reset() runs used to open a writer into a cache nothing reads or
      * closes any more. Load-bearing: against that code getWriter() still opens one.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testStoppedAppenderOpensNoWriters() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "stoppedAppenderKey";
@@ -1062,7 +1087,8 @@ public class TestLogViewerAppenderConcurrency {
      * time while holding the file's lock. A rollover whose close did not finish must also leave
      * the file in place (the old writer may still be writing) and retry later.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverWaitsForATimedOutCloseOnlyOnce() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "rolloverSingleCloseWaitKey";
@@ -1099,10 +1125,10 @@ public class TestLogViewerAppenderConcurrency {
                 Thread.sleep(20);
             }
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
-            assertTrue("rollover must wait for a stuck close only once (timeout " + timeoutMs + "ms), took "
-                    + elapsedMs + "ms", elapsedMs < timeoutMs * 3 / 2);
-            assertFalse("the file must not be renamed while the old writer's close is still running",
-                    rollingFile.exists());
+            assertTrue(elapsedMs < timeoutMs * 3 / 2, "rollover must wait for a stuck close only once (timeout " + timeoutMs + "ms), took "
+                    + elapsedMs + "ms");
+            assertFalse(rollingFile.exists(),
+                    "the file must not be renamed while the old writer's close is still running");
 
             // Once the close finishes, a later log event rolls the file over.
             release.countDown();
@@ -1112,7 +1138,7 @@ public class TestLogViewerAppenderConcurrency {
             while (!rollingFile.exists() && System.currentTimeMillis() < deadline) {
                 Thread.sleep(20);
             }
-            assertTrue("the retried rollover must rename the file", rollingFile.exists());
+            assertTrue(rollingFile.exists(), "the retried rollover must rename the file");
         } finally {
             release.countDown();
         }
@@ -1125,7 +1151,8 @@ public class TestLogViewerAppenderConcurrency {
      * every later file operation for other tenants fail the security check. Load-bearing: against
      * that code each worker below sees the creating thread's value.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testWorkerThreadsDoNotInheritThreadLocals() throws Exception {
         final InheritableThreadLocal<String> tenantContext = new InheritableThreadLocal<>();
         tenantContext.set("tenant-a");
@@ -1139,7 +1166,7 @@ public class TestLogViewerAppenderConcurrency {
                 Thread worker = factory.newThread(() -> seen.set(tenantContext.get()));
                 worker.start();
                 worker.join(5000);
-                assertNull("worker " + worker.getName() + " must not inherit the creating thread's context", seen.get());
+                assertNull(seen.get(), "worker " + worker.getName() + " must not inherit the creating thread's context");
             }
         } finally {
             tenantContext.remove();
@@ -1151,7 +1178,8 @@ public class TestLogViewerAppenderConcurrency {
      * pull-push lock") used to lose that line, because every bounded wait threw at once on an
      * interrupted thread. Load-bearing: against that code both calls below fail.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testInterruptedCallerStillLogs() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "interruptedCallerKey";
@@ -1168,10 +1196,10 @@ public class TestLogViewerAppenderConcurrency {
         } finally {
             stillInterrupted = Thread.interrupted();
         }
-        assertTrue("an interrupted caller's line must still be written", written);
+        assertTrue(written, "an interrupted caller's line must still be written");
         assertEquals("line", target.toString());
-        assertNotNull("an interrupted caller must still get a writer", opened);
-        assertTrue("the caller's interrupt status must be preserved", stillInterrupted);
+        assertNotNull(opened, "an interrupted caller must still get a writer");
+        assertTrue(stillInterrupted, "the caller's interrupt status must be preserved");
     }
 
     /**
@@ -1179,14 +1207,15 @@ public class TestLogViewerAppenderConcurrency {
      * from the current app definition, which tenant code can set -- so a script could grow this
      * node-wide map without limit. Load-bearing: against that code it holds every name.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverTimestampsAreBounded() throws Exception {
         LogViewerAppender appender = newAppender();
         for (int i = 0; i < 12000; i++) {
             appender.rollOver("boundedRolloverKey" + i);
         }
         long size = LogViewerAppender.lastRolloverCheck.size();
-        assertTrue("rollover timestamps must stay bounded, held " + size, size <= 10000);
+        assertTrue(size <= 10000, "rollover timestamps must stay bounded, held " + size);
     }
 
     /**
@@ -1194,7 +1223,8 @@ public class TestLogViewerAppenderConcurrency {
      * writer forever, because reset()'s stopped flag was never cleared. Load-bearing: against that
      * code getWriter() returns null after the restart.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRestartedAppenderOpensWritersAgain() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "restartedAppenderKey";
@@ -1208,7 +1238,8 @@ public class TestLogViewerAppenderConcurrency {
      * With every dispatch thread busy and its queue full, each further eviction started a new
      * close thread with no cap. Load-bearing: against that code twenty evictions start twenty.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testOverflowCloseThreadsAreCapped() throws Exception {
         LogViewerAppender appender = newAppender();
         awaitRemovalDispatchIdle();
@@ -1232,8 +1263,8 @@ public class TestLogViewerAppenderConcurrency {
                     fallbackThreads++;
                 }
             }
-            assertTrue("overflow close threads must be capped, found " + fallbackThreads,
-                    fallbackThreads <= LogViewerAppender.REMOVAL_DISPATCH_THREADS);
+            assertTrue(fallbackThreads <= LogViewerAppender.REMOVAL_DISPATCH_THREADS,
+                    "overflow close threads must be capped, found " + fallbackThreads);
         } finally {
             release.countDown();
         }
@@ -1243,7 +1274,8 @@ public class TestLogViewerAppenderConcurrency {
      * A failing write (disk full, permission denied) used to be swallowed without any message,
      * where the original appender printed it. Load-bearing: against that code nothing is printed.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testWriteFailureIsReported() throws Exception {
         try {
             java.lang.reflect.Field last = LogViewerAppender.class.getDeclaredField("lastWriteErrorReport");
@@ -1274,7 +1306,7 @@ public class TestLogViewerAppenderConcurrency {
         } finally {
             System.setErr(originalErr);
         }
-        assertTrue("a failed write must be reported", captured.toString().contains("disk full (test)"));
+        assertTrue(captured.toString().contains("disk full (test)"), "a failed write must be reported");
     }
 
     /**
@@ -1282,7 +1314,8 @@ public class TestLogViewerAppenderConcurrency {
      * saturation message's rate limiter, so a saturation message printed in the same window hid
      * it. Load-bearing: against that code nothing is printed below.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testCloseCapWarningIsNotHiddenBySaturationMessage() throws Exception {
         LogViewerAppender appender = newAppender();
         awaitRemovalDispatchIdle();
@@ -1315,7 +1348,7 @@ public class TestLogViewerAppenderConcurrency {
             System.setErr(originalErr);
             release.countDown();
         }
-        assertTrue("the close-threads warning must be printed", captured.toString().contains("close threads saturated"));
+        assertTrue(captured.toString().contains("close threads saturated"), "the close-threads warning must be printed");
     }
 
     /**
@@ -1326,7 +1359,7 @@ public class TestLogViewerAppenderConcurrency {
     public void testPoolsAndLocksAreNotExposed() throws Exception {
         for (String name : new String[] {"writerOpenExecutor", "removalDispatchExecutor", "rolloverExecutor", "filenameLocks"}) {
             java.lang.reflect.Field field = LogViewerAppender.class.getDeclaredField(name);
-            assertTrue(name + " must be private", java.lang.reflect.Modifier.isPrivate(field.getModifiers()));
+            assertTrue(java.lang.reflect.Modifier.isPrivate(field.getModifiers()), name + " must be private");
         }
     }
 
@@ -1336,7 +1369,8 @@ public class TestLogViewerAppenderConcurrency {
      * to any file -- e.g. the shared app_session.properties -- and have its log lines appended.
      * Load-bearing: against the earlier code the link is followed.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testSymlinkedLogFileIsNotOpened() throws Exception {
         assumeLinksCanBeCreated();
         LogViewerAppender appender = newAppender();
@@ -1347,7 +1381,7 @@ public class TestLogViewerAppenderConcurrency {
         Files.write(outside, "key=original\n".getBytes("UTF-8"));
         Files.createSymbolicLink(logFile.toPath(), outside);
         try {
-            assertNull("a log file that is a symbolic link must not be opened", appender.getWriter(appId));
+            assertNull(appender.getWriter(appId), "a log file that is a symbolic link must not be opened");
             assertEquals("key=original\n", new String(Files.readAllBytes(outside), "UTF-8"));
         } finally {
             Files.deleteIfExists(logFile.toPath());
@@ -1356,7 +1390,8 @@ public class TestLogViewerAppenderConcurrency {
     }
 
     /** Same, for an app log directory linked to a directory outside app_logs. */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLogDirectoryLinkedOutsideIsNotUsed() throws Exception {
         assumeLinksCanBeCreated();
         LogViewerAppender appender = newAppender();
@@ -1366,7 +1401,7 @@ public class TestLogViewerAppenderConcurrency {
         java.nio.file.Path outsideDir = Files.createTempDirectory("lva-outside-dir-");
         Files.createSymbolicLink(appDir.toPath(), outsideDir);
         try {
-            assertNull("a log directory linked outside app_logs must not be used", appender.getWriter(appId));
+            assertNull(appender.getWriter(appId), "a log directory linked outside app_logs must not be used");
             assertFalse(new File(outsideDir.toFile(), LogViewerAppender.LOG_NAME + LogViewerAppender.LOG_NAME_EXT).exists());
         } finally {
             Files.deleteIfExists(appDir.toPath());
@@ -1380,7 +1415,8 @@ public class TestLogViewerAppenderConcurrency {
      * must not let it rename a file outside app_logs. Load-bearing: against the earlier code the
      * outside file is renamed.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverDoesNotFollowLinkedDirectory() throws Exception {
         assumeLinksCanBeCreated();
         LogViewerAppender appender = newAppender();
@@ -1399,8 +1435,8 @@ public class TestLogViewerAppenderConcurrency {
             while (LogViewerAppender.pendingRollovers.contains(filename) && System.currentTimeMillis() < deadline) {
                 Thread.sleep(20);
             }
-            assertFalse("the rollover must have run", LogViewerAppender.pendingRollovers.contains(filename));
-            assertTrue("the outside file must not be renamed", outsideLog.exists());
+            assertFalse(LogViewerAppender.pendingRollovers.contains(filename), "the rollover must have run");
+            assertTrue(outsideLog.exists(), "the outside file must not be renamed");
             assertFalse(new File(outsideLog.getPath() + LogViewerAppender.LOG_ROLLING_EXT).exists());
         } finally {
             Files.deleteIfExists(appDir.toPath());
@@ -1414,7 +1450,8 @@ public class TestLogViewerAppenderConcurrency {
      * A line dropped because it waited the whole timeout behind other writes to the same file
      * used to vanish without a trace. Load-bearing: against that code nothing is printed.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testDroppedQueuedLineIsReported() throws Exception {
         try {
             java.lang.reflect.Field last = LogViewerAppender.class.getDeclaredField("lastQueuedDropReport");
@@ -1440,27 +1477,29 @@ public class TestLogViewerAppenderConcurrency {
             writer.release.countDown();
             first.join(30000);
         }
-        assertTrue("a line dropped after queueing must be reported", captured.toString().contains("queued"));
+        assertTrue(captured.toString().contains("queued"), "a line dropped after queueing must be reported");
     }
 
     /**
      * The open-cooldown map was keyed by tenant-influenced filenames and never pruned.
      * Load-bearing: against that code it holds every name.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testOpenCooldownMapIsBounded() throws Exception {
         for (int i = 0; i < 12000; i++) {
             LogViewerAppender.markUnhealthy(LogViewerAppender.openUnhealthyUntil, "bounded-cooldown-" + i);
         }
         long size = LogViewerAppender.openUnhealthyUntil.size();
-        assertTrue("the open cooldown map must stay bounded, held " + size, size <= 10000);
+        assertTrue(size <= 10000, "the open cooldown map must stay bounded, held " + size);
     }
 
     /**
      * reset() used to close writers one at a time, so N writers on a dead mount held up shutdown
      * for N timeouts. Load-bearing: against that code three stuck closes take three timeouts.
      */
-    @Test(timeout = 90000)
+    @Test
+    @Timeout(value = 90, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testResetHasOneOverallDeadline() throws Exception {
         LogViewerAppender appender = newAppender();
         long timeoutMs = LogViewerAppender.WRITER_OPEN_TIMEOUT_SECONDS * 1000L;
@@ -1477,8 +1516,8 @@ public class TestLogViewerAppenderConcurrency {
             long t0 = System.nanoTime();
             appender.reset();
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
-            assertTrue("reset must not take one timeout per writer (timeout " + timeoutMs + "ms), took " + elapsedMs + "ms",
-                    elapsedMs < timeoutMs * 2);
+            assertTrue(elapsedMs < timeoutMs * 2,
+                    "reset must not take one timeout per writer (timeout " + timeoutMs + "ms), took " + elapsedMs + "ms");
         } finally {
             release.countDown();
         }
@@ -1489,7 +1528,8 @@ public class TestLogViewerAppenderConcurrency {
      * The writer used to stay in liveWriters, so it stayed reachable and the descriptor cleaner
      * could never close it. Load-bearing: against that code it is still there.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testDroppedEvictionDoesNotKeepWriterReachable() throws Exception {
         LogViewerAppender appender = newAppender();
         awaitRemovalDispatchIdle();
@@ -1513,7 +1553,7 @@ public class TestLogViewerAppenderConcurrency {
             assertNotNull(appender.getWriter(appId));
             assertNotNull(appender.liveWriters.get(filename));
             appender.getCache().invalidate(filename);
-            assertNull("a writer whose close was dropped must not stay referenced", appender.liveWriters.get(filename));
+            assertNull(appender.liveWriters.get(filename), "a writer whose close was dropped must not stay referenced");
         } finally {
             release.countDown();
         }
@@ -1537,14 +1577,14 @@ public class TestLogViewerAppenderConcurrency {
             Files.createSymbolicLink(appLogs, volume);
             String logRoot = appLogs.toString();
             File logFile = appLogs.resolve("node").resolve("app").resolve("viewer.log").toFile();
-            assertTrue("a log file under an administrator's app_logs link must be accepted",
-                    LogViewerAppender.isContainedLogFile(logFile, logRoot));
+            assertTrue(LogViewerAppender.isContainedLogFile(logFile, logRoot),
+                    "a log file under an administrator's app_logs link must be accepted");
 
             // Below app_logs, a directory linked outside it is still refused.
             Files.createSymbolicLink(nodeLink, elsewhere);
             File escaped = appLogs.resolve("linkedNode").resolve("app").resolve("viewer.log").toFile();
-            assertFalse("a node directory linked outside app_logs must be refused",
-                    LogViewerAppender.isContainedLogFile(escaped, logRoot));
+            assertFalse(LogViewerAppender.isContainedLogFile(escaped, logRoot),
+                    "a node directory linked outside app_logs must be refused");
         } finally {
             Files.deleteIfExists(nodeLink);
             Files.deleteIfExists(appLogs);
@@ -1570,12 +1610,12 @@ public class TestLogViewerAppenderConcurrency {
             Files.createDirectories(appLogs);
             Files.createSymbolicLink(nodeLink, base.resolve("not-yet-there"));
             File logFile = nodeLink.resolve("app").resolve("viewer.log").toFile();
-            assertFalse("a log directory below a dangling link must be refused",
-                    LogViewerAppender.isContainedLogFile(logFile, appLogs.toString()));
+            assertFalse(LogViewerAppender.isContainedLogFile(logFile, appLogs.toString()),
+                    "a log directory below a dangling link must be refused");
             // the check itself still accepts a directory that does not exist yet
             File newDir = appLogs.resolve("newNode").resolve("app").resolve("viewer.log").toFile();
-            assertTrue("a log directory still to be created must be accepted",
-                    LogViewerAppender.isContainedLogFile(newDir, appLogs.toString()));
+            assertTrue(LogViewerAppender.isContainedLogFile(newDir, appLogs.toString()),
+                    "a log directory still to be created must be accepted");
         } finally {
             Files.deleteIfExists(nodeLink);
             Files.deleteIfExists(appLogs);
@@ -1589,7 +1629,8 @@ public class TestLogViewerAppenderConcurrency {
      * found its writer closed. Retrying would make the log call wait one more timeout on the
      * replacement and strand another worker.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testTimedOutWriteIsNotRetriedOnTheReplacement() throws Exception {
         final LogViewerAppender appender = newAppender();
         final String appId = "timedOutNotRetried" + System.nanoTime();
@@ -1621,7 +1662,7 @@ public class TestLogViewerAppenderConcurrency {
             appender.writeLine(appId, stalled, line);
             String content = logFile.exists()
                     ? new String(Files.readAllBytes(logFile.toPath()), java.nio.charset.StandardCharsets.UTF_8) : "";
-            assertFalse("a timed-out write must not be written again to a replacement writer", content.contains(line));
+            assertFalse(content.contains(line), "a timed-out write must not be written again to a replacement writer");
         } finally {
             release.countDown();
             LogViewerAppender.stuckWrites.remove(stalled);
@@ -1634,7 +1675,8 @@ public class TestLogViewerAppenderConcurrency {
      * Something logging on the thread that is rolling a file over (it holds the file's reentrant
      * lock) must not open a writer on the file being renamed.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLoadOnTheThreadHoldingTheFileLockOpensNothing() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "reentrantLoad" + System.nanoTime();
@@ -1643,8 +1685,8 @@ public class TestLogViewerAppenderConcurrency {
         java.util.concurrent.locks.ReentrantLock lock = LogViewerAppender.lockFilename(filename);
         assertNotNull(lock);
         try {
-            assertNull("a load re-entering from the lock holder must open nothing", appender.getWriter(appId));
-            assertFalse("no file may have been created", new File(filename).exists());
+            assertNull(appender.getWriter(appId), "a load re-entering from the lock holder must open nothing");
+            assertFalse(new File(filename).exists(), "no file may have been created");
         } finally {
             lock.unlock();
             appender.stop();
@@ -1656,7 +1698,8 @@ public class TestLogViewerAppenderConcurrency {
      * every rename fail after about a second of retries; rollover must skip such a file at once,
      * before it closes the writer.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRolloverSkipsAFolderInPlaceOfTheRolledFile() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "rollingFolder" + System.nanoTime();
@@ -1676,9 +1719,9 @@ public class TestLogViewerAppenderConcurrency {
             long start = System.nanoTime();
             appender.rollOverIfFull(filename, LogViewerAppender.getLogRoot());
             long ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-            assertTrue("rollover must skip at once, took " + ms + "ms", ms < 500);
-            assertTrue("the log file must stay in place", currentFile.isFile());
-            assertSame("the writer must stay open and cached", writer, appender.getCache().getIfPresent(filename));
+            assertTrue(ms < 500, "rollover must skip at once, took " + ms + "ms");
+            assertTrue(currentFile.isFile(), "the log file must stay in place");
+            assertSame(writer, appender.getCache().getIfPresent(filename), "the writer must stay open and cached");
         } finally {
             appender.stop();
         }
@@ -1690,7 +1733,8 @@ public class TestLogViewerAppenderConcurrency {
      * administrator allows it; one inside the profile's directory, and any link without virtual
      * hosts, stays allowed.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLinkedLogDirectoryOutsideTheProfileIsRefusedWithVirtualHosts() throws Exception {
         assumeLinksCanBeCreated();
         java.nio.file.Path base = Files.createTempDirectory("lva-profile-");
@@ -1701,21 +1745,21 @@ public class TestLogViewerAppenderConcurrency {
         try {
             Files.createSymbolicLink(logRoot, outside);
             File log = logRoot.resolve("node/app/viewer.log").toFile();
-            assertTrue("without virtual hosts an administrator's link is allowed",
-                    LogViewerAppender.isContainedLogFile(log, logRoot.toString()));
+            assertTrue(LogViewerAppender.isContainedLogFile(log, logRoot.toString()),
+                    "without virtual hosts an administrator's link is allowed");
             System.setProperty("wflow.virtualhost", "true");
-            assertFalse("with virtual hosts a link leading outside the profile is refused",
-                    LogViewerAppender.isContainedLogFile(log, logRoot.toString()));
+            assertFalse(LogViewerAppender.isContainedLogFile(log, logRoot.toString()),
+                    "with virtual hosts a link leading outside the profile is refused");
             // read once at class load, so code that may set properties cannot switch it on later
             assertFalse(LogViewerAppender.ALLOW_LINKED_LOG_DIRECTORY);
             System.setProperty(LogViewerAppender.SYSTEM_PROPERTY_ALLOW_LINKED_LOG_DIRECTORY, "true");
-            assertFalse("setting the option at run time must not re-admit the link",
-                    LogViewerAppender.isContainedLogFile(log, logRoot.toString()));
+            assertFalse(LogViewerAppender.isContainedLogFile(log, logRoot.toString()),
+                    "setting the option at run time must not re-admit the link");
             System.clearProperty(LogViewerAppender.SYSTEM_PROPERTY_ALLOW_LINKED_LOG_DIRECTORY);
             Files.delete(logRoot);
             Files.createSymbolicLink(logRoot, inside);
-            assertTrue("a link inside the profile's directory stays allowed",
-                    LogViewerAppender.isContainedLogFile(log, logRoot.toString()));
+            assertTrue(LogViewerAppender.isContainedLogFile(log, logRoot.toString()),
+                    "a link inside the profile's directory stays allowed");
         } finally {
             System.clearProperty(LogViewerAppender.SYSTEM_PROPERTY_ALLOW_LINKED_LOG_DIRECTORY);
             if (previousVirtualHost == null) {
@@ -1734,7 +1778,8 @@ public class TestLogViewerAppenderConcurrency {
      * An open that fails outright (the app's log directory cannot be created) cools the file down
      * like a timed-out open, instead of being tried again, with a stack trace, on every log event.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testFailedOpenCoolsTheFileDown() throws Exception {
         LogViewerAppender appender = newAppender();
         String appId = "failedOpen" + System.nanoTime();
@@ -1745,8 +1790,8 @@ public class TestLogViewerAppenderConcurrency {
         assertTrue(appDir.createNewFile());
         try {
             assertNull(appender.getWriter(appId));
-            assertTrue("a failed open must cool the file down",
-                    LogViewerAppender.isCoolingDown(LogViewerAppender.openUnhealthyUntil, SecurityUtil.normalizedFileName(filename)));
+            assertTrue(LogViewerAppender.isCoolingDown(LogViewerAppender.openUnhealthyUntil, SecurityUtil.normalizedFileName(filename)),
+                    "a failed open must cool the file down");
         } finally {
             LogViewerAppender.openUnhealthyUntil.remove(SecurityUtil.normalizedFileName(filename));
             LogViewerAppender.openUnhealthyUntil.remove(filename);
@@ -1761,7 +1806,8 @@ public class TestLogViewerAppenderConcurrency {
      * released latch of the skipped close as a finished one (rollover would then rename the file
      * under a writer still writing to it).
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLaterCloseOfASkippedCloseReportsTheWriterOpen() throws Exception {
         LogViewerAppender appender = newAppender();
         final AtomicBoolean closedForReal = new AtomicBoolean(false);
@@ -1773,9 +1819,9 @@ public class TestLogViewerAppenderConcurrency {
         };
         LogViewerAppender.stuckWrites.put(writer, new AtomicBoolean(true));
         try {
-            assertFalse("a close skipped behind a stuck write must report the writer open", appender.closeBounded(writer));
-            assertFalse("a later close of the same writer must report it open as well", appender.closeBounded(writer));
-            assertFalse("the writer must not have been closed", closedForReal.get());
+            assertFalse(appender.closeBounded(writer), "a close skipped behind a stuck write must report the writer open");
+            assertFalse(appender.closeBounded(writer), "a later close of the same writer must report it open as well");
+            assertFalse(closedForReal.get(), "the writer must not have been closed");
         } finally {
             LogViewerAppender.stuckWrites.remove(writer);
             appender.stop();
@@ -1789,7 +1835,8 @@ public class TestLogViewerAppenderConcurrency {
      * Looks only at this test's own writers and files, since the bookkeeping maps are shared by
      * every test in the class.
      */
-    @Test(timeout = 120000)
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testHeavyLoggingAcrossRolloversRetainsNoClosedWriters() throws Exception {
         LogViewerAppender appender = newAppender();
         try {
@@ -1825,7 +1872,7 @@ public class TestLogViewerAppenderConcurrency {
                 }
             }
             awaitRemovalDispatchIdle();
-            assertTrue("rollovers must have replaced writers", opened.size() > apps * 2);
+            assertTrue(opened.size() > apps * 2, "rollovers must have replaced writers");
 
             // The writers this appender still holds, each counted once (most are in both places).
             java.util.Set<Writer> held = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Writer, Boolean>());
@@ -1847,16 +1894,16 @@ public class TestLogViewerAppenderConcurrency {
                 }
                 Thread.sleep(100);
             }
-            assertTrue("of " + opened.size() + " writers opened, " + reachable + " are still reachable; at most "
-                    + bound + " (the ones the appender still holds) may be", reachable <= bound);
+            assertTrue(reachable <= bound, "of " + opened.size() + " writers opened, " + reachable + " are still reachable; at most "
+                    + bound + " (the ones the appender still holds) may be");
             for (java.lang.ref.WeakReference<Writer> ref : opened) {
                 Writer writer = ref.get();
                 if (writer != null) {
-                    assertFalse("no writer may stay marked unhealthy", LogViewerAppender.writeUnhealthyUntil.containsKey(writer));
-                    assertFalse("no writer may stay marked stuck", LogViewerAppender.stuckWrites.containsKey(writer));
+                    assertFalse(LogViewerAppender.writeUnhealthyUntil.containsKey(writer), "no writer may stay marked unhealthy");
+                    assertFalse(LogViewerAppender.stuckWrites.containsKey(writer), "no writer may stay marked stuck");
                 }
             }
-            assertTrue("the writer cache must stay within its size", appender.getCache().size() <= LogViewerAppender.SIZE);
+            assertTrue(appender.getCache().size() <= LogViewerAppender.SIZE, "the writer cache must stay within its size");
         } finally {
             appender.stop();
         }
@@ -1867,7 +1914,8 @@ public class TestLogViewerAppenderConcurrency {
      * leaves the cache: while a write to the file is stuck, no new writer is opened for it and a
      * rollover leaves it alone; once the write returns, logging to the file resumes.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testStalledWriteOpensNoNewWriterAfterEvictionOrRollover() throws Exception {
         final LogViewerAppender appender = newAppender();
         final String appId = "stalledWrite" + System.nanoTime();
@@ -1878,7 +1926,7 @@ public class TestLogViewerAppenderConcurrency {
             appender.markLive(filename, stalled);
             appender.getCache().put(filename, stalled);
             appender.writeLine(appId, stalled, "stalled-line\n");
-            assertTrue("precondition: the write is stuck", LogViewerAppender.stuckFileWrites.containsKey(filename));
+            assertTrue(LogViewerAppender.stuckFileWrites.containsKey(filename), "precondition: the write is stuck");
 
             // the stalled writer leaves the cache (eviction, expiry, reset)
             appender.getCache().invalidate(filename);
@@ -1886,13 +1934,13 @@ public class TestLogViewerAppenderConcurrency {
             java.util.concurrent.ThreadPoolExecutor pool = (java.util.concurrent.ThreadPoolExecutor) LogViewerAppender.writerOpenExecutor();
             long tasksBefore = pool.getTaskCount();
             for (int i = 0; i < 5; i++) {
-                assertNull("no writer may be opened on a file whose write is stuck", appender.getWriter(appId));
+                assertNull(appender.getWriter(appId), "no writer may be opened on a file whose write is stuck");
             }
-            assertEquals("nothing may be submitted for the stalled file", tasksBefore, pool.getTaskCount());
+            assertEquals(tasksBefore, pool.getTaskCount(), "nothing may be submitted for the stalled file");
 
             // a full file is not rolled over under the stuck write
             appender.rollOverIfFull(filename, LogViewerAppender.getLogRoot());
-            assertTrue("the file must stay in place", logFile.isFile());
+            assertTrue(logFile.isFile(), "the file must stay in place");
             assertFalse(new File(filename + LogViewerAppender.LOG_ROLLING_EXT).exists());
 
             stalled.release.countDown();
@@ -1900,8 +1948,8 @@ public class TestLogViewerAppenderConcurrency {
             while (LogViewerAppender.stuckFileWrites.containsKey(filename) && System.nanoTime() < deadline) {
                 Thread.sleep(20);
             }
-            assertFalse("the entry must leave once the write returns", LogViewerAppender.stuckFileWrites.containsKey(filename));
-            assertNotNull("logging to the file resumes once the write returns", appender.getWriter(appId));
+            assertFalse(LogViewerAppender.stuckFileWrites.containsKey(filename), "the entry must leave once the write returns");
+            assertNotNull(appender.getWriter(appId), "logging to the file resumes once the write returns");
         } finally {
             stalled.release.countDown();
             LogViewerAppender.stuckWrites.remove(stalled);
@@ -1930,7 +1978,7 @@ public class TestLogViewerAppenderConcurrency {
         while (writer.writeCount.get() == 0 && System.nanoTime() < deadline) {
             Thread.sleep(5);
         }
-        assertEquals("precondition: the write is running", 1, writer.writeCount.get());
+        assertEquals(1, writer.writeCount.get(), "precondition: the write is running");
         return logging;
     }
 
@@ -1941,7 +1989,8 @@ public class TestLogViewerAppenderConcurrency {
      * file is skipped from the moment the writer leaves, and the write's own worker closes the
      * writer once the write returns.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testWriterLeavingTheCacheMidWriteTakesNoMoreWorkersBeforeTheTimeout() throws Exception {
         final LogViewerAppender appender = newAppender();
         final String appId = "midWrite" + System.nanoTime();
@@ -1961,26 +2010,26 @@ public class TestLogViewerAppenderConcurrency {
             appender.getCache().invalidate(filename);
             awaitRemovalDispatchIdle();
 
-            assertTrue("the file must be skipped as soon as its writer leaves the cache mid-write",
-                    LogViewerAppender.stuckFileWrites.containsKey(filename));
+            assertTrue(LogViewerAppender.stuckFileWrites.containsKey(filename),
+                    "the file must be skipped as soon as its writer leaves the cache mid-write");
             for (int i = 0; i < 5; i++) {
-                assertNull("no writer may be opened on a file with a write still running", appender.getWriter(appId));
+                assertNull(appender.getWriter(appId), "no writer may be opened on a file with a write still running");
             }
-            assertEquals("neither a close nor an open may be submitted while the write runs", tasksBefore, pool.getTaskCount());
-            assertEquals("the writer cannot be closed under its running write", 0, stalled.closes.get());
+            assertEquals(tasksBefore, pool.getTaskCount(), "neither a close nor an open may be submitted while the write runs");
+            assertEquals(0, stalled.closes.get(), "the writer cannot be closed under its running write");
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
-            assertTrue("all of this must happen before the write times out, took " + elapsedMs + " ms",
-                    elapsedMs < LogViewerAppender.WRITER_OPEN_TIMEOUT_SECONDS * 1000L);
+            assertTrue(elapsedMs < LogViewerAppender.WRITER_OPEN_TIMEOUT_SECONDS * 1000L,
+                    "all of this must happen before the write times out, took " + elapsedMs + " ms");
 
             stalled.release.countDown();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while ((stalled.closes.get() == 0 || LogViewerAppender.stuckFileWrites.containsKey(filename)) && System.nanoTime() < deadline) {
                 Thread.sleep(20);
             }
-            assertEquals("the write's worker closes the writer once the write returns", 1, stalled.closes.get());
-            assertFalse("the entry must leave once the write returns", LogViewerAppender.stuckFileWrites.containsKey(filename));
+            assertEquals(1, stalled.closes.get(), "the write's worker closes the writer once the write returns");
+            assertFalse(LogViewerAppender.stuckFileWrites.containsKey(filename), "the entry must leave once the write returns");
             assertFalse(LogViewerAppender.deferredCloses.containsKey(stalled));
-            assertNotNull("logging to the file resumes once the write returns", appender.getWriter(appId));
+            assertNotNull(appender.getWriter(appId), "logging to the file resumes once the write returns");
         } finally {
             stalled.release.countDown();
             if (logging != null) {
@@ -1999,7 +2048,8 @@ public class TestLogViewerAppenderConcurrency {
      * removal, not when the dispatched close gets to run: with the dispatch threads all busy (on
      * closes on the same stalled mount, say) every line until then would open another writer.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testWriterLeavingTheCacheMidWriteIsRecordedBeforeItsCloseIsDispatched() throws Exception {
         final LogViewerAppender appender = newAppender();
         final String appId = "midWriteBusyDispatch" + System.nanoTime();
@@ -2024,13 +2074,13 @@ public class TestLogViewerAppenderConcurrency {
             while (busy.get() < LogViewerAppender.REMOVAL_DISPATCH_THREADS && System.nanoTime() < deadline) {
                 Thread.sleep(5);
             }
-            assertEquals("precondition: every dispatch thread is busy", LogViewerAppender.REMOVAL_DISPATCH_THREADS, busy.get());
+            assertEquals(LogViewerAppender.REMOVAL_DISPATCH_THREADS, busy.get(), "precondition: every dispatch thread is busy");
 
             appender.getCache().invalidate(filename);
 
-            assertTrue("the file must be recorded by the removal itself",
-                    LogViewerAppender.stuckFileWrites.containsKey(filename));
-            assertNull("no writer may be opened while the close is still queued", appender.getWriter(appId));
+            assertTrue(LogViewerAppender.stuckFileWrites.containsKey(filename),
+                    "the file must be recorded by the removal itself");
+            assertNull(appender.getWriter(appId), "no writer may be opened while the close is still queued");
         } finally {
             releaseDispatch.countDown();
             stalled.release.countDown();
@@ -2048,7 +2098,8 @@ public class TestLogViewerAppenderConcurrency {
      * A healthy file loses no line when its writer is evicted in the middle of a write: the next
      * line waits for that write, within the grace, and is given a new writer.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testLineArrivingAsItsWriterIsEvictedMidWriteGetsANewWriter() throws Exception {
         final LogViewerAppender appender = newAppender();
         final String appId = "evictedMidWrite" + System.nanoTime();
@@ -2062,7 +2113,7 @@ public class TestLogViewerAppenderConcurrency {
             // the removal records the file itself, so nothing is waited for here: the grace runs
             // from the start of the write
             appender.getCache().invalidate(filename);
-            assertTrue("precondition: the write is still running", LogViewerAppender.stuckFileWrites.containsKey(filename));
+            assertTrue(LogViewerAppender.stuckFileWrites.containsKey(filename), "precondition: the write is still running");
             // the write returns a little later, well within the grace
             Thread releaser = new Thread(() -> {
                 com.google.common.util.concurrent.Uninterruptibles.sleepUninterruptibly(50, TimeUnit.MILLISECONDS);
@@ -2072,7 +2123,7 @@ public class TestLogViewerAppenderConcurrency {
 
             Writer next = appender.getWriter(appId);
 
-            assertNotNull("the line must get a writer once the running write returns", next);
+            assertNotNull(next, "the line must get a writer once the running write returns");
             assertNotSame(slow, next);
             releaser.join();
         } finally {
@@ -2090,7 +2141,8 @@ public class TestLogViewerAppenderConcurrency {
      * A caller that needs the result (a rollover) waits for a close left to a running write: true
      * once the write's worker has closed the writer, with no close task of its own.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testCloseDuringARunningWriteIsDoneByThatWriteAndWaitedFor() throws Exception {
         final LogViewerAppender appender = newAppender();
         final String appId = "closeMidWrite" + System.nanoTime();
@@ -2113,11 +2165,11 @@ public class TestLogViewerAppenderConcurrency {
             });
             releaser.start();
 
-            assertTrue("the close must be reported once the write's worker has closed the writer", appender.closeBounded(slow));
+            assertTrue(appender.closeBounded(slow), "the close must be reported once the write's worker has closed the writer");
 
             assertEquals(1, slow.closes.get());
-            assertEquals("the close must not take a worker of its own", tasksBefore, pool.getTaskCount());
-            assertTrue("a second close of the same writer sees it closed", appender.closeBounded(slow));
+            assertEquals(tasksBefore, pool.getTaskCount(), "the close must not take a worker of its own");
+            assertTrue(appender.closeBounded(slow), "a second close of the same writer sees it closed");
             assertEquals(1, slow.closes.get());
             releaser.join();
         } finally {
@@ -2135,7 +2187,8 @@ public class TestLogViewerAppenderConcurrency {
      * With virtual hosts, a refused linked log folder names the option that allows it, and the
      * file cools down instead of being resolved again on every log event.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRefusedLinkedLogFolderCoolsDownAndNamesTheOption() throws Exception {
         assumeLinksCanBeCreated();
         java.nio.file.Path base = Files.createTempDirectory("lva-profile-");
@@ -2153,9 +2206,9 @@ public class TestLogViewerAppenderConcurrency {
             System.setErr(new java.io.PrintStream(err, true));
             assertNull(appender.openWriter(filename, logRoot.toString()));
             System.setErr(previousErr);
-            assertTrue(err.toString(), err.toString().contains(LogViewerAppender.SYSTEM_PROPERTY_ALLOW_LINKED_LOG_DIRECTORY));
-            assertTrue("a refused file must cool down", LogViewerAppender.isCoolingDown(LogViewerAppender.openUnhealthyUntil, filename));
-            assertFalse("nothing may be created through the link", Files.exists(outside.resolve("node")));
+            assertTrue(err.toString().contains(LogViewerAppender.SYSTEM_PROPERTY_ALLOW_LINKED_LOG_DIRECTORY), err.toString());
+            assertTrue(LogViewerAppender.isCoolingDown(LogViewerAppender.openUnhealthyUntil, filename), "a refused file must cool down");
+            assertFalse(Files.exists(outside.resolve("node")), "nothing may be created through the link");
         } finally {
             System.setErr(previousErr);
             LogViewerAppender.openUnhealthyUntil.remove(filename);
@@ -2172,7 +2225,8 @@ public class TestLogViewerAppenderConcurrency {
     }
 
     /** A close whose task threw (an Error from close()) reports the writer as not closed. */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testCloseThatThrowsReportsTheWriterOpen() throws Exception {
         LogViewerAppender appender = newAppender();
         Writer writer = new java.io.StringWriter() {

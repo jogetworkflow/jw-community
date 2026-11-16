@@ -3,7 +3,7 @@ package org.joget.apps.app.service;
 import javax.cache.Cache;
 import javax.cache.CacheManager;
 import org.joget.commons.cache.InMemoryCacheManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationContext;

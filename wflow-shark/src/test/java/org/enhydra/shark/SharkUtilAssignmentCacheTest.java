@@ -8,14 +8,14 @@ import java.util.List;
 import java.util.Map;
 import javax.cache.Cache;
 import org.joget.workflow.model.WorkflowAssignment;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import static org.enhydra.shark.AssignmentCacheTestSupport.assignment;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SharkUtilAssignmentCacheTest {
 
@@ -24,13 +24,13 @@ public class SharkUtilAssignmentCacheTest {
     private Cache originalCache;
     private Map<Object, Object> store;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         store = new HashMap<>();
         originalCache = AssignmentCacheTestSupport.useCache(AssignmentCacheTestSupport.mapCache(store));
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         AssignmentCacheTestSupport.useCache(originalCache);
     }
@@ -53,7 +53,7 @@ public class SharkUtilAssignmentCacheTest {
     public void testAddForUserNotLoadedCachesAssignmentOnly() {
         SharkUtil.addCacheWorkflowAssignment(assignment("p1", "a1"), USER);
 
-        assertNull("a user that is not loaded must stay unloaded so that all assignments get loaded", cachedProcessIds());
+        assertNull(cachedProcessIds(), "a user that is not loaded must stay unloaded so that all assignments get loaded");
         assertEquals("a1", cachedAssignments("p1").get(0).getActivityId());
     }
 

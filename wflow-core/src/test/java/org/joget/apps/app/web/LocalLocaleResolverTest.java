@@ -14,7 +14,7 @@ import java.util.TimeZone;
 
 import org.joget.commons.util.SetupManager;
 import org.joget.workflow.model.service.WorkflowUserManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
@@ -53,7 +53,7 @@ public class LocalLocaleResolverTest {
 
         Locale result = resolver.determineDefaultLocale(request);
 
-        org.junit.Assert.assertEquals(Locale.CANADA, result);
+        org.junit.jupiter.api.Assertions.assertEquals(Locale.CANADA, result);
         verify(session, never()).setAttribute(eq(LocalLocaleResolver.LOCALE_OF_USER), any());
     }
 
@@ -101,36 +101,36 @@ public class LocalLocaleResolverTest {
 
         TimeZone result = resolver.determineDefaultTimeZone(request);
 
-        org.junit.Assert.assertEquals(TimeZone.getTimeZone("America/Toronto"), result);
+        org.junit.jupiter.api.Assertions.assertEquals(TimeZone.getTimeZone("America/Toronto"), result);
         verify(session, never()).setAttribute(eq(LocalLocaleResolver.TIMEZONE_OF_USER), any());
     }
 
     @Test
     public void parseLocaleAcceptsWellFormedCodes() {
-        org.junit.Assert.assertEquals(new Locale("ar"), LocalLocaleResolver.parseLocale("ar"));
-        org.junit.Assert.assertEquals(new Locale("en", "US"), LocalLocaleResolver.parseLocale("en_US"));
-        org.junit.Assert.assertEquals(new Locale("zh", "CN"), LocalLocaleResolver.parseLocale("zh_CN"));
-        org.junit.Assert.assertEquals(new Locale("th", "TH", "TH"), LocalLocaleResolver.parseLocale("th_TH_TH"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("ar"), LocalLocaleResolver.parseLocale("ar"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("en", "US"), LocalLocaleResolver.parseLocale("en_US"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("zh", "CN"), LocalLocaleResolver.parseLocale("zh_CN"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("th", "TH", "TH"), LocalLocaleResolver.parseLocale("th_TH_TH"));
     }
 
     @Test
     public void parseLocaleRejectsScriptBreakoutPayload() {
         // #2348: single-quote break-out out of UI.locale = '<value>';
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("ar';alert(1); //x"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("ar';alert(1); //x"));
     }
 
     @Test
     public void parseLocaleRejectsAttributeBreakoutPayload() {
         // #2348: double-quote break-out out of <html lang="<value>">
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("ar\" data-x=\"y"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("ar\" data-x=\"y"));
     }
 
     @Test
     public void parseLocaleRejectsMalformedCodes() {
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale(null));
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale(""));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale(null));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale(""));
         // 4-subtag extended locale string stays unparseable, as before the fix
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("ja_JP_JP_#u-ca-japanese"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("ja_JP_JP_#u-ca-japanese"));
     }
 
     @Test
@@ -138,28 +138,28 @@ public class LocalLocaleResolverTest {
         // JVM script/extension forms (from Locale.getAvailableLocales().toString(),
         // offered by the systemLocale picker) must still be accepted - the '#' and
         // '-' they contain are harmless in the sink contexts.
-        org.junit.Assert.assertEquals(new Locale("th", "TH", "#Thai"),
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("th", "TH", "#Thai"),
                 LocalLocaleResolver.parseLocale("th_TH_#Thai"));
-        org.junit.Assert.assertEquals(new Locale("sr", "RS", "#Cyrl"),
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("sr", "RS", "#Cyrl"),
                 LocalLocaleResolver.parseLocale("sr_RS_#Cyrl"));
         // ...but a quote in the variant is still rejected
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("th_TH_#Thai';alert(1)//"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("th_TH_#Thai';alert(1)//"));
     }
 
     @Test
     public void parseLocaleAcceptsEmptyCountrySubtag() {
         // Locale.toString() leaves the country empty for script-only and
         // country-less variant locales, and the locale pickers offer these codes.
-        org.junit.Assert.assertEquals(new Locale("zh", "", "#Hans"), LocalLocaleResolver.parseLocale("zh__#Hans"));
-        org.junit.Assert.assertEquals(new Locale("sr", "", "#Latn"), LocalLocaleResolver.parseLocale("sr__#Latn"));
-        org.junit.Assert.assertEquals(new Locale("be", "", "TARASK"), LocalLocaleResolver.parseLocale("be__TARASK"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("zh", "", "#Hans"), LocalLocaleResolver.parseLocale("zh__#Hans"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("sr", "", "#Latn"), LocalLocaleResolver.parseLocale("sr__#Latn"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("be", "", "TARASK"), LocalLocaleResolver.parseLocale("be__TARASK"));
         // trailing empty subtags collapse, as split("_") always did
-        org.junit.Assert.assertEquals(new Locale("ar"), LocalLocaleResolver.parseLocale("ar_"));
-        org.junit.Assert.assertEquals(new Locale("ar"), LocalLocaleResolver.parseLocale("ar__"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("ar"), LocalLocaleResolver.parseLocale("ar_"));
+        org.junit.jupiter.api.Assertions.assertEquals(new Locale("ar"), LocalLocaleResolver.parseLocale("ar__"));
         // ...but break-out characters and a fourth subtag are still rejected
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("zh__#Hans';alert(1)//"));
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("ar__\" data-x=\"y"));
-        org.junit.Assert.assertNull(LocalLocaleResolver.parseLocale("ar___"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("zh__#Hans';alert(1)//"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("ar__\" data-x=\"y"));
+        org.junit.jupiter.api.Assertions.assertNull(LocalLocaleResolver.parseLocale("ar___"));
     }
 
     @Test
@@ -173,8 +173,8 @@ public class LocalLocaleResolverTest {
                 continue;
             }
             Locale parsed = LocalLocaleResolver.parseLocale(code);
-            org.junit.Assert.assertNotNull(code, parsed);
-            org.junit.Assert.assertEquals(code, parsed.toString());
+            org.junit.jupiter.api.Assertions.assertNotNull(parsed, code);
+            org.junit.jupiter.api.Assertions.assertEquals(code, parsed.toString());
         }
     }
 
@@ -198,8 +198,8 @@ public class LocalLocaleResolverTest {
         Locale result = resolver.resolveLocale(request);
 
         // malicious value must not survive as the resolved locale nor in the session
-        org.junit.Assert.assertEquals(LocalLocaleResolver.DEFAULT, result);
-        org.junit.Assert.assertNull(session.getAttribute(
+        org.junit.jupiter.api.Assertions.assertEquals(LocalLocaleResolver.DEFAULT, result);
+        org.junit.jupiter.api.Assertions.assertNull(session.getAttribute(
                 LocalLocaleResolver.LOCALE_SESSION_ATTRIBUTE_NAME));
     }
 }

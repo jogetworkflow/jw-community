@@ -46,7 +46,8 @@ public class PackageDefinition extends AbstractVersionedObject {
     }
 
     public AppDefinition getAppDefinition() {
-        return appDefinition;
+        // the same stateless-session guard as AbstractAppVersionedObject.getAppDefinition(), see there
+        return AbstractAppVersionedObject.releaseFromStatelessSession(appDefinition);
     }
 
     /**
@@ -72,8 +73,11 @@ public class PackageDefinition extends AbstractVersionedObject {
     @Override
     public String getAppId() {
         String appId = super.getAppId();
-        if (appId == null && appDefinition != null) {
-            appId = appDefinition.getAppId();
+        if (appId == null) {
+            AppDefinition appDef = getAppDefinition();
+            if (appDef != null) {
+                appId = appDef.getAppId();
+            }
         }
         return appId;
     }

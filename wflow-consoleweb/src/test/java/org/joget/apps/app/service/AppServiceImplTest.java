@@ -3,11 +3,10 @@ package org.joget.apps.app.service;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.commons.util.HostManager;
 import org.joget.directory.model.User;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.Ordered;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -18,7 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -36,16 +35,16 @@ public class AppServiceImplTest {
     private String processMigrationPath;
     private static final String TEST_PROFILE = "default";
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    public Path temporaryFolder;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         // Set the current profile in the thread to avoid DynamicDataSourceManager.cache
         // NPE
         HostManager.setCurrentProfile(TEST_PROFILE);
 
-        baseDirectory = temporaryFolder.newFolder("wflow").toPath();
+        baseDirectory = Files.createDirectories(temporaryFolder.resolve("wflow"));
         appService = new AppServiceImpl(new ProcessUpdateLockManager(baseDirectory));
 
         appDef = new AppDefinition();
@@ -65,7 +64,7 @@ public class AppServiceImplTest {
         Files.deleteIfExists(lockPath);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         // Clean up lock file and processMigration map after test
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
@@ -84,14 +83,14 @@ public class AppServiceImplTest {
 
         // 1. Lock acquired
         boolean locked = appService.lockProcessUpdate(appDef);
-        assertTrue("Should be able to acquire lock initially", locked);
+        assertTrue(locked, "Should be able to acquire lock initially");
 
         // 2. Migration starts (Map is populated)
         String migrationKey = TEST_PROFILE + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::1";
         appService.processMigration.put(migrationKey, "2");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
-        assertTrue("Lock file should exist after locking", Files.exists(lockPath));
+        assertTrue(Files.exists(lockPath), "Lock file should exist after locking");
 
         // 3. Migration finishes (Map is cleared)
         appService.processMigration.remove(migrationKey);
@@ -101,7 +100,7 @@ public class AppServiceImplTest {
 
         // Assert: Lock is deleted
         boolean exists = Files.exists(lockPath);
-        assertFalse("Lock file should be deleted after migration completes", exists);
+        assertFalse(exists, "Lock file should be deleted after migration completes");
     }
 
     /**
@@ -114,10 +113,10 @@ public class AppServiceImplTest {
 
         // 1. Lock acquired
         boolean locked = appService.lockProcessUpdate(appDef);
-        assertTrue("Lock should be acquired at start of save", locked);
+        assertTrue(locked, "Lock should be acquired at start of save");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
-        assertTrue("Lock file must exist after acquiring lock", Files.exists(lockPath));
+        assertTrue(Files.exists(lockPath), "Lock file must exist after acquiring lock");
 
         // 2. Migration is skipped (Map remains empty)
 
@@ -126,7 +125,7 @@ public class AppServiceImplTest {
 
         // Assert: Lock is released
         boolean exists = Files.exists(lockPath);
-        assertFalse("Lock file should be deleted when no migration is running", exists);
+        assertFalse(exists, "Lock file should be deleted when no migration is running");
     }
 
     /**
@@ -151,7 +150,7 @@ public class AppServiceImplTest {
 
         // Assert: Lock remains (Migration still running)
         boolean exists = Files.exists(lockPath);
-        assertTrue("Lock file must remain while processMigration map has an entry for this app", exists);
+        assertTrue(exists, "Lock file must remain while processMigration map has an entry for this app");
     }
 
     /**
@@ -166,9 +165,9 @@ public class AppServiceImplTest {
         String migrationKey = TEST_PROFILE + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::1";
         appService.processMigration.put(migrationKey, "2");
 
-        assertTrue("Source package version should be recognized as active migration", appService.isPackageVersionInProcessMigration(TEST_PROFILE, appDef.getAppId(), "1"));
-        assertTrue("Target package version should be recognized as active migration", appService.isPackageVersionInProcessMigration(TEST_PROFILE, appDef.getAppId(), "2"));
-        assertFalse("Unrelated package version should not be recognized as active migration", appService.isPackageVersionInProcessMigration(TEST_PROFILE, appDef.getAppId(), "3"));
+        assertTrue(appService.isPackageVersionInProcessMigration(TEST_PROFILE, appDef.getAppId(), "1"), "Source package version should be recognized as active migration");
+        assertTrue(appService.isPackageVersionInProcessMigration(TEST_PROFILE, appDef.getAppId(), "2"), "Target package version should be recognized as active migration");
+        assertFalse(appService.isPackageVersionInProcessMigration(TEST_PROFILE, appDef.getAppId(), "3"), "Unrelated package version should not be recognized as active migration");
     }
 
     /**
@@ -191,14 +190,14 @@ public class AppServiceImplTest {
             List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
             assertEquals(1, synchronizations.size());
             TransactionSynchronization synchronization = synchronizations.get(0);
-            assertEquals("Migration startup must run after higher-priority cache eviction callbacks",
-                    Ordered.LOWEST_PRECEDENCE, synchronization.getOrder());
+            assertEquals(Ordered.LOWEST_PRECEDENCE, synchronization.getOrder(),
+                    "Migration startup must run after higher-priority cache eviction callbacks");
 
             synchronization.afterCommit();
-            assertEquals("afterCommit is too early to start migration", 0, service.migrationStarts);
+            assertEquals(0, service.migrationStarts, "afterCommit is too early to start migration");
 
             synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
-            assertEquals("Committed afterCompletion should start migration", 1, service.migrationStarts);
+            assertEquals(1, service.migrationStarts, "Committed afterCompletion should start migration");
         } finally {
             service.processMigration.clear();
             TransactionSynchronizationManager.setActualTransactionActive(false);

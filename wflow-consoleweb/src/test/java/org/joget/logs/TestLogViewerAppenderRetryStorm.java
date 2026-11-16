@@ -4,11 +4,13 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
-import org.junit.AfterClass;
-import org.junit.Assume;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Timeout;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Regression coverage for the retry-storm/pool-exhaustion finding: bounding a single
@@ -32,7 +34,7 @@ public class TestLogViewerAppenderRetryStorm {
     private static File tempHome;
 
     /** Removes the temporary wflow home this class made. Best effort. */
-    @AfterClass
+    @AfterAll
     public static void deleteTempHome() {
         if (tempHome == null) {
             return;
@@ -44,7 +46,7 @@ public class TestLogViewerAppenderRetryStorm {
         }
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void configureAndCheck() throws Exception {
         System.setProperty("wflow.logviewer.writerOpenTimeoutSeconds", "2");
         System.setProperty("wflow.logviewer.writerUnhealthyCooldownSeconds", "5");
@@ -62,10 +64,11 @@ public class TestLogViewerAppenderRetryStorm {
      * Load-bearing: fails (takes another ~2s instead of returning quickly) when the cooldown check
      * is temporarily removed and the pre-fix-equivalent (retry-every-time) code is restored.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testSecondCallForSameStuckKeyIsBoundedByCooldownNotFullTimeout() throws Exception {
-        Assume.assumeTrue("requires isolated run so the timeout/cooldown overrides actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderRetryStorm)", configAsExpected);
+        Assumptions.assumeTrue(configAsExpected, "requires isolated run so the timeout/cooldown overrides actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderRetryStorm)");
 
         LogViewerAppender appender = LogViewerAppender.createAppender("RETRY", null, null);
         String appId = "retryStormKey";
@@ -80,9 +83,9 @@ public class TestLogViewerAppenderRetryStorm {
         long t0 = System.nanoTime();
         Object firstResult = appender.getWriter(appId);
         long firstCallMs = (System.nanoTime() - t0) / 1_000_000;
-        assertNull("a timed-out open() must return null", firstResult);
-        assertTrue("first call should take roughly the 2s timeout (allow generous slack): took " + firstCallMs + "ms",
-                firstCallMs >= 1500 && firstCallMs < 10000);
+        assertNull(firstResult, "a timed-out open() must return null");
+        assertTrue(firstCallMs >= 1500 && firstCallMs < 10000,
+                "first call should take roughly the 2s timeout (allow generous slack): took " + firstCallMs + "ms");
 
         // Second call, same key, immediately after: must be bounded by the cooldown check
         // (near-instant), not retry the full timeout again.
@@ -90,8 +93,8 @@ public class TestLogViewerAppenderRetryStorm {
         Object secondResult = appender.getWriter(appId);
         long secondCallMs = (System.nanoTime() - t1) / 1_000_000;
         assertNull(secondResult);
-        assertTrue("second call for the same still-cooling-down key must return near-instantly, not "
-                + "retry the full timeout: took " + secondCallMs + "ms", secondCallMs < 1000);
+        assertTrue(secondCallMs < 1000, "second call for the same still-cooling-down key must return near-instantly, not "
+                + "retry the full timeout: took " + secondCallMs + "ms");
 
         // Best-effort cleanup: release the FIFO's writer-side open() so the orphaned background
         // thread from the first (timed-out) attempt doesn't keep a real reader-less FIFO around.
@@ -111,10 +114,11 @@ public class TestLogViewerAppenderRetryStorm {
      * Load-bearing: without the dedicated {@code InvalidCacheLoadException} catch, repeated calls
      * during cooldown each print "...InvalidCacheLoadException..." to stderr.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRepeatedCallsDuringCooldownDoNotSpamStackTraces() throws Exception {
-        Assume.assumeTrue("requires isolated run so the timeout/cooldown overrides actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderRetryStorm)", configAsExpected);
+        Assumptions.assumeTrue(configAsExpected, "requires isolated run so the timeout/cooldown overrides actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderRetryStorm)");
 
         LogViewerAppender appender = LogViewerAppender.createAppender("RETRYSPAM", null, null);
         String appId = "retryStormSpamKey";
@@ -140,10 +144,10 @@ public class TestLogViewerAppenderRetryStorm {
         }
 
         String stderrOutput = captured.toString("UTF-8");
-        assertFalse("repeated getWriter() calls during cooldown must not print "
+        assertFalse(stderrOutput.contains("InvalidCacheLoadException"),
+                "repeated getWriter() calls during cooldown must not print "
                 + "InvalidCacheLoadException stack traces (would spam stderr for the entire "
-                + "cooldown window on every real log event): " + stderrOutput,
-                stderrOutput.contains("InvalidCacheLoadException"));
+                + "cooldown window on every real log event): " + stderrOutput);
 
         try (FileInputStream reader = new FileInputStream(f)) {
         } catch (Exception ignored) {

@@ -2,16 +2,16 @@ package org.joget.apps.app.service;
 
 import org.joget.apps.app.model.AppDefinition;
 import org.json.JSONObject;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Covers {@link AppUtil#xmlToJson(String)} and {@link AppUtil#jsonToXml(JSONObject)}, the XPDL
@@ -198,7 +198,7 @@ public class TestAppUtilXpdlConversion {
      * Known underscore-java 1.124 regression: a TAB between attributes is not treated as whitespace, so the
      * attribute keys come back as "-\tx" and the XML written back is corrupted. Enable once fixed upstream.
      */
-    @Ignore("underscore-java 1.124 does not treat TAB as attribute whitespace")
+    @Disabled("underscore-java 1.124 does not treat TAB as attribute whitespace")
     @Test
     public void tabSeparatedAttributesAreParsed() {
         JSONObject a = new JSONObject(AppUtil.xmlToJson("<a\tx=\"1\"\ty=\"2\"/>")).getJSONObject("a");

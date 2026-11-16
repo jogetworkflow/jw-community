@@ -5,17 +5,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import org.joget.apps.form.dao.FormDataDao;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.transaction.annotation.Propagation;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.Collection;
 import java.util.Map;
-import junit.framework.Assert;
+
 import org.apache.commons.io.FileUtils;
 import org.joget.apps.app.dao.FormDefinitionDao;
-import org.junit.runner.RunWith;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.joget.apps.app.dao.PackageDefinitionDao;
 import org.joget.apps.app.service.AppDevUtil;
 import org.joget.apps.app.service.AppService;
@@ -30,16 +30,16 @@ import org.joget.workflow.model.WorkflowAssignment;
 import org.joget.workflow.model.WorkflowProcessResult;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.transaction.annotation.Transactional;
-import static org.junit.Assert.*;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
-public class TestAppService {
+class TestAppService {
 
     protected final String TEST_APP_ID = "workflow_patterns";
     protected final Long TEST_APP_VERSION = Long.valueOf(1);
@@ -75,7 +75,7 @@ public class TestAppService {
     @Test
     @Transactional
     @Rollback(true)
-    public void testDeployPackage() throws Exception {
+    void testDeployPackage() throws Exception {
         try {
             AppDefinition appDef = null;
             PackageDefinition packageDef = null;
@@ -109,13 +109,13 @@ public class TestAppService {
 
             // deploy package
             packageDef = appService.deployWorkflowPackage(TEST_APP_ID, TEST_APP_VERSION.toString(), packageXpdl, true);
-            assertTrue(packageDef != null);
+            assertNotNull(packageDef);
 
             // verify package versions
             String currentVersion = workflowManager.getCurrentPackageVersion(TEST_APP_ID);
             AppDefinition loadedApp = appService.loadAppDefinition(TEST_APP_ID, TEST_APP_VERSION.toString());
             PackageDefinition loadedPackage = loadedApp.getPackageDefinition();
-            assertTrue(currentVersion.equals(loadedPackage.getVersion().toString()));
+            assertEquals(currentVersion, loadedPackage.getVersion().toString());
 
             // assign form mapping and save
             PackageActivityForm paf = new PackageActivityForm();
@@ -134,7 +134,7 @@ public class TestAppService {
             currentVersion = workflowManager.getCurrentPackageVersion(TEST_APP_ID);
             loadedApp = appService.loadAppDefinition(TEST_APP_ID, TEST_APP_VERSION.toString());
             loadedPackage = loadedApp.getPackageDefinition();
-            assertTrue(currentVersion.equals(loadedPackage.getVersion().toString()));
+            assertEquals(currentVersion, loadedPackage.getVersion().toString());
 
             // verify updated form mapping
             PackageActivityForm loadedPaf = loadedPackage.getPackageActivityForm(TEST_PROCESS_DEF_ID, TEST_ACTIVITY_DEF_ID);
@@ -161,7 +161,7 @@ public class TestAppService {
     @Test
     @Transactional
     @Rollback(true)
-    public void testImportExport() throws Exception {
+    void testImportExport() throws Exception {
         try {
             AppDefinition appDef = null;
             PackageDefinition packageDef = null;
@@ -182,7 +182,7 @@ public class TestAppService {
             
             // deploy package
             packageDef = appService.deployWorkflowPackage(TEST_APP_ID, TEST_APP_VERSION.toString(), packageXpdl, true);
-            assertTrue(packageDef != null);
+            assertNotNull(packageDef);
 
             // assign form mapping and save
             PackageActivityForm paf = new PackageActivityForm();
@@ -203,12 +203,12 @@ public class TestAppService {
             AppDefinition importedApp = appService.importApp(contentToImport);
             
             // verify imported app version
-            assertTrue(importedApp.getVersion() == TEST_APP_VERSION + 1);
+            assertEquals(TEST_APP_VERSION + 1, (long) importedApp.getVersion());
             
             // verify form
             Collection<FormDefinition> formDefList = importedApp.getFormDefinitionList();
             FormDefinition importedFormDef = formDefList.iterator().next();
-            assertTrue(TEST_FORM_ID.equals(importedFormDef.getId()));
+            assertEquals(TEST_FORM_ID, importedFormDef.getId());
             
             // verify package version
             String currentVersion = workflowManager.getCurrentPackageVersion(TEST_APP_ID);
@@ -232,7 +232,7 @@ public class TestAppService {
     @Test
     @Transactional
     @Rollback(true)
-    public void testRunProcess() throws Exception {
+    void testRunProcess() throws Exception {
         String processId = null;
         
         try {
@@ -251,7 +251,7 @@ public class TestAppService {
 
             // deploy package
             packageDef = appService.deployWorkflowPackage(TEST_APP_ID, TEST_APP_VERSION.toString(), packageXpdl, true);
-            assertTrue(packageDef != null);
+            assertNotNull(packageDef);
 
             // reload latest app definition from db
             appDef = appService.loadAppDefinition(TEST_APP_ID, TEST_APP_VERSION.toString());
@@ -259,7 +259,7 @@ public class TestAppService {
             // verify package versions
             String currentVersion = workflowManager.getCurrentPackageVersion(TEST_APP_ID);
             PackageDefinition loadedPackage = appDef.getPackageDefinition();
-            assertTrue(currentVersion.equals(loadedPackage.getVersion().toString()));
+            assertEquals(currentVersion, loadedPackage.getVersion().toString());
 
             // create forms            
             createFormDefinition(appDef, TEST_FORM_ID, TEST_FORM_ID, TEST_APP_VERSION);
@@ -290,7 +290,7 @@ public class TestAppService {
             // get runProcess start form
             FormData data = new FormData();
             PackageActivityForm startForm = appService.viewStartProcessForm(TEST_APP_ID, TEST_APP_VERSION.toString(), TEST_PROCESS_DEF_ID, data, null);
-            assertTrue(TEST_FORM_ID.equals(startForm.getFormId()));
+            assertEquals(TEST_FORM_ID, startForm.getFormId());
 
             // start process
             data.addRequestParameterValues(AssignmentCompleteButton.DEFAULT_ID, new String[]{AssignmentCompleteButton.DEFAULT_ID});
@@ -304,7 +304,7 @@ public class TestAppService {
             WorkflowActivity firstActivity = activityList.iterator().next();
             String firstActivityId = firstActivity.getId();
             PackageActivityForm firstForm = appService.viewAssignmentForm(TEST_APP_ID, TEST_APP_VERSION.toString(), firstActivityId, null, null);
-            assertTrue(TEST_FORM_ID_1.equals(firstForm.getFormId()));
+            assertEquals(TEST_FORM_ID_1, firstForm.getFormId());
 
             // complete first task
             FormData formResult = appService.completeAssignmentForm(TEST_APP_ID, TEST_APP_VERSION.toString(), firstActivityId, null, null);
@@ -314,7 +314,7 @@ public class TestAppService {
             WorkflowAssignment assignment = workflowManager.getAssignmentByProcess(processId);
             String secondActivityId = assignment.getActivityId();
             PackageActivityForm secondForm = appService.viewAssignmentForm(TEST_APP_ID, TEST_APP_VERSION.toString(), secondActivityId, null, null);
-            assertTrue(TEST_FORM_ID_2.equals(secondForm.getFormId()));
+            assertEquals(TEST_FORM_ID_2, secondForm.getFormId());
 
             // complete second task
             formResult = appService.completeAssignmentForm(TEST_APP_ID, TEST_APP_VERSION.toString(), secondActivityId, null, null);
@@ -338,7 +338,7 @@ public class TestAppService {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Rollback(false)
-    public void testFormData() throws Exception {
+    void testFormData() throws Exception {
         try {
             AppDefinition appDef = null;
 
@@ -366,7 +366,7 @@ public class TestAppService {
             // load single row data
             FormRowSet loadedRowSet = appService.loadFormData(TEST_APP_ID, TEST_APP_VERSION.toString(), TEST_FORM_ID, id);
             FormRow loadedRow = loadedRowSet.get(0);
-            assertTrue(name.equals(loadedRow.getProperty("name")));
+            assertEquals(name, loadedRow.getProperty("name"));
             
             // store updated row data using request
             String updatedName = "updated name";
@@ -393,7 +393,7 @@ public class TestAppService {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Rollback(false)
-    public void testSubForms() throws Exception {
+    void testSubForms() throws Exception {
         String aId = null;
         String cId = null;
         String dId = null;
@@ -500,7 +500,7 @@ public class TestAppService {
                     resultValueD.equals(valueD) &&
                     resultValueC.equals(valueC) &&
                     resultValueE1.equals(valueE1);
-            Assert.assertTrue(verifyFormData);
+            assertTrue(verifyFormData);
             
         } catch(Exception ex) {
             ex.printStackTrace();
@@ -526,7 +526,7 @@ public class TestAppService {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Rollback(false)
-    public void testDeleteBuilderItem() throws Exception {
+    void testDeleteBuilderItem() throws Exception {
         try {
             AppDefinition appDef = null;
 
@@ -538,9 +538,9 @@ public class TestAppService {
 
             // Form
             createFormDefinition(appDef, TEST_FORM_ID, TEST_FORM_ID, TEST_APP_VERSION);
-            Assert.assertNotNull(formDefinitionDao.loadById(TEST_FORM_ID, appDef));
+            assertNotNull(formDefinitionDao.loadById(TEST_FORM_ID, appDef));
             formDefinitionDao.delete(TEST_FORM_ID, appDef);
-            Assert.assertNull(formDefinitionDao.loadById(TEST_FORM_ID, appDef));
+            assertNull(formDefinitionDao.loadById(TEST_FORM_ID, appDef));
             
             
         } finally {
@@ -550,7 +550,7 @@ public class TestAppService {
         }
     }
     
-    @After
+    @AfterEach
     public void clean() {
         cleanAppSrc(TEST_APP_ID);
         cleanAppSrc(TEST_APP_ID+TEST_APP_ID);

@@ -3,7 +3,7 @@ package org.joget.governance.service;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.SetupManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 

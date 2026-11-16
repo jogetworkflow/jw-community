@@ -7,19 +7,18 @@ import jakarta.servlet.http.HttpSession;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.TestUtil;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Regression test for {@link AppUtil#isAppEditableByCurrentUser(AppDefinition, Boolean, Boolean)},
@@ -34,7 +33,7 @@ import static org.junit.Assert.assertTrue;
  * that this method is the sole authorization control on a data-returning API, the memoization is
  * bounded by a short TTL.</p>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestAppUtilIsAppEditableByCurrentUser {
 
@@ -43,7 +42,7 @@ public class TestAppUtilIsAppEditableByCurrentUser {
     private MockHttpServletRequest request;
     private AppDefinition appDef;
 
-    @Before
+    @BeforeEach
     public void setup() {
         appDef = TestUtil.createAppDefinition(APP_ID, 1l);
         AppUtil.setCurrentAppDefinition(appDef);
@@ -53,7 +52,7 @@ public class TestAppUtilIsAppEditableByCurrentUser {
         System.clearProperty(AppUtil.SYSTEM_PROPERTY_USER_EDITABLE_APPS_CACHE_TTL);
     }
 
-    @After
+    @AfterEach
     public void clean() {
         System.clearProperty(AppUtil.SYSTEM_PROPERTY_USER_EDITABLE_APPS_CACHE_TTL);
         RequestContextHolder.resetRequestAttributes();
@@ -86,17 +85,16 @@ public class TestAppUtilIsAppEditableByCurrentUser {
 
     @Test
     public void adminIsAlwaysEditable() {
-        assertTrue("an admin must always be allowed to edit the app",
-                AppUtil.isAppEditableByCurrentUser(appDef, true, false));
+        assertTrue(AppUtil.isAppEditableByCurrentUser(appDef, true, false), "an admin must always be allowed to edit the app");
     }
 
     @Test
     public void nonAdminWithNoDelegateDesignerAssignmentIsNotEditable() {
         // a freshly created test app has no "Delegate app designer" role/group assignment on disk
-        assertFalse("a non-admin user with no delegate-designer assignment must not be allowed to "
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false),
+                "a non-admin user with no delegate-designer assignment must not be allowed to "
                 + "edit the app - this is exactly the check InformationTileComponent's design-time "
-                + "columns API now relies on instead of a bare ROLE_ADMIN check",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+                + "columns API now relies on instead of a bare ROLE_ADMIN check");
     }
 
     @Test
@@ -107,10 +105,12 @@ public class TestAppUtilIsAppEditableByCurrentUser {
         assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false));
 
         Object cached = request.getSession().getAttribute(AppUtil.SESSION_ATTRIBUTE_USER_EDITABLE_APPS);
-        assertNotNull("result must be cached on the caller's own HttpSession, "
-                + "not on any shared/static state", cached);
-        assertNotNull("the cache must record when it was populated, otherwise its lifetime cannot "
-                + "be bounded", request.getSession().getAttribute(AppUtil.SESSION_ATTRIBUTE_USER_EDITABLE_APPS_TIME));
+        assertNotNull(cached,
+                "result must be cached on the caller's own HttpSession, "
+                + "not on any shared/static state");
+        assertNotNull(request.getSession().getAttribute(AppUtil.SESSION_ATTRIBUTE_USER_EDITABLE_APPS_TIME),
+                "the cache must record when it was populated, otherwise its lifetime cannot "
+                + "be bounded");
     }
 
     /**
@@ -122,10 +122,10 @@ public class TestAppUtilIsAppEditableByCurrentUser {
     public void aCachedEditableResultIsHonouredWithinTheTtl() {
         seedCachedDecision(true, System.currentTimeMillis());
 
-        assertTrue("a decision cached within the TTL must be returned from the cache - a fresh "
+        assertTrue(AppUtil.isAppEditableByCurrentUser(appDef, false, false),
+                "a decision cached within the TTL must be returned from the cache - a fresh "
                 + "evaluation of this app would have returned false, so returning true proves the "
-                + "cache was honoured and not needlessly re-evaluated",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+                + "cache was honoured and not needlessly re-evaluated");
     }
 
     /**
@@ -137,10 +137,10 @@ public class TestAppUtilIsAppEditableByCurrentUser {
     public void aCachedEditableResultIsDiscardedOnceTheTtlHasElapsed() {
         seedCachedDecision(true, System.currentTimeMillis() - (AppUtil.DEFAULT_USER_EDITABLE_APPS_CACHE_TTL + 1000L));
 
-        assertFalse("a decision cached longer ago than the TTL must be discarded and re-evaluated "
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false),
+                "a decision cached longer ago than the TTL must be discarded and re-evaluated "
                 + "- otherwise revoking a delegate-designer assignment leaves the user authorized "
-                + "for the remaining lifetime of their session",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+                + "for the remaining lifetime of their session");
     }
 
     /**
@@ -151,8 +151,7 @@ public class TestAppUtilIsAppEditableByCurrentUser {
     public void aCachedResultWithNoTimestampIsTreatedAsExpired() {
         seedCachedDecision(true, null);
 
-        assertFalse("a cache with no populated-at timestamp must fail closed and be re-evaluated",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false), "a cache with no populated-at timestamp must fail closed and be re-evaluated");
     }
 
     /**
@@ -163,8 +162,7 @@ public class TestAppUtilIsAppEditableByCurrentUser {
     public void aCachedResultTimestampedInTheFutureIsTreatedAsExpired() {
         seedCachedDecision(true, System.currentTimeMillis() + (10L * 60L * 1000L));
 
-        assertFalse("a populated-at timestamp in the future must fail closed and be re-evaluated",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false), "a populated-at timestamp in the future must fail closed and be re-evaluated");
     }
 
     /**
@@ -178,14 +176,13 @@ public class TestAppUtilIsAppEditableByCurrentUser {
 
         System.setProperty(AppUtil.SYSTEM_PROPERTY_USER_EDITABLE_APPS_CACHE_TTL, "600000");
         seedCachedDecision(true, twoMinutesAgo);
-        assertTrue("a widened TTL must be honoured - two minutes is past the 60s default but well "
-                + "within the configured ten minutes",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+        assertTrue(AppUtil.isAppEditableByCurrentUser(appDef, false, false),
+                "a widened TTL must be honoured - two minutes is past the 60s default but well "
+                + "within the configured ten minutes");
 
         System.setProperty(AppUtil.SYSTEM_PROPERTY_USER_EDITABLE_APPS_CACHE_TTL, "0");
         seedCachedDecision(true, System.currentTimeMillis());
-        assertFalse("a TTL of 0 must disable the memoization entirely",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false), "a TTL of 0 must disable the memoization entirely");
     }
 
     /**
@@ -195,12 +192,10 @@ public class TestAppUtilIsAppEditableByCurrentUser {
     public void anInvalidTtlOverrideFallsBackToTheDefaultAndANegativeOneDisablesTheCache() {
         System.setProperty(AppUtil.SYSTEM_PROPERTY_USER_EDITABLE_APPS_CACHE_TTL, "not-a-number");
         seedCachedDecision(true, System.currentTimeMillis() - (AppUtil.DEFAULT_USER_EDITABLE_APPS_CACHE_TTL + 1000L));
-        assertFalse("an unparseable TTL must fall back to the default, not to 'never expires'",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false), "an unparseable TTL must fall back to the default, not to 'never expires'");
 
         System.setProperty(AppUtil.SYSTEM_PROPERTY_USER_EDITABLE_APPS_CACHE_TTL, "-1");
         seedCachedDecision(true, System.currentTimeMillis());
-        assertFalse("a negative TTL must clamp to 0 (no memoization), not to 'never expires'",
-                AppUtil.isAppEditableByCurrentUser(appDef, false, false));
+        assertFalse(AppUtil.isAppEditableByCurrentUser(appDef, false, false), "a negative TTL must clamp to 0 (no memoization), not to 'never expires'");
     }
 }

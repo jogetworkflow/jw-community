@@ -8,10 +8,10 @@ import jakarta.servlet.http.HttpSession;
 import org.joget.directory.dao.UserMetaDataDao;
 import org.joget.directory.model.UserMetaData;
 import org.joget.workflow.model.service.WorkflowUserManager;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -25,13 +25,13 @@ public class TestSessionInvalidationServiceOnPasswordChanged {
     private final FakeUserMetaDataDao userMetaDataDao = new FakeUserMetaDataDao();
     private final SessionInvalidationService service = new SessionInvalidationService();
 
-    @Before
+    @BeforeEach
     public void setUp() {
         originalContext = DirectoryUtil.getApplicationContext();
         service.setUserMetaDataDao(userMetaDataDao);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         new DirectoryUtil().setApplicationContext(originalContext);
         if (context != null) {
@@ -49,11 +49,11 @@ public class TestSessionInvalidationServiceOnPasswordChanged {
 
         service.onPasswordChanged("cat", request);
 
-        Assert.assertEquals("2", service.getUserSecurityVersion("cat"));
-        Assert.assertEquals("2", request.getSession(false).getAttribute(VERSION_KEY));
-        Assert.assertEquals("1", otherRequest.getSession(false).getAttribute(VERSION_KEY));
-        Assert.assertTrue(service.validateUserSession("cat", request));
-        Assert.assertFalse(service.validateUserSession("cat", otherRequest));
+        Assertions.assertEquals("2", service.getUserSecurityVersion("cat"));
+        Assertions.assertEquals("2", request.getSession(false).getAttribute(VERSION_KEY));
+        Assertions.assertEquals("1", otherRequest.getSession(false).getAttribute(VERSION_KEY));
+        Assertions.assertTrue(service.validateUserSession("cat", request));
+        Assertions.assertFalse(service.validateUserSession("cat", otherRequest));
     }
 
     @Test
@@ -66,8 +66,8 @@ public class TestSessionInvalidationServiceOnPasswordChanged {
         service.onPasswordChanged("cat", request);
 
         UserMetaData data = userMetaDataDao.getUserMetaData("cat", VERSION_KEY);
-        Assert.assertNotNull("the Default Directory Manager case must bump cat's security version so any other session logged in as cat fails SessionSecurityFilter's version check on its next request", data);
-        Assert.assertEquals("1", data.getValue());
+        Assertions.assertNotNull(data, "the Default Directory Manager case must bump cat's security version so any other session logged in as cat fails SessionSecurityFilter's version check on its next request");
+        Assertions.assertEquals("1", data.getValue());
     }
 
     @Test
@@ -78,8 +78,8 @@ public class TestSessionInvalidationServiceOnPasswordChanged {
         service.onPasswordChanged("cat", request);
 
         HttpSession session = request.getSession(false);
-        Assert.assertNotNull("a session must have been created/touched while re-stamping", session);
-        Assert.assertEquals("the browser that just changed its own password must be re-stamped with the new version, so it is not logged out by its own action on its very next request", "1", session.getAttribute(VERSION_KEY));
+        Assertions.assertNotNull(session, "a session must have been created/touched while re-stamping");
+        Assertions.assertEquals("1", session.getAttribute(VERSION_KEY), "the browser that just changed its own password must be re-stamped with the new version, so it is not logged out by its own action on its very next request");
     }
 
     @Test
@@ -90,8 +90,8 @@ public class TestSessionInvalidationServiceOnPasswordChanged {
 
         service.onPasswordChanged("cat", request);
 
-        Assert.assertEquals("1", service.getUserSecurityVersion("cat"));
-        Assert.assertEquals("the administrator's existing session must retain its own version", "admin-version", request.getSession(false).getAttribute(VERSION_KEY));
+        Assertions.assertEquals("1", service.getUserSecurityVersion("cat"));
+        Assertions.assertEquals("admin-version", request.getSession(false).getAttribute(VERSION_KEY), "the administrator's existing session must retain its own version");
     }
 
     @Test
@@ -100,7 +100,7 @@ public class TestSessionInvalidationServiceOnPasswordChanged {
 
         service.onPasswordChanged("cat", null);
 
-        Assert.assertNotNull("the version must still be bumped even with no request to re-stamp (e.g. a background/system-triggered password change)", userMetaDataDao.getUserMetaData("cat", VERSION_KEY));
+        Assertions.assertNotNull(userMetaDataDao.getUserMetaData("cat", VERSION_KEY), "the version must still be bumped even with no request to re-stamp (e.g. a background/system-triggered password change)");
     }
 
     private void configureDirectoryManager(boolean isDefaultDirectoryManager, String currentUsername) {

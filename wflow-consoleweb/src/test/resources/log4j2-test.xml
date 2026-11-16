@@ -62,10 +62,6 @@
         </Logger>
         <Logger name="org.hibernate.event.internal.DefaultLoadEventListener" level="warn" additivity="true">
         </Logger>
-        <Logger name="org.hibernate.tool.hbm2ddl.SchemaUpdate" level="fatal" additivity="true">
-        </Logger>
-        <Logger name="org.hibernate.tool.hbm2ddl.SchemaExport" level="fatal" additivity="true">
-        </Logger>
         <Logger name="org.joget.apps.form.dao.FormDataLocalSessionFactoryBean" level="warn" additivity="true">
         </Logger>
         <Logger name="org.joget.commons.spring.web" level="error" additivity="true">

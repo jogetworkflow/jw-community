@@ -7,14 +7,12 @@ import org.joget.directory.model.Organization;
 import java.util.Collection;
 import org.joget.commons.util.LogUtil;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
-import org.springframework.util.Assert;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import org.joget.directory.dao.DepartmentDao;
 import org.joget.directory.dao.EmploymentDao;
@@ -25,9 +23,12 @@ import org.joget.directory.model.Employment;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.annotation.Rollback;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testDirectoryApplicationContext.xml"})
-public class TestDirectoryManager {
+class TestDirectoryManager {
 
     public static final String TEST_ORGANIZATION = "TEST_ORGANIZATION";
     public static final String TEST_DEPARTMENT_PARENT = "TEST_DEPARTMENT_PARENT";
@@ -57,7 +58,7 @@ public class TestDirectoryManager {
     @Autowired
     private GroupDao groupDao;
     
-    @Before
+    @BeforeEach
     public void setUp() {
         clean(); //make sure it is clean before start testing
         
@@ -71,14 +72,14 @@ public class TestDirectoryManager {
         addUser(TEST_USER_HOD);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         clean();
     }
 
     @Test
     @Rollback(true)
-    public void testUsersAndGroups() {
+    void testUsersAndGroups() {
                 
         // assign user to group
         LogUtil.info(getClass().getName(), "testUsersAndGroups: assign user to group");
@@ -87,7 +88,7 @@ public class TestDirectoryManager {
         // verify user
         LogUtil.info(getClass().getName(), "testUsersAndGroups: verify user");
         User user = directoryManager.getUserByUsername(TEST_USER);
-        Assert.isTrue(TEST_USER.equals(user.getFirstName()), "false");
+        assertEquals(TEST_USER, user.getFirstName(), "false");
 
         // verify group
         LogUtil.info(getClass().getName(), "testUsersAndGroups: verify group");
@@ -96,13 +97,13 @@ public class TestDirectoryManager {
         if (!groupList.isEmpty()) {
             group = groupList.iterator().next();
         }
-        Assert.isTrue(group != null && TEST_GROUP.equals(group.getId()), "false");
+        assertTrue(group != null && TEST_GROUP.equals(group.getId()), "false");
 
         // unassign user from group
         LogUtil.info(getClass().getName(), "testUsersAndGroups: unassign user from group");
         userDao.unassignUserFromGroup(TEST_USER, TEST_GROUP);
         groupList = directoryManager.getGroupByUsername(TEST_USER);
-        Assert.isTrue(groupList == null || groupList.isEmpty(), "false");
+        assertTrue(groupList == null || groupList.isEmpty(), "false");
 
         // reassign user to group
         LogUtil.info(getClass().getName(), "testUsersAndGroups: reassign user to group");
@@ -111,7 +112,7 @@ public class TestDirectoryManager {
     
     @Test
     @Rollback(true)
-    public void testOrganizationChart() {
+    void testOrganizationChart() {
         
         // assign parent department to organization
         LogUtil.info(getClass().getName(), "testOrganizationChart: assign parent department to organization");
@@ -120,7 +121,7 @@ public class TestDirectoryManager {
         dept.setOrganization(organization);
         departmentDao.updateDepartment(dept);
         Department loadedDept = directoryManager.getDepartmentById(dept.getId());
-        Assert.isTrue(loadedDept.getOrganization().getId().equals(organization.getId()), "false");
+        assertTrue(loadedDept.getOrganization().getId().equals(organization.getId()), "false");
 
         // assign sub-department to parent and organization
         LogUtil.info(getClass().getName(), "testOrganizationChart: assign sub-department to parent and organization");
@@ -129,7 +130,7 @@ public class TestDirectoryManager {
         child.setParent(loadedDept);
         departmentDao.updateDepartment(child);
         Collection<Department> subDepartments = departmentDao.getDepartmentsByParentId(null, TEST_DEPARTMENT_PARENT, null, null, null, null);
-        Assert.isTrue(((Department) subDepartments.iterator().next()).getId().equals(child.getId()), "false");
+        assertTrue(((Department) subDepartments.iterator().next()).getId().equals(child.getId()), "false");
 
         // assign dept HOD
         LogUtil.info(getClass().getName(), "testOrganizationChart: assign dept HOD");
@@ -147,7 +148,7 @@ public class TestDirectoryManager {
             User userHod = userHodList.iterator().next();
             usernameHod = userHod.getUsername();
         }
-        Assert.isTrue(TEST_DEPARTMENT_CHILD_HOD.equals(usernameHod), "false");        
+        assertTrue(TEST_DEPARTMENT_CHILD_HOD.equals(usernameHod), "false");        
         
         // unassign dept HOD
         LogUtil.info(getClass().getName(), "testOrganizationChart: unassign dept HOD");
@@ -158,7 +159,7 @@ public class TestDirectoryManager {
             User userHod = userHodList.iterator().next();
             usernameHod = userHod.getUsername();
         }
-        Assert.isTrue(TEST_DEPARTMENT_PARENT_HOD.equals(usernameHod), "false");        
+        assertTrue(TEST_DEPARTMENT_PARENT_HOD.equals(usernameHod), "false");        
         
         
         // set user direct report to HOD
@@ -167,29 +168,29 @@ public class TestDirectoryManager {
         employmentDao.assignUserReportTo(TEST_USER, TEST_USER_HOD);
         userHodList = directoryManager.getUserHod(TEST_USER);
         User userHod = userHodList.iterator().next();
-        Assert.isTrue(TEST_USER_HOD.equals(userHod.getUsername()), "false");        
+        assertTrue(TEST_USER_HOD.equals(userHod.getUsername()), "false");        
     }
 
     @Test
     @Rollback(true)
-    public void testDeletion() {
+    void testDeletion() {
         // delete user
         LogUtil.info(getClass().getName(), "testDeletion: delete user");
         userDao.deleteUser(TEST_DEPARTMENT_CHILD_HOD);
         User testUser = directoryManager.getUserByUsername(TEST_DEPARTMENT_CHILD_HOD);
-        Assert.isTrue(testUser == null, "false");
+        assertTrue(testUser == null, "false");
         
         // delete department
         LogUtil.info(getClass().getName(), "testDeletion: delete department");
         departmentDao.deleteDepartment(TEST_DEPARTMENT_CHILD);
         Department testDept = directoryManager.getDepartmentById(TEST_DEPARTMENT_CHILD);
-        Assert.isTrue(testDept == null, "false");
+        assertTrue(testDept == null, "false");
         
         // delete organization
         LogUtil.info(getClass().getName(), "testDeletion: delete organization");
         organizationDao.deleteOrganization(TEST_ORGANIZATION);
         Organization testOrg = organizationDao.getOrganization(TEST_ORGANIZATION);
-        Assert.isTrue(testOrg == null, "false");
+        assertTrue(testOrg == null, "false");
     }
     
     protected void addOrganization(String id) {

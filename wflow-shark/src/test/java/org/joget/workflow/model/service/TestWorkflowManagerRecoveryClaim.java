@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.shark.model.dao.SharkWorkflowAssignmentDaoImpl;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -45,12 +45,12 @@ public class TestWorkflowManagerRecoveryClaim {
         RecordingDao dao = new RecordingDao(false);
         RecordingWorkflowManager manager = newManager(dao, Boolean.TRUE);
 
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), new AtomicBoolean()));
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), new AtomicBoolean()));
 
-        Assert.assertTrue("a scan that did not claim the activity must not clear its execution marker",
-                dao.cleared.isEmpty());
-        Assert.assertEquals("a scan that did not claim the activity must not try to restart it",
-                0, manager.recoveryAttempts);
+        Assertions.assertTrue(dao.cleared.isEmpty(),
+                "a scan that did not claim the activity must not clear its execution marker");
+        Assertions.assertEquals(0,
+                manager.recoveryAttempts, "a scan that did not claim the activity must not try to restart it");
     }
 
     /**
@@ -63,12 +63,12 @@ public class TestWorkflowManagerRecoveryClaim {
         RecordingDao dao = new RecordingDao(true);
         RecordingWorkflowManager manager = newManager(dao, Boolean.TRUE);
 
-        Assert.assertTrue(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), new AtomicBoolean()));
+        Assertions.assertTrue(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), new AtomicBoolean()));
 
-        Assert.assertEquals(1, manager.recoveryAttempts);
-        Assert.assertEquals("a claimed activity must have its own claim released exactly once",
-                1, dao.cleared.size());
-        Assert.assertEquals(ACTIVITY_ID, dao.cleared.get(0));
+        Assertions.assertEquals(1, manager.recoveryAttempts);
+        Assertions.assertEquals(1,
+                dao.cleared.size(), "a claimed activity must have its own claim released exactly once");
+        Assertions.assertEquals(ACTIVITY_ID, dao.cleared.get(0));
     }
 
     /**
@@ -81,10 +81,10 @@ public class TestWorkflowManagerRecoveryClaim {
         RecordingWorkflowManager manager = newManager(dao, Boolean.FALSE);
         AtomicBoolean scanIncomplete = new AtomicBoolean();
 
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), scanIncomplete));
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), scanIncomplete));
 
-        Assert.assertEquals(1, dao.cleared.size());
-        Assert.assertFalse("an activity that is no longer a candidate was handled, not missed", scanIncomplete.get());
+        Assertions.assertEquals(1, dao.cleared.size());
+        Assertions.assertFalse(scanIncomplete.get(), "an activity that is no longer a candidate was handled, not missed");
     }
 
     /**
@@ -97,10 +97,10 @@ public class TestWorkflowManagerRecoveryClaim {
         RecordingWorkflowManager manager = newManager(dao, null);
         AtomicBoolean scanIncomplete = new AtomicBoolean();
 
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), scanIncomplete));
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), scanIncomplete));
 
-        Assert.assertTrue(scanIncomplete.get());
-        Assert.assertEquals(1, dao.cleared.size());
+        Assertions.assertTrue(scanIncomplete.get());
+        Assertions.assertEquals(1, dao.cleared.size());
     }
 
     /**
@@ -120,11 +120,11 @@ public class TestWorkflowManagerRecoveryClaim {
         manager.setWorkflowAssignmentDao(dao);
         AtomicBoolean scanIncomplete = new AtomicBoolean();
 
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), scanIncomplete));
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), scanIncomplete));
 
-        Assert.assertEquals(1, manager.recoveryAttempts);
-        Assert.assertEquals("a failed restart must still release the claim it took", 1, dao.cleared.size());
-        Assert.assertTrue("a failed restart must mark the scan incomplete", scanIncomplete.get());
+        Assertions.assertEquals(1, manager.recoveryAttempts);
+        Assertions.assertEquals(1, dao.cleared.size(), "a failed restart must still release the claim it took");
+        Assertions.assertTrue(scanIncomplete.get(), "a failed restart must mark the scan incomplete");
     }
 
     /**
@@ -138,11 +138,11 @@ public class TestWorkflowManagerRecoveryClaim {
         dao.executionOwnerId = OWNER_ID;
         RecordingWorkflowManager manager = newManager(dao, Boolean.TRUE);
 
-        Assert.assertEquals("the scanning node's own id must be reported when it owns the execution",
-                OWNER_ID, manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
+        Assertions.assertEquals(OWNER_ID,
+                manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID), "the scanning node's own id must be reported when it owns the execution");
 
         dao.executionOwnerId = "node2";
-        Assert.assertEquals("node2", manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
+        Assertions.assertEquals("node2", manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
     }
 
     /**
@@ -155,17 +155,17 @@ public class TestWorkflowManagerRecoveryClaim {
         RecordingWorkflowManager manager = newManager(dao, Boolean.TRUE);
 
         dao.executionOwnerId = null;
-        Assert.assertNull(manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
+        Assertions.assertNull(manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
 
         dao.executionOwnerId = "   ";
-        Assert.assertNull("a blank owner id names no node", manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
+        Assertions.assertNull(manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID), "a blank owner id names no node");
 
         dao.failExecutionOwnerLookup = true;
-        Assert.assertNull(manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
+        Assertions.assertNull(manager.getActivityExecutionOwnerQuietly(ACTIVITY_ID));
 
         // The scan itself must survive the same failure.
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), new AtomicBoolean()));
-        Assert.assertTrue(dao.cleared.isEmpty());
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, new AtomicBoolean(true), new AtomicBoolean()));
+        Assertions.assertTrue(dao.cleared.isEmpty());
     }
 
     /**
@@ -179,11 +179,11 @@ public class TestWorkflowManagerRecoveryClaim {
         RecordingWorkflowManager manager = newManager(dao, Boolean.TRUE);
         AtomicBoolean recoveryLeaseOwned = new AtomicBoolean(true);
 
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, recoveryLeaseOwned, new AtomicBoolean()));
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, recoveryLeaseOwned, new AtomicBoolean()));
 
-        Assert.assertFalse("a lost lease must be reported to the scan loop", recoveryLeaseOwned.get());
-        Assert.assertEquals(0, manager.recoveryAttempts);
-        Assert.assertTrue(dao.cleared.isEmpty());
+        Assertions.assertFalse(recoveryLeaseOwned.get(), "a lost lease must be reported to the scan loop");
+        Assertions.assertEquals(0, manager.recoveryAttempts);
+        Assertions.assertTrue(dao.cleared.isEmpty());
     }
 
     /** An activity that merely cannot be claimed must leave the lease, and so the rest of the scan, alone. */
@@ -194,10 +194,10 @@ public class TestWorkflowManagerRecoveryClaim {
         AtomicBoolean recoveryLeaseOwned = new AtomicBoolean(true);
         AtomicBoolean scanIncomplete = new AtomicBoolean();
 
-        Assert.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, recoveryLeaseOwned, scanIncomplete));
+        Assertions.assertFalse(manager.recoverOneStuckActivity(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT, LOCK_KEY, recoveryLeaseOwned, scanIncomplete));
 
-        Assert.assertTrue(recoveryLeaseOwned.get());
-        Assert.assertFalse("an activity live elsewhere was handled, not missed", scanIncomplete.get());
+        Assertions.assertTrue(recoveryLeaseOwned.get());
+        Assertions.assertFalse(scanIncomplete.get(), "an activity live elsewhere was handled, not missed");
     }
 
     /**
@@ -218,7 +218,7 @@ public class TestWorkflowManagerRecoveryClaim {
             }
         };
 
-        Assert.assertNull(manager.doRecoverInTransaction(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT));
+        Assertions.assertNull(manager.doRecoverInTransaction(PROCESS_DEF_ID, PROCESS_ID, ACTIVITY_ID, OWNER_ID, STALE_TIMEOUT));
     }
 
     protected RecordingWorkflowManager newManager(WorkflowAssignmentDao dao, Boolean recoveryResult) {

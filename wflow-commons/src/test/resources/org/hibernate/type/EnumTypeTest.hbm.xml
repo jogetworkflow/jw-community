@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN" "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping>
+    <!-- Used by EnumTypeTest: enum columns mapped the way plugin mappings written for Hibernate 6 do. -->
+    <class entity-name="EnumTypeTestEntity" table="jwtest_enum_type">
+        <id name="id" type="string"/>
+        <property name="status" column="status">
+            <type name="org.hibernate.type.EnumType">
+                <param name="enumClass">org.hibernate.type.EnumTypeTest$Status</param>
+                <param name="useNamed">true</param>
+            </type>
+        </property>
+        <property name="ordinalStatus" column="ordinal_status">
+            <type name="org.hibernate.type.EnumType">
+                <param name="enumClass">org.hibernate.type.EnumTypeTest$Status</param>
+            </type>
+        </property>
+        <property name="legacyStatus" column="legacy_status">
+            <type name="org.hibernate.type.EnumType">
+                <param name="enumClass">org.hibernate.type.EnumTypeTest$Status</param>
+                <param name="type">12</param>
+            </type>
+        </property>
+    </class>
+</hibernate-mapping>

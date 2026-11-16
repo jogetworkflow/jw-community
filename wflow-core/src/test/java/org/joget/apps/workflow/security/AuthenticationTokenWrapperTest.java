@@ -1,9 +1,9 @@
 package org.joget.apps.workflow.security;
 
 import org.joget.commons.util.HostManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -22,17 +22,17 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collections;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 public class AuthenticationTokenWrapperTest {
 
     private String virtualHostProperty;
     private String hostSessionSigningKeyProperty;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         virtualHostProperty = System.getProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST);
         hostSessionSigningKeyProperty = System.getProperty(AuthenticationTokenWrapper.HOST_SESSION_SIGNING_KEY_PROPERTY);
@@ -45,7 +45,7 @@ public class AuthenticationTokenWrapperTest {
         RequestContextHolder.resetRequestAttributes();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         SecurityContextHolder.clearContext();
         HostManager.setCurrentProfile(null);
@@ -447,7 +447,7 @@ public class AuthenticationTokenWrapperTest {
     public void genuinelySignedSessionReportsFalseWhenAuthoritiesAreSwappedWithNameUnchanged() {
         AuthenticationTokenWrapper.bindLoginHost("tenant-a.example.test");
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(userAuthentication());
-        assertTrue("sanity: the token must start out genuinely signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(), "sanity: the token must start out genuinely signed");
 
         // Same name ("user") as the originally-signed authentication -- only the authorities
         // differ. loginHost/loginHostSignature are untouched.
@@ -455,11 +455,11 @@ public class AuthenticationTokenWrapperTest {
                 "user", "", Collections.singletonList(new SimpleGrantedAuthority("ROLE_ADMIN")));
         token.authentication = sameNameEscalated;
 
-        assertFalse("a token whose wrapped authorities were swapped to ROLE_ADMIN after signing, "
+        assertFalse(token.isGenuinelySignedSession(),
+                "a token whose wrapped authorities were swapped to ROLE_ADMIN after signing, "
                         + "with the name/loginHost/signature left byte-identical, must NOT be "
                         + "reported as genuinely signed -- the signature must cover authorities, "
-                        + "not just loginHost/name",
-                token.isGenuinelySignedSession());
+                        + "not just loginHost/name");
         assertFalse(AuthenticationTokenWrapper.isTrustedAuthentication(token));
     }
 
@@ -504,9 +504,9 @@ public class AuthenticationTokenWrapperTest {
                 new SimpleGrantedAuthority("ROLE_OTHER"), new SimpleGrantedAuthority("ROLE_USER"));
         token.authentication = new UsernamePasswordAuthenticationToken("user", "", reordered);
 
-        assertTrue("reordering the SAME authority set must not invalidate a genuine signature -- "
-                        + "the signature must be computed over a canonical (sorted) form",
-                token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(),
+                "reordering the SAME authority set must not invalidate a genuine signature -- "
+                        + "the signature must be computed over a canonical (sorted) form");
     }
 
     /**
@@ -534,17 +534,17 @@ public class AuthenticationTokenWrapperTest {
         genuine.setDetails(new StubUserDetails("user",
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"))));
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
-        assertTrue("sanity: the token must start out genuinely signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(), "sanity: the token must start out genuinely signed");
 
         genuine.setDetails(new StubUserDetails("admin",
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"))));
 
-        assertFalse("a token whose details-object username was forged after signing, with the "
+        assertFalse(token.isGenuinelySignedSession(),
+                "a token whose details-object username was forged after signing, with the "
                         + "top-level name/authorities/loginHost/signature left byte-identical, "
                         + "must NOT be reported as genuinely signed -- WorkflowUserManager reads "
                         + "identity from getDetails() in preference to getName(), so the "
-                        + "signature must cover it too",
-                token.isGenuinelySignedSession());
+                        + "signature must cover it too");
         assertFalse(AuthenticationTokenWrapper.isTrustedAuthentication(token));
     }
 
@@ -567,10 +567,10 @@ public class AuthenticationTokenWrapperTest {
         genuine.setDetails(new StubUserDetails("user",
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_ADMIN"))));
 
-        assertFalse("a token whose details-object authorities were forged to ROLE_ADMIN after "
+        assertFalse(token.isGenuinelySignedSession(),
+                "a token whose details-object authorities were forged to ROLE_ADMIN after "
                         + "signing, with the username and top-level name/authorities left "
-                        + "byte-identical, must NOT be reported as genuinely signed",
-                token.isGenuinelySignedSession());
+                        + "byte-identical, must NOT be reported as genuinely signed");
     }
 
     /**
@@ -587,9 +587,9 @@ public class AuthenticationTokenWrapperTest {
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"))));
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
 
-        assertTrue("a details object matching the top-level name/authorities, exactly as a "
-                        + "genuine login produces, must verify as genuinely signed",
-                token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(),
+                "a details object matching the top-level name/authorities, exactly as a "
+                        + "genuine login produces, must verify as genuinely signed");
     }
 
     /**
@@ -607,14 +607,14 @@ public class AuthenticationTokenWrapperTest {
         user.setRoles(rolesOf("ROLE_USER"));
         genuine.setDetails(user);
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
-        assertTrue("sanity: the token must start out genuinely signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(), "sanity: the token must start out genuinely signed");
 
         user.setRoles(rolesOf("ROLE_ADMIN"));
 
-        assertFalse("a bare User object's roles field was forged after signing (its own setter, "
+        assertFalse(token.isGenuinelySignedSession(),
+                "a bare User object's roles field was forged after signing (its own setter, "
                         + "no re-wrap needed) -- getCurrentUser() reads this field directly, so the "
-                        + "signature must cover it too",
-                token.isGenuinelySignedSession());
+                        + "signature must cover it too");
     }
 
     /**
@@ -632,8 +632,9 @@ public class AuthenticationTokenWrapperTest {
         genuine.setDetails(user);
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
 
-        assertTrue("a bare User details object matching what was signed must verify as genuinely "
-                        + "signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(),
+                "a bare User details object matching what was signed must verify as genuinely "
+                        + "signed");
     }
 
     /**
@@ -650,7 +651,7 @@ public class AuthenticationTokenWrapperTest {
                 principal, "password", Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER")));
         genuine.setDetails(null);
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
-        assertTrue("sanity: the token must start out genuinely signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(), "sanity: the token must start out genuinely signed");
 
         genuine = new UsernamePasswordAuthenticationToken(
                 new StubUserDetails("user", Collections.singletonList(new SimpleGrantedAuthority("ROLE_ADMIN"))),
@@ -658,10 +659,10 @@ public class AuthenticationTokenWrapperTest {
         genuine.setDetails(null);
         token.authentication = genuine;
 
-        assertFalse("with getDetails() null, getCurrentUser()/getCurrentRoles() fall back to "
+        assertFalse(token.isGenuinelySignedSession(),
+                "with getDetails() null, getCurrentUser()/getCurrentRoles() fall back to "
                         + "getPrincipal() -- forging the principal's authorities must invalidate "
-                        + "the signature the same way forging details would",
-                token.isGenuinelySignedSession());
+                        + "the signature the same way forging details would");
     }
 
     /**
@@ -683,18 +684,18 @@ public class AuthenticationTokenWrapperTest {
         genuine.setDetails(new StubExtUserDetails(user,
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"))));
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
-        assertTrue("sanity: the token must start out genuinely signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(), "sanity: the token must start out genuinely signed");
 
         // Forge the embedded User's OWN roles while leaving getAuthorities() (a separately-held
         // field on the stub, standing in for WorkflowUserDetails' own live directory lookup)
         // completely untouched -- exactly the shape that made "v3" sign the wrong value.
         user.setRoles(rolesOf("ROLE_ADMIN"));
 
-        assertFalse("an ExtUserDetails' embedded User.roles was forged after signing, with "
+        assertFalse(token.isGenuinelySignedSession(),
+                "an ExtUserDetails' embedded User.roles was forged after signing, with "
                         + "getAuthorities() left byte-identical -- getCurrentUser()'s ExtUserDetails "
                         + "branch reads getUser().getRoles() directly, so the signature must cover "
-                        + "that, not getAuthorities()",
-                token.isGenuinelySignedSession());
+                        + "that, not getAuthorities()");
     }
 
     /**
@@ -720,7 +721,7 @@ public class AuthenticationTokenWrapperTest {
         UsernamePasswordAuthenticationToken genuine = userAuthentication();
         genuine.setDetails(new StubExtUserDetails(user, authorities));
         AuthenticationTokenWrapper token = new AuthenticationTokenWrapper(genuine);
-        assertTrue("sanity: the token must start out genuinely signed", token.isGenuinelySignedSession());
+        assertTrue(token.isGenuinelySignedSession(), "sanity: the token must start out genuinely signed");
 
         // Forge ONLY the authorities list in place (same object reference the stub already
         // returns), leaving User.roles completely untouched -- the exact shape that made "v4"
@@ -728,12 +729,12 @@ public class AuthenticationTokenWrapperTest {
         authorities.clear();
         authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
 
-        assertFalse("an ExtUserDetails' getAuthorities() was forged after signing, with "
+        assertFalse(token.isGenuinelySignedSession(),
+                "an ExtUserDetails' getAuthorities() was forged after signing, with "
                         + "getUser().getRoles() left byte-identical -- getCurrentRoles() reads "
                         + "getAuthorities() directly for this shape (via its own instanceof "
                         + "UserDetails branch), so the signature must cover that too, not just "
-                        + "getUser().getRoles()",
-                token.isGenuinelySignedSession());
+                        + "getUser().getRoles()");
     }
 
     private static java.util.Set<org.joget.directory.model.Role> rolesOf(String... roleIds) {
@@ -779,9 +780,10 @@ public class AuthenticationTokenWrapperTest {
                 "constructing an AuthenticationTokenWrapper SUBCLASS from BeanShell must be "
                         + "refused -- the subclass frame is a pass-through, not the caller");
 
-        assertFalse("even if construction were allowed, the result must not report a valid signed "
-                + "binding", AuthenticationTokenWrapper.isTrustedAuthentication(
-                        (org.springframework.security.core.Authentication) result));
+        assertFalse(AuthenticationTokenWrapper.isTrustedAuthentication(
+                        (org.springframework.security.core.Authentication) result),
+                "even if construction were allowed, the result must not report a valid signed "
+                + "binding");
     }
 
     /**
@@ -801,9 +803,9 @@ public class AuthenticationTokenWrapperTest {
                 "JogetSecurityContextImpl.setAuthentication(..) must not sign on behalf of a "
                         + "BeanShell caller");
 
-        assertFalse("no signed wrapper may be reachable through the security context factory",
-                AuthenticationTokenWrapper.isTrustedAuthentication(
-                        (org.springframework.security.core.Authentication) result));
+        assertFalse(AuthenticationTokenWrapper.isTrustedAuthentication(
+                        (org.springframework.security.core.Authentication) result),
+                "no signed wrapper may be reachable through the security context factory");
     }
 
     /**
@@ -819,9 +821,10 @@ public class AuthenticationTokenWrapperTest {
 
         context.setAuthentication(userAuthentication());
 
-        assertTrue("a trusted caller must still be able to reach the signing constructor through "
-                + "the pass-through classes", AuthenticationTokenWrapper.isTrustedAuthentication(
-                        context.getAuthentication()));
+        assertTrue(AuthenticationTokenWrapper.isTrustedAuthentication(
+                        context.getAuthentication()),
+                "a trusted caller must still be able to reach the signing constructor through "
+                + "the pass-through classes");
     }
 
     /**
@@ -844,8 +847,7 @@ public class AuthenticationTokenWrapperTest {
             fail("a class defined outside the platform classloader chain must not be able to "
                     + "produce a signed wrapper");
         } catch (InvocationTargetException ite) {
-            assertTrue("expected a SecurityException, got " + ite.getTargetException(),
-                    ite.getTargetException() instanceof SecurityException);
+            assertTrue(ite.getTargetException() instanceof SecurityException, "expected a SecurityException, got " + ite.getTargetException());
         }
     }
 

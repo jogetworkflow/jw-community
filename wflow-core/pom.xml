@@ -20,11 +20,26 @@
                 <version>3.15.0</version>
             </plugin>
             <plugin>
+                <!-- Resolves ${org.mockito:mockito-core:jar} to the mockito-core jar path for use as a Java agent below -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
                 <configuration>
-                    <argLine>--add-opens=java.base/java.nio=ALL-UNNAMED</argLine>
+                    <!-- Load Mockito as an explicit Java agent so the inline mock-maker no longer self-attaches (disallowed on newer JDKs) -->
+                    <!-- https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3 -->
+                    <argLine>-javaagent:${org.mockito:mockito-core:jar} --add-opens=java.base/java.nio=ALL-UNNAMED</argLine>
                     <skipTests>false</skipTests>
                 </configuration>
             </plugin>
@@ -44,15 +59,16 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <version>4.13.2</version>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>6.1.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-test</artifactId>
-            <version>6.2.19</version>
+            <version>7.1.0-RC1</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>jakarta.servlet.jsp</groupId>
@@ -140,7 +156,7 @@
         <dependency>
             <groupId>jakarta.servlet</groupId>
             <artifactId>jakarta.servlet-api</artifactId>
-            <version>6.0.0</version>
+            <version>6.1.0</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
@@ -163,8 +179,16 @@
                     <groupId>org.mozilla</groupId>
                     <artifactId>rhino</artifactId>
                 </exclusion>
+                <!--
+                    Pulls commons-logging 1.1.1, which would win nearest-wins over the
+                    1.3.5 that Spring 7 requires now that spring-jcl has been removed.
+                -->
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
             </exclusions>
-        </dependency> 
+        </dependency>
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi</artifactId>

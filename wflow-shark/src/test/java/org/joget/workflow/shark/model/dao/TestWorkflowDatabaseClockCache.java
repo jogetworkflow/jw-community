@@ -4,10 +4,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.util.WorkflowRecoveryUtil;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Pins the cached database clock reading (issue #1531).
@@ -30,12 +30,12 @@ public class TestWorkflowDatabaseClockCache {
      * so setting one here is what these code paths actually look like - and it resolves the cache key
      * without needing a Spring context to initialise the dynamic datasource.
      */
-    @Before
+    @BeforeEach
     public void setProfile() {
         HostManager.setCurrentProfile("clockCacheTest");
     }
 
-    @After
+    @AfterEach
     public void clearSystemProperties() {
         System.clearProperty(WorkflowRecoveryUtil.CLOCK_SAMPLE_INTERVAL_SYSTEM_PROPERTY);
         System.clearProperty(WorkflowRecoveryUtil.STALE_TIMEOUT_SYSTEM_PROPERTY);
@@ -54,8 +54,8 @@ public class TestWorkflowDatabaseClockCache {
             dao.getDatabaseCurrentTimeMillis(ONE_MINUTE);
         }
 
-        Assert.assertEquals("the database clock must be read once for the whole sample interval",
-                1, dao.reads.get());
+        Assertions.assertEquals(1,
+                dao.reads.get(), "the database clock must be read once for the whole sample interval");
     }
 
     /**
@@ -67,13 +67,13 @@ public class TestWorkflowDatabaseClockCache {
         RecordingDao dao = new RecordingDao(1000000);
 
         dao.getDatabaseCurrentTimeMillis(5L);
-        Assert.assertEquals(1, dao.reads.get());
+        Assertions.assertEquals(1, dao.reads.get());
 
         Thread.sleep(30);
         dao.getDatabaseCurrentTimeMillis(5L);
 
-        Assert.assertEquals("an expired sample must be re-anchored against the database",
-                2, dao.reads.get());
+        Assertions.assertEquals(2,
+                dao.reads.get(), "an expired sample must be re-anchored against the database");
     }
 
     /**
@@ -88,11 +88,11 @@ public class TestWorkflowDatabaseClockCache {
         Thread.sleep(60);
         long second = dao.getDatabaseCurrentTimeMillis(ONE_MINUTE);
 
-        Assert.assertEquals("still one read - this must be derived, not re-read", 1, dao.reads.get());
-        Assert.assertTrue("derived time must advance with elapsed time, was " + first + " then " + second,
-                second >= first + 40);
-        Assert.assertTrue("derived time must not run away from elapsed time, advanced by "
-                + (second - first), second - first < 5000);
+        Assertions.assertEquals(1, dao.reads.get(), "still one read - this must be derived, not re-read");
+        Assertions.assertTrue(second >= first + 40,
+                "derived time must advance with elapsed time, was " + first + " then " + second);
+        Assertions.assertTrue(second - first < 5000, "derived time must not run away from elapsed time, advanced by "
+                + (second - first));
     }
 
     /**
@@ -107,8 +107,8 @@ public class TestWorkflowDatabaseClockCache {
 
         long derived = dao.getDatabaseCurrentTimeMillis(ONE_MINUTE);
 
-        Assert.assertTrue("derived time must stay on the database timebase, off by "
-                + Math.abs(derived - databaseTime), Math.abs(derived - databaseTime) < 5000);
+        Assertions.assertTrue(Math.abs(derived - databaseTime) < 5000, "derived time must stay on the database timebase, off by "
+                + Math.abs(derived - databaseTime));
     }
 
     /**
@@ -124,8 +124,8 @@ public class TestWorkflowDatabaseClockCache {
         HostManager.setCurrentProfile("tenantB");
         dao.getDatabaseCurrentTimeMillis(ONE_MINUTE);
 
-        Assert.assertEquals("each tenant must anchor against its own database",
-                2, dao.reads.get());
+        Assertions.assertEquals(2,
+                dao.reads.get(), "each tenant must anchor against its own database");
     }
 
     /**
@@ -139,8 +139,8 @@ public class TestWorkflowDatabaseClockCache {
         dao.getDatabaseCurrentTimeMillis(0L);
         dao.getDatabaseCurrentTimeMillis(-1L);
 
-        Assert.assertEquals("a non-positive interval must read the database every time",
-                3, dao.reads.get());
+        Assertions.assertEquals(3,
+                dao.reads.get(), "a non-positive interval must read the database every time");
     }
 
     /**
@@ -159,20 +159,20 @@ public class TestWorkflowDatabaseClockCache {
         dao.getDatabaseCurrentTimeMillis(ONE_MINUTE);
         dao.getDatabaseCurrentTimeMillis(ONE_MINUTE);
 
-        Assert.assertEquals("an unknown tenant must fall back to reading the database every time",
-                2, dao.reads.get());
+        Assertions.assertEquals(2,
+                dao.reads.get(), "an unknown tenant must fall back to reading the database every time");
     }
 
     @Test
     public void testConfiguredSampleIntervalIsUsedByDefault() {
         System.setProperty(WorkflowRecoveryUtil.CLOCK_SAMPLE_INTERVAL_SYSTEM_PROPERTY, "120");
-        Assert.assertEquals(120000, WorkflowRecoveryUtil.getClockSampleIntervalMillis());
+        Assertions.assertEquals(120000, WorkflowRecoveryUtil.getClockSampleIntervalMillis());
 
         System.setProperty(WorkflowRecoveryUtil.CLOCK_SAMPLE_INTERVAL_SYSTEM_PROPERTY, "0");
-        Assert.assertEquals("0 must disable sampling", 0, WorkflowRecoveryUtil.getClockSampleIntervalMillis());
+        Assertions.assertEquals(0, WorkflowRecoveryUtil.getClockSampleIntervalMillis(), "0 must disable sampling");
 
         System.clearProperty(WorkflowRecoveryUtil.CLOCK_SAMPLE_INTERVAL_SYSTEM_PROPERTY);
-        Assert.assertEquals(WorkflowRecoveryUtil.DEFAULT_CLOCK_SAMPLE_INTERVAL_SECONDS * 1000,
+        Assertions.assertEquals(WorkflowRecoveryUtil.DEFAULT_CLOCK_SAMPLE_INTERVAL_SECONDS * 1000,
                 WorkflowRecoveryUtil.getClockSampleIntervalMillis());
     }
 
@@ -186,8 +186,8 @@ public class TestWorkflowDatabaseClockCache {
         System.setProperty(WorkflowRecoveryUtil.CLOCK_SAMPLE_INTERVAL_SYSTEM_PROPERTY, "3600");
 
         long expected = 60 / WorkflowRecoveryUtil.HEARTBEATS_PER_STALE_TIMEOUT * 1000;
-        Assert.assertEquals("an oversized sample interval must be clamped to the stale window",
-                expected, WorkflowRecoveryUtil.getClockSampleIntervalMillis());
+        Assertions.assertEquals(expected,
+                WorkflowRecoveryUtil.getClockSampleIntervalMillis(), "an oversized sample interval must be clamped to the stale window");
     }
 
     /**
@@ -199,13 +199,13 @@ public class TestWorkflowDatabaseClockCache {
         RecordingDao dao = new RecordingDao(1000000);
         long local = 1700000000000L;
 
-        Assert.assertFalse("a difference within the limit is normal",
-                dao.reportClockDisagreement("tenantA", local + ONE_MINUTE, local));
-        Assert.assertTrue(dao.reportClockDisagreement("tenantA", local + ONE_MINUTE + 1, local));
-        Assert.assertFalse("already reported for this profile",
-                dao.reportClockDisagreement("tenantA", local - 10 * ONE_MINUTE, local));
-        Assert.assertTrue("a database clock behind the node is reported too, per profile",
-                dao.reportClockDisagreement("tenantB", local - ONE_MINUTE - 1, local));
+        Assertions.assertFalse(dao.reportClockDisagreement("tenantA", local + ONE_MINUTE, local),
+                "a difference within the limit is normal");
+        Assertions.assertTrue(dao.reportClockDisagreement("tenantA", local + ONE_MINUTE + 1, local));
+        Assertions.assertFalse(dao.reportClockDisagreement("tenantA", local - 10 * ONE_MINUTE, local),
+                "already reported for this profile");
+        Assertions.assertTrue(dao.reportClockDisagreement("tenantB", local - ONE_MINUTE - 1, local),
+                "a database clock behind the node is reported too, per profile");
     }
 
     /**
@@ -216,13 +216,13 @@ public class TestWorkflowDatabaseClockCache {
     public void testEpochQueryIsChosenByDatabaseProduct() {
         RecordingDao dao = new RecordingDao(1000000);
 
-        Assert.assertTrue(dao.getDatabaseEpochMillisSql("MySQL").contains("UTC_TIMESTAMP"));
-        Assert.assertTrue(dao.getDatabaseEpochMillisSql("MariaDB").contains("UTC_TIMESTAMP"));
-        Assert.assertTrue(dao.getDatabaseEpochMillisSql("PostgreSQL").contains("clock_timestamp"));
-        Assert.assertTrue(dao.getDatabaseEpochMillisSql("Microsoft SQL Server").contains("SYSUTCDATETIME"));
-        Assert.assertTrue(dao.getDatabaseEpochMillisSql("Oracle").contains("SYS_EXTRACT_UTC"));
-        Assert.assertNull(dao.getDatabaseEpochMillisSql("H2"));
-        Assert.assertNull(dao.getDatabaseEpochMillisSql(null));
+        Assertions.assertTrue(dao.getDatabaseEpochMillisSql("MySQL").contains("UTC_TIMESTAMP"));
+        Assertions.assertTrue(dao.getDatabaseEpochMillisSql("MariaDB").contains("UTC_TIMESTAMP"));
+        Assertions.assertTrue(dao.getDatabaseEpochMillisSql("PostgreSQL").contains("clock_timestamp"));
+        Assertions.assertTrue(dao.getDatabaseEpochMillisSql("Microsoft SQL Server").contains("SYSUTCDATETIME"));
+        Assertions.assertTrue(dao.getDatabaseEpochMillisSql("Oracle").contains("SYS_EXTRACT_UTC"));
+        Assertions.assertNull(dao.getDatabaseEpochMillisSql("H2"));
+        Assertions.assertNull(dao.getDatabaseEpochMillisSql(null));
     }
 
     /**

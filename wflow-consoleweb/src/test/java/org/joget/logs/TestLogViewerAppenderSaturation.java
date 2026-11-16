@@ -7,11 +7,12 @@ import java.nio.file.Files;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.AfterClass;
-import org.junit.Assume;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Regression coverage for the writer-open pool's rejection policy, which was initially
@@ -37,7 +38,7 @@ public class TestLogViewerAppenderSaturation {
     private static File tempHome;
 
     /** Removes the temporary wflow home this class made. Best effort. */
-    @AfterClass
+    @AfterAll
     public static void deleteTempHome() {
         if (tempHome == null) {
             return;
@@ -49,7 +50,7 @@ public class TestLogViewerAppenderSaturation {
         }
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void configureAndCheck() throws Exception {
         System.setProperty("wflow.logviewer.writerOpenMaxThreads", "2");
         tempHome = Files.createTempDirectory("lva-sat-junit-").toFile();
@@ -74,10 +75,11 @@ public class TestLogViewerAppenderSaturation {
      * assertion window) against a CallerRunsPolicy-reinstated copy, since CallerRunsPolicy would
      * run the 3rd call's task synchronously on the calling thread instead of rejecting it.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testThirdDistinctKeyNotBlockedWhenPoolSaturated() throws Exception {
-        Assume.assumeTrue("requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)", poolSizeAsExpected);
+        Assumptions.assumeTrue(poolSizeAsExpected, "requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)");
 
         CountDownLatch filler1Entered = new CountDownLatch(1);
         CountDownLatch filler2Entered = new CountDownLatch(1);
@@ -100,9 +102,9 @@ public class TestLogViewerAppenderSaturation {
         f1.get(5, TimeUnit.SECONDS);
         f2.get(5, TimeUnit.SECONDS);
 
-        assertTrue("a saturated pool must reject immediately (AbortPolicy), not run the task "
-                + "synchronously on the caller (CallerRunsPolicy): took " + elapsedMs + "ms", elapsedMs < 3000);
-        assertNull("a rejected open() must return null (dropped), not silently succeed out-of-band", result);
+        assertTrue(elapsedMs < 3000, "a saturated pool must reject immediately (AbortPolicy), not run the task "
+                + "synchronously on the caller (CallerRunsPolicy): took " + elapsedMs + "ms");
+        assertNull(result, "a rejected open() must return null (dropped), not silently succeed out-of-band");
     }
 
     /**
@@ -119,10 +121,11 @@ public class TestLogViewerAppenderSaturation {
      * the close no longer completes synchronously within {@code invalidate()}, this test polls for
      * {@code closed[0]} rather than asserting immediately after it returns.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRemovalListenerClosesWriterEvenWhenPoolSaturated() throws Exception {
-        Assume.assumeTrue("requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)", poolSizeAsExpected);
+        Assumptions.assumeTrue(poolSizeAsExpected, "requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)");
 
         CountDownLatch filler1Entered = new CountDownLatch(1);
         CountDownLatch filler2Entered = new CountDownLatch(1);
@@ -153,18 +156,19 @@ public class TestLogViewerAppenderSaturation {
         f1.get(5, TimeUnit.SECONDS);
         f2.get(5, TimeUnit.SECONDS);
 
-        assertTrue("writer must be closed even when the pool was saturated at eviction time",
-                closedLatch.await(10, TimeUnit.SECONDS));
+        assertTrue(closedLatch.await(10, TimeUnit.SECONDS),
+                "writer must be closed even when the pool was saturated at eviction time");
     }
 
     /**
      * Under pool saturation every dropped operation used to print a stderr line on the logging
      * thread. Load-bearing: against that code each of the five writes below prints one.
      */
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testSaturationIsReportedOncePerWindow() throws Exception {
-        Assume.assumeTrue("requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)", poolSizeAsExpected);
+        Assumptions.assumeTrue(poolSizeAsExpected, "requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)");
 
         CountDownLatch filler1Entered = new CountDownLatch(1);
         CountDownLatch filler2Entered = new CountDownLatch(1);
@@ -193,7 +197,7 @@ public class TestLogViewerAppenderSaturation {
                 lines++;
             }
         }
-        assertEquals("saturation must be reported exactly once per window", 1, lines);
+        assertEquals(1, lines, "saturation must be reported exactly once per window");
     }
 
     /**
@@ -202,10 +206,11 @@ public class TestLogViewerAppenderSaturation {
      * with no timeout -- on what can be a logging thread. Load-bearing: against that code the
      * invalidate() below blocks on the stuck close.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testRemovalCloseNeverRunsOnTheTriggeringThreadWhenBothPoolsAreFull() throws Exception {
-        Assume.assumeTrue("requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)", poolSizeAsExpected);
+        Assumptions.assumeTrue(poolSizeAsExpected, "requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)");
 
         TestLogViewerAppenderConcurrency.awaitRemovalDispatchIdle();
         // the close below needs a free close thread: none may be left running by earlier tests
@@ -234,9 +239,9 @@ public class TestLogViewerAppenderSaturation {
             appender.getCache().invalidate("both-pools-full-key");
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
 
-            assertTrue("the close must still happen", closeEntered.await(5, TimeUnit.SECONDS));
-            assertTrue("invalidate() must not run the stuck close itself, took " + elapsedMs + "ms",
-                    elapsedMs < 1000);
+            assertTrue(closeEntered.await(5, TimeUnit.SECONDS), "the close must still happen");
+            assertTrue(elapsedMs < 1000,
+                    "invalidate() must not run the stuck close itself, took " + elapsedMs + "ms");
         } finally {
             release.countDown();
             f1.get(5, TimeUnit.SECONDS);
@@ -249,10 +254,11 @@ public class TestLogViewerAppenderSaturation {
      * thread with no timeout -- a logging, rollover or shutdown thread. Load-bearing: against
      * that code the call below blocks until the close is released.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testCloseWithSaturatedPoolDoesNotBlockTheCaller() throws Exception {
-        Assume.assumeTrue("requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
-                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)", poolSizeAsExpected);
+        Assumptions.assumeTrue(poolSizeAsExpected, "requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
+                + "(mvn test -Dtest=TestLogViewerAppenderSaturation)");
 
         CountDownLatch filler1Entered = new CountDownLatch(1);
         CountDownLatch filler2Entered = new CountDownLatch(1);
@@ -272,8 +278,8 @@ public class TestLogViewerAppenderSaturation {
             assertTrue(filler2Entered.await(5, TimeUnit.SECONDS));
             closer.start();
             closer.join(LogViewerAppender.WRITER_OPEN_TIMEOUT_SECONDS * 1000L + 3000);
-            assertFalse("closeBounded() must return within its timeout even when it has to fall back",
-                    closer.isAlive());
+            assertFalse(closer.isAlive(),
+                    "closeBounded() must return within its timeout even when it has to fall back");
         } finally {
             release.countDown();
             closer.join(5000);

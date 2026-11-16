@@ -14,10 +14,10 @@ import org.joget.directory.model.service.DirectoryManager;
 import org.joget.workflow.model.service.WorkflowUserManager;
 import org.joget.workflow.util.WorkflowUtil;
 import org.joget.apps.workflow.security.EnhancedWorkflowUserManager;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -47,7 +47,7 @@ public class AppDevUtilExportFormDataTest {
     protected Properties props;
     protected AppDefinition appDef;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         props = new Properties();
         appDef = new AppDefinition();
@@ -74,7 +74,7 @@ public class AppDevUtilExportFormDataTest {
         appDevUtil.when(() -> AppDevUtil.getAppDevProperties(any())).thenReturn(props);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         appDevUtil.close();
         workflowUtil.close();
@@ -99,7 +99,7 @@ public class AppDevUtilExportFormDataTest {
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "");
         props.setProperty(WorkflowUserManager.ROLE_ADMIN, "admin");
 
-        Assert.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -107,10 +107,10 @@ public class AppDevUtilExportFormDataTest {
         props.setProperty(WorkflowUserManager.ROLE_ADMIN, "cat");
 
         loginAs("clark", WorkflowUserManager.ROLE_APP_CREATOR);
-        Assert.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
 
         loginAs("cat", WorkflowUserManager.ROLE_USER);
-        Assert.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -118,10 +118,10 @@ public class AppDevUtilExportFormDataTest {
         loginAs("clark", WorkflowUserManager.ROLE_APP_CREATOR);
 
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "");
-        Assert.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
 
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "true");
-        Assert.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -131,7 +131,7 @@ public class AppDevUtilExportFormDataTest {
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "true");
 
         props.setProperty(WorkflowUserManager.ROLE_ADMIN, "cat;clark");
-        Assert.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
 
         // nor through a group they belong to
         props.setProperty(WorkflowUserManager.ROLE_ADMIN, "cat");
@@ -140,7 +140,7 @@ public class AppDevUtilExportFormDataTest {
         clark.setUsername("clark");
         when(userDao.getUsers(isNull(), isNull(), isNull(), isNull(), eq("designers"), isNull(), eq("1"), isNull(), isNull(), isNull(), isNull()))
                 .thenReturn(Arrays.asList(clark));
-        Assert.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -150,7 +150,7 @@ public class AppDevUtilExportFormDataTest {
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "");
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "true");
 
-        Assert.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -159,10 +159,10 @@ public class AppDevUtilExportFormDataTest {
         props.setProperty(WorkflowUserManager.ROLE_ADMIN, "cat");
 
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "");
-        Assert.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
 
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER, "true");
-        Assert.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -170,7 +170,7 @@ public class AppDevUtilExportFormDataTest {
         loginAs("dave", WorkflowUserManager.ROLE_USER);
         props.setProperty(WorkflowUserManager.ROLE_ADMIN, "cat");
 
-        Assert.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataAllowedForCurrentUser(appDef));
     }
 
     @Test
@@ -181,11 +181,11 @@ public class AppDevUtilExportFormDataTest {
         when(request.getParameterValues("tablenames")).thenReturn(new String[]{"crm_account"});
         when(request.getHeader("X-FORWARDED-FOR")).thenReturn("10.6.6.6) <xxx> (");
 
-        Assert.assertTrue(AppDevUtil.isExportFormDataRequestRefused(request, appDef, "TestClass", "testMethod"));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataRequestRefused(request, appDef, "TestClass", "testMethod"));
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(auditTrailManager).addAuditTrail(eq("TestClass"), eq("testMethod"), message.capture(), any(), any(), any());
-        Assert.assertTrue(message.getValue(), message.getValue().contains("user clark (10.6.6.6) : app crm version 1, tables crm_account"));
+        Assertions.assertTrue(message.getValue().contains("user clark (10.6.6.6) : app crm version 1, tables crm_account"), message.getValue());
     }
 
     @Test
@@ -194,7 +194,7 @@ public class AppDevUtilExportFormDataTest {
         props.setProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR, "");
         HttpServletRequest request = mock(HttpServletRequest.class);
 
-        Assert.assertFalse(AppDevUtil.isExportFormDataRequestRefused(request, appDef, "TestClass", "testMethod"));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataRequestRefused(request, appDef, "TestClass", "testMethod"));
     }
 
     protected HttpServletRequest exportRequest(String... tableNames) {
@@ -207,24 +207,24 @@ public class AppDevUtilExportFormDataTest {
     public void testPermittedUserCanExportAppTables() {
         loginAs("clark", WorkflowUserManager.ROLE_APP_CREATOR);
 
-        Assert.assertFalse(AppDevUtil.isExportFormDataRequestRefused(exportRequest("crm_account", "crm_contact"), appDef, "TestClass", "testMethod"));
+        Assertions.assertFalse(AppDevUtil.isExportFormDataRequestRefused(exportRequest("crm_account", "crm_contact"), appDef, "TestClass", "testMethod"));
     }
 
     @Test
     public void testPermittedUserCannotExportAnotherAppTable() {
         loginAs("clark", WorkflowUserManager.ROLE_APP_CREATOR);
 
-        Assert.assertTrue(AppDevUtil.isExportFormDataRequestRefused(exportRequest("crm_account", "hr_salary"), appDef, "TestClass", "testMethod"));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataRequestRefused(exportRequest("crm_account", "hr_salary"), appDef, "TestClass", "testMethod"));
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(auditTrailManager).addAuditTrail(eq("TestClass"), eq("testMethod"), message.capture(), any(), any(), any());
-        Assert.assertTrue(message.getValue(), message.getValue().contains("tables crm_account,hr_salary"));
+        Assertions.assertTrue(message.getValue().contains("tables crm_account,hr_salary"), message.getValue());
     }
 
     @Test
     public void testAdminCannotExportAnotherAppTable() {
         loginAs("admin", WorkflowUserManager.ROLE_ADMIN);
 
-        Assert.assertTrue(AppDevUtil.isExportFormDataRequestRefused(exportRequest("hr_salary"), appDef, "TestClass", "testMethod"));
+        Assertions.assertTrue(AppDevUtil.isExportFormDataRequestRefused(exportRequest("hr_salary"), appDef, "TestClass", "testMethod"));
     }
 }

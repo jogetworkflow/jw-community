@@ -19,10 +19,10 @@ import org.joget.apps.form.service.FormService;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LongTermCache;
 import org.joget.commons.util.SetupManager;
-import static org.junit.Assert.*;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -73,7 +73,7 @@ public class FormColumnMultiTenantTest {
     /** profile -> the columns that tenant's builder definition declares. */
     private Map<String, String> builderJsonByProfile;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         sharedCache = new LinkedHashMap<Object, Object>();
         settingsByProfile = new LinkedHashMap<String, Map<String, String>>();
@@ -106,7 +106,7 @@ public class FormColumnMultiTenantTest {
         HostManager.setCurrentProfile(TENANT_A);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         clearManifestBackoff();
         HostManager.setCurrentProfile(null);
@@ -130,10 +130,10 @@ public class FormColumnMultiTenantTest {
         asTenant(TENANT_B);
         Collection<String> b = resolver.getColumnNames(TABLE);
 
-        assertEquals("tenant A must see only its own column: " + a, 1, a.size());
+        assertEquals(1, a.size(), "tenant A must see only its own column: " + a);
         assertTrue(a.contains("tenantAColumn"));
-        assertEquals("tenant B must see only its own column: " + b, 1, b.size());
-        assertTrue("tenant B was served tenant A's column set: " + b, b.contains("tenantBColumn"));
+        assertEquals(1, b.size(), "tenant B must see only its own column: " + b);
+        assertTrue(b.contains("tenantBColumn"), "tenant B was served tenant A's column set: " + b);
     }
 
     /** A warm entry must stay warm per tenant: tenant B's build must not be served from A's entry. */
@@ -149,7 +149,7 @@ public class FormColumnMultiTenantTest {
         asTenant(TENANT_B);
         Collection<String> b = resolver.getColumnNames(TABLE);
 
-        assertTrue("tenant B must have built its own entry: " + b, b.contains("tenantBColumn"));
+        assertTrue(b.contains("tenantBColumn"), "tenant B must have built its own entry: " + b);
         // Two builder reads for A's first build and B's first build; A's second call was a cache hit.
         verify(builderDefinitionDao, times(2)).find(anyString(), any(), any(), any(), any(), any(), any());
     }
@@ -169,8 +169,7 @@ public class FormColumnMultiTenantTest {
         asTenant(TENANT_A);
         assertTrue(formColumnCache.getIndexes(UNPREFIXED).contains("idxA"));
         asTenant(TENANT_B);
-        assertTrue("tenant B was served tenant A's index set",
-                formColumnCache.getIndexes(UNPREFIXED).contains("idxB"));
+        assertTrue(formColumnCache.getIndexes(UNPREFIXED).contains("idxB"), "tenant B was served tenant A's index set");
     }
 
     // ------------------------------------------------------------------ invalidation isolation
@@ -189,10 +188,9 @@ public class FormColumnMultiTenantTest {
         asTenant(TENANT_A);
         formColumnCache.remove(UNPREFIXED);
 
-        assertNull("tenant A's entry must be gone", formColumnCache.get(UNPREFIXED));
+        assertNull(formColumnCache.get(UNPREFIXED), "tenant A's entry must be gone");
         asTenant(TENANT_B);
-        assertNotNull("tenant B's entry must survive tenant A's invalidation",
-                formColumnCache.get(UNPREFIXED));
+        assertNotNull(formColumnCache.get(UNPREFIXED), "tenant B's entry must survive tenant A's invalidation");
     }
 
     /** And the heavier "forget everything" must be scoped too — including the incremental base. */
@@ -211,8 +209,7 @@ public class FormColumnMultiTenantTest {
 
         assertNull(formColumnCache.getBase(UNPREFIXED));
         asTenant(TENANT_B);
-        assertNotNull("tenant B's incremental base must survive tenant A's reset",
-                formColumnCache.getBase(UNPREFIXED));
+        assertNotNull(formColumnCache.getBase(UNPREFIXED), "tenant B's incremental base must survive tenant A's reset");
     }
 
     /** {@code clear()} is the operator's big hammer; it must still land on one tenant only. */
@@ -232,10 +229,8 @@ public class FormColumnMultiTenantTest {
         assertNull(formColumnCache.get(UNPREFIXED));
         assertNull(formColumnCache.getBase(UNPREFIXED));
         asTenant(TENANT_B);
-        assertNotNull("tenant B's entry must survive tenant A's clear",
-                formColumnCache.get(UNPREFIXED));
-        assertNotNull("tenant B's base must survive tenant A's clear",
-                formColumnCache.getBase(UNPREFIXED));
+        assertNotNull(formColumnCache.get(UNPREFIXED), "tenant B's entry must survive tenant A's clear");
+        assertNotNull(formColumnCache.getBase(UNPREFIXED), "tenant B's base must survive tenant A's clear");
     }
 
     // ------------------------------------------------------------------ cross-node flag isolation
@@ -263,11 +258,9 @@ public class FormColumnMultiTenantTest {
                 Long.toString(System.currentTimeMillis() + 1000L));
 
         asTenant(TENANT_A);
-        assertNull("tenant A's entry must be condemned by its own flag",
-                formColumnCache.getVerified(UNPREFIXED));
+        assertNull(formColumnCache.getVerified(UNPREFIXED), "tenant A's entry must be condemned by its own flag");
         asTenant(TENANT_B);
-        assertNotNull("tenant B must not be condemned by tenant A's flag",
-                formColumnCache.getVerified(UNPREFIXED));
+        assertNotNull(formColumnCache.getVerified(UNPREFIXED), "tenant B must not be condemned by tenant A's flag");
     }
 
     /** The verification throttle is per tenant, so one tenant cannot suppress another's check. */
@@ -289,8 +282,7 @@ public class FormColumnMultiTenantTest {
         settings(TENANT_B).put("CACHE_LAST_CLEAR_" + TENANT_B + "_FORM_COLUMNS_" + UNPREFIXED,
                 Long.toString(System.currentTimeMillis() + 1000L));
         asTenant(TENANT_B);
-        assertNull("tenant B's verification must not be throttled by tenant A's check",
-                formColumnCache.getVerified(UNPREFIXED));
+        assertNull(formColumnCache.getVerified(UNPREFIXED), "tenant B's verification must not be throttled by tenant A's check");
     }
 
     // ------------------------------------------------------------------ helpers

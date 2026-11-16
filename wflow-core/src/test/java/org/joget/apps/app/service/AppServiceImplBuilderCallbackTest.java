@@ -19,13 +19,13 @@ import org.joget.apps.app.model.ImportAppException;
 import org.joget.apps.form.dao.FormDataDao;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.ResourceBundleUtil;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.fail;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.fail;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -67,7 +67,7 @@ public class AppServiceImplBuilderCallbackTest {
     private List<String> messageKeys;
     private List<Object[]> messageArgs;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         appService = new AppServiceImpl();
         appService.formDataDao = mock(FormDataDao.class);
@@ -87,7 +87,7 @@ public class AppServiceImplBuilderCallbackTest {
         messageArgs = new ArrayList<>();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         // static mocks are bound to the thread, close both even if one fails
         try {

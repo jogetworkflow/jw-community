@@ -4,11 +4,11 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.xssf.streaming.SXSSFSheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Unit tests for {@link DataListExcelWriter} numeric auto-detection.
@@ -35,16 +35,18 @@ public class DataListExcelWriterTest {
     private SXSSFSheet      sheet;
     private DataListExcelWriter writer;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         wb     = new SXSSFWorkbook(100);
         sheet  = wb.createSheet("TestSheet");
         writer = new DataListExcelWriter(wb, sheet);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
-        if (wb != null) { wb.dispose(); wb.close(); }
+        if (wb != null) {
+            wb.close();
+        }
     }
 
     /**
@@ -56,12 +58,9 @@ public class DataListExcelWriterTest {
         writer.addCell(input);
         Cell cell = writer.getCurrentCell();
 
-        assertEquals("Cell type mismatch for: " + input,
-                      CellType.NUMERIC, cell.getCellType());
-        assertEquals("Numeric value mismatch for: " + input,
-                      expectedValue, cell.getNumericCellValue(), 0.0001);
-        assertEquals("Format code mismatch for: " + input,
-                      expectedFormat, cell.getCellStyle().getDataFormatString());
+        assertEquals(CellType.NUMERIC, cell.getCellType(), "Cell type mismatch for: " + input);
+        assertEquals(expectedValue, cell.getNumericCellValue(), 0.0001, "Numeric value mismatch for: " + input);
+        assertEquals(expectedFormat, cell.getCellStyle().getDataFormatString(), "Format code mismatch for: " + input);
     }
 
     /**
@@ -73,12 +72,10 @@ public class DataListExcelWriterTest {
         writer.addCell(input);
         Cell cell = writer.getCurrentCell();
 
-        assertEquals("Cell type mismatch for: " + input,
-                      CellType.STRING, cell.getCellType());
+        assertEquals(CellType.STRING, cell.getCellType(), "Cell type mismatch for: " + input);
         // The writer escapes control characters; for printable ASCII input the
         // stored value should equal the input.
-        assertEquals("String value mismatch for: " + input,
-                      input, cell.getStringCellValue());
+        assertEquals(input, cell.getStringCellValue(), "String value mismatch for: " + input);
     }
 
     /** Convenience: set a preference on column 0 (the only column used by helpers). */
@@ -406,8 +403,7 @@ public class DataListExcelWriterTest {
 
     @Test
     public void parseNumericValue_EuroMillions_NullWithoutPreference() {
-        assertNull("Should be null without Euro preference",
-                   writer.parseNumericValue("1.234.567", null));
+        assertNull(writer.parseNumericValue("1.234.567", null), "Should be null without Euro preference");
     }
 
     @Test

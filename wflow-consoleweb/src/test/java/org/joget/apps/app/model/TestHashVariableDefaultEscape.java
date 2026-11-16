@@ -2,18 +2,17 @@ package org.joget.apps.app.model;
 
 import java.util.HashMap;
 import java.util.Map;
-import junit.framework.Assert;
+import org.junit.jupiter.api.Assertions;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
 import org.joget.plugin.property.service.PropertyUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -24,7 +23,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * The plugin property map is the actual mechanism under test: every plugin property is read
  * through a HashVariableSupportedMapImpl which expands the Hash Variables lazily.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestHashVariableDefaultEscape {
 
@@ -38,7 +37,7 @@ public class TestHashVariableDefaultEscape {
 
     private MockHttpServletRequest request;
 
-    @Before
+    @BeforeEach
     public void setup() {
         AppDefinition appDef = TestUtil.createAppDefinition(APP_ID, 1l);
         AppUtil.setCurrentAppDefinition(appDef);
@@ -48,7 +47,7 @@ public class TestHashVariableDefaultEscape {
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
-    @After
+    @AfterEach
     public void clean() {
         RequestContextHolder.resetRequestAttributes();
         TestUtil.deleteAllVersions(APP_ID);
@@ -76,8 +75,8 @@ public class TestHashVariableDefaultEscape {
         String result = getProperty("script", "String v = \"#requestParam.q#\"; return v;");
 
         //the double quote can no longer terminate the java string literal
-        Assert.assertFalse("payload broke out of the string literal: " + result, result.contains("x\");"));
-        Assert.assertTrue("payload was not java escaped: " + result, result.contains("x\\\");"));
+        Assertions.assertFalse(result.contains("x\");"), "payload broke out of the string literal: " + result);
+        Assertions.assertTrue(result.contains("x\\\");"), "payload was not java escaped: " + result);
     }
 
     @Test
@@ -87,7 +86,7 @@ public class TestHashVariableDefaultEscape {
         //eg. BeanShellDatalistBinder getDataScript / getTotalScript / getColumnScript
         String result = getProperty("getDataScript", "String v = \"#requestParam.q#\";");
 
-        Assert.assertFalse("payload broke out of the string literal: " + result, result.contains("x\");"));
+        Assertions.assertFalse(result.contains("x\");"), "payload broke out of the string literal: " + result);
     }
 
     @Test
@@ -96,8 +95,8 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("sql", "select * from app_fd_test where c_id = '#requestParam.id#'");
 
-        Assert.assertFalse("payload broke out of the SQL literal: " + result, result.contains("x' OR"));
-        Assert.assertTrue("payload was not SQL escaped: " + result, result.contains("x'' OR"));
+        Assertions.assertFalse(result.contains("x' OR"), "payload broke out of the SQL literal: " + result);
+        Assertions.assertTrue(result.contains("x'' OR"), "payload was not SQL escaped: " + result);
     }
 
     /**
@@ -118,8 +117,7 @@ public class TestHashVariableDefaultEscape {
         //either way), so it would pass on un-fixed code too. This assumes a MySQL/MariaDB test
         //datasource, where backslashIsSqlEscapeChar() doubles the backslash; on a datasource where
         //it does not, the correct output has a single backslash instead.
-        Assert.assertTrue("backslash was not doubled, the MySQL/MariaDB literal is still breakable: " + result,
-                result.contains("\\\\''"));
+        Assertions.assertTrue(result.contains("\\\\''"), "backslash was not doubled, the MySQL/MariaDB literal is still breakable: " + result);
     }
 
     @Test
@@ -127,10 +125,10 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("id", SQL_PAYLOAD);
 
         String extraCondition = getProperty("extraCondition", "and c_id = '#requestParam.id#'");
-        Assert.assertTrue("payload was not SQL escaped: " + extraCondition, extraCondition.contains("x'' OR"));
+        Assertions.assertTrue(extraCondition.contains("x'' OR"), "payload was not SQL escaped: " + extraCondition);
 
         String query = getProperty("query", "select 1 from dual where c_id = '#requestParam.id#'");
-        Assert.assertTrue("payload was not SQL escaped: " + query, query.contains("x'' OR"));
+        Assertions.assertTrue(query.contains("x'' OR"), "payload was not SQL escaped: " + query);
     }
 
     //
@@ -142,11 +140,11 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("id", "abc123");
         request.setParameter("name", "John Doe");
 
-        Assert.assertEquals("select * from app_fd_test where c_id = 'abc123'",
+        Assertions.assertEquals("select * from app_fd_test where c_id = 'abc123'",
                 getProperty("sql", "select * from app_fd_test where c_id = '#requestParam.id#'"));
-        Assert.assertEquals("String v = \"John Doe\"; return v;",
+        Assertions.assertEquals("String v = \"John Doe\"; return v;",
                 getProperty("script", "String v = \"#requestParam.name#\"; return v;"));
-        Assert.assertEquals("and c_status = 'abc123'",
+        Assertions.assertEquals("and c_status = 'abc123'",
                 getProperty("extraCondition", "and c_status = '#requestParam.id#'"));
     }
 
@@ -158,10 +156,10 @@ public class TestHashVariableDefaultEscape {
     public void testNonScriptAndNonSqlPropertiesAreNotEscaped() {
         request.setParameter("q", JAVA_PAYLOAD);
 
-        Assert.assertTrue(getProperty("description", "#requestParam.q#").contains("x\");"));
-        Assert.assertTrue(getProperty("colorTextDescription", "#requestParam.q#").contains("x\");"));
-        Assert.assertTrue(getProperty("label", "#requestParam.q#").contains("x\");"));
-        Assert.assertTrue(getProperty("url", "#requestParam.q#").contains("x\");"));
+        Assertions.assertTrue(getProperty("description", "#requestParam.q#").contains("x\");"));
+        Assertions.assertTrue(getProperty("colorTextDescription", "#requestParam.q#").contains("x\");"));
+        Assertions.assertTrue(getProperty("label", "#requestParam.q#").contains("x\");"));
+        Assertions.assertTrue(getProperty("url", "#requestParam.q#").contains("x\");"));
     }
 
     /**
@@ -170,7 +168,7 @@ public class TestHashVariableDefaultEscape {
      */
     @Test
     public void testDesignerControlledHashVariablesAreNotEscaped() {
-        Assert.assertEquals("select * from app_fd_test_main",
+        Assertions.assertEquals("select * from app_fd_test_main",
                 getProperty("sql", "select * from app_fd_test#envVariable.tableSuffix#"));
     }
 
@@ -183,7 +181,7 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("q", JAVA_PAYLOAD);
 
         String result = getProperty("script", "String v = \"#requestParam.q?noescape#\";");
-        Assert.assertTrue("?noescape did not return the raw value: " + result, result.contains("x\");"));
+        Assertions.assertTrue(result.contains("x\");"), "?noescape did not return the raw value: " + result);
     }
 
     @Test
@@ -191,7 +189,7 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("q", "a\\b");
 
         //escaped once by the explicit ?java suffix, the default must not escape it again
-        Assert.assertEquals("String v = \"a\\\\b\";",
+        Assertions.assertEquals("String v = \"a\\\\b\";",
                 getProperty("script", "String v = \"#requestParam.q?java#\";"));
     }
 
@@ -208,7 +206,7 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("sql", "select * from app_fd_test where c_id = '#requestParam.id?expression#'");
 
-        Assert.assertEquals("select * from app_fd_test where c_id = 'x'' OR ''1''=''1'", result);
+        Assertions.assertEquals("select * from app_fd_test where c_id = 'x'' OR ''1''=''1'", result);
     }
 
     /**
@@ -224,7 +222,7 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("script", "String v = \"#requestParam.q?javascript#\";");
 
-        Assert.assertEquals("String v = \"a\\\\b\";", result);
+        Assertions.assertEquals("String v = \"a\\\\b\";", result);
     }
 
     /**
@@ -239,8 +237,8 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("sql", "select * from app_fd_test where c_id = '#requestParam.id?html#'");
 
-        Assert.assertFalse("?html left the SQL literal breakable: " + result, result.contains("x' OR"));
-        Assert.assertTrue("SQL default was not applied after ?html: " + result, result.contains("x'' OR"));
+        Assertions.assertFalse(result.contains("x' OR"), "?html left the SQL literal breakable: " + result);
+        Assertions.assertTrue(result.contains("x'' OR"), "SQL default was not applied after ?html: " + result);
     }
 
     @Test
@@ -249,8 +247,8 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("sql", "select * from app_fd_test where c_id = '#requestParam.id?json#'");
 
-        Assert.assertFalse("?json left the SQL literal breakable: " + result, result.contains("x' OR"));
-        Assert.assertTrue("SQL default was not applied after ?json: " + result, result.contains("x'' OR"));
+        Assertions.assertFalse(result.contains("x' OR"), "?json left the SQL literal breakable: " + result);
+        Assertions.assertTrue(result.contains("x'' OR"), "SQL default was not applied after ?json: " + result);
     }
 
     @Test
@@ -259,7 +257,7 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("script", "String v = \"#requestParam.q?html#\";");
 
-        Assert.assertTrue("java default was not applied after ?html: " + result, result.contains("a\\\\"));
+        Assertions.assertTrue(result.contains("a\\\\"), "java default was not applied after ?html: " + result);
     }
 
     @Test
@@ -268,7 +266,7 @@ public class TestHashVariableDefaultEscape {
         System.setProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE, "false");
         try {
             String result = getProperty("script", "String v = \"#requestParam.q#\";");
-            Assert.assertTrue("kill switch did not restore the raw substitution: " + result, result.contains("x\");"));
+            Assertions.assertTrue(result.contains("x\");"), "kill switch did not restore the raw substitution: " + result);
         } finally {
             System.clearProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE);
         }
@@ -276,29 +274,29 @@ public class TestHashVariableDefaultEscape {
 
     @Test
     public void testPropertyKeyClassification() {
-        Assert.assertEquals("java", AppUtil.getPropertyDefaultHashEscapeFormat("script"));
-        Assert.assertEquals("java", AppUtil.getPropertyDefaultHashEscapeFormat("getDataScript"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("sql"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("query"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("extraCondition"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("jdbcSql"));
+        Assertions.assertEquals("java", AppUtil.getPropertyDefaultHashEscapeFormat("script"));
+        Assertions.assertEquals("java", AppUtil.getPropertyDefaultHashEscapeFormat("getDataScript"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("sql"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("query"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("extraCondition"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("jdbcSql"));
         //snake_case SQL keys of the bundled JDBC Store Binder, which hands these four straight to
         //Connection.prepareStatement and matches none of the camel case suffixes above.
         //GitLab issue #2271, finding F12.
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("check_sql"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("insert_sql"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("update_sql"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("delete_sql"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("count_query"));
-        Assert.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("CHECK_SQL"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("check_sql"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("insert_sql"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("update_sql"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("delete_sql"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("count_query"));
+        Assertions.assertEquals("sql", AppUtil.getPropertyDefaultHashEscapeFormat("CHECK_SQL"));
         //"_sql"/"_query" must be a SUFFIX, not a substring anywhere in the key
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("sql_label"));
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("query_description"));
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("description"));
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("colorTextDescription"));
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("javascript"));
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat(null));
-        Assert.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat(""));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("sql_label"));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("query_description"));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("description"));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("colorTextDescription"));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat("javascript"));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat(null));
+        Assertions.assertNull(AppUtil.getPropertyDefaultHashEscapeFormat(""));
     }
 
     /**
@@ -312,23 +310,21 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("id", SQL_PAYLOAD);
 
         //baseline: "requestParam" is one of the default prefixes
-        Assert.assertTrue(getProperty("sql", "where c = '#requestParam.id#'").contains("x'' OR"));
+        Assertions.assertTrue(getProperty("sql", "where c = '#requestParam.id#'").contains("x'' OR"));
 
         System.setProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE_PREFIXES, "form,variable");
         try {
             //the new config must take effect, not the previously cached set
-            Assert.assertTrue("the previously cached prefix set was still used: ",
-                    getProperty("sql", "where c = '#requestParam.id#'").contains("x' OR"));
+            Assertions.assertTrue(getProperty("sql", "where c = '#requestParam.id#'").contains("x' OR"), "the previously cached prefix set was still used: ");
 
             System.setProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE_PREFIXES, "requestParam");
-            Assert.assertTrue("the second config change was not picked up: ",
-                    getProperty("sql", "where c = '#requestParam.id#'").contains("x'' OR"));
+            Assertions.assertTrue(getProperty("sql", "where c = '#requestParam.id#'").contains("x'' OR"), "the second config change was not picked up: ");
         } finally {
             System.clearProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE_PREFIXES);
         }
 
         //back to the default list once the override is cleared
-        Assert.assertTrue(getProperty("sql", "where c = '#requestParam.id#'").contains("x'' OR"));
+        Assertions.assertTrue(getProperty("sql", "where c = '#requestParam.id#'").contains("x'' OR"));
     }
 
     /**
@@ -342,8 +338,8 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("check_sql", "select count(*) from app_fd_test where c_id = '#requestParam.id#'");
 
-        Assert.assertFalse("payload broke out of the SQL literal: " + result, result.contains("x' OR"));
-        Assert.assertTrue("payload was not SQL escaped: " + result, result.contains("x'' OR"));
+        Assertions.assertFalse(result.contains("x' OR"), "payload broke out of the SQL literal: " + result);
+        Assertions.assertTrue(result.contains("x'' OR"), "payload was not SQL escaped: " + result);
     }
 
     //
@@ -363,10 +359,10 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("sql", "where c = '#requestParam.{requestParam.inner}#'");
 
-        Assert.assertFalse("a nested expansion smuggled in ?noescape and suppressed the SQL default: "
-                + result, result.contains("x' OR"));
-        Assert.assertTrue("SQL default was not applied to the nested expansion's value: " + result,
-                result.contains("x'' OR"));
+        Assertions.assertFalse(result.contains("x' OR"),
+                "a nested expansion smuggled in ?noescape and suppressed the SQL default: "
+                + result);
+        Assertions.assertTrue(result.contains("x'' OR"), "SQL default was not applied to the nested expansion's value: " + result);
     }
 
     /**
@@ -379,8 +375,9 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("script", "String v = \"#requestParam.{requestParam.inner}#\";");
 
-        Assert.assertFalse("a nested expansion smuggled in ?noescape and suppressed the java default: "
-                + result, result.contains("x\");"));
+        Assertions.assertFalse(result.contains("x\");"),
+                "a nested expansion smuggled in ?noescape and suppressed the java default: "
+                + result);
     }
 
     /**
@@ -392,7 +389,7 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("inner", "id");
         request.setParameter("id", "abc123");
 
-        Assert.assertEquals("where c = 'abc123'",
+        Assertions.assertEquals("where c = 'abc123'",
                 getProperty("sql", "where c = '#requestParam.{requestParam.inner}#'"));
     }
 
@@ -405,7 +402,7 @@ public class TestHashVariableDefaultEscape {
         request.setParameter("inner", "id");
         request.setParameter("id", "what?now");
 
-        Assert.assertEquals("where c = 'what?now'",
+        Assertions.assertEquals("where c = 'what?now'",
                 getProperty("sql", "where c = '#requestParam.{requestParam.inner}#'"));
     }
 
@@ -421,8 +418,7 @@ public class TestHashVariableDefaultEscape {
 
         String result = getProperty("sql", "where c = '#requestParam.{requestParam.inner}?noescape#'");
 
-        Assert.assertTrue("an explicit designer written ?noescape must still opt out: " + result,
-                result.contains("x' OR"));
+        Assertions.assertTrue(result.contains("x' OR"), "an explicit designer written ?noescape must still opt out: " + result);
     }
 
     //
@@ -451,8 +447,7 @@ public class TestHashVariableDefaultEscape {
         FormRowSet result = (FormRowSet) hashSupported.get("sql");
         String statement = result.get(0).getProperty("statement");
 
-        Assert.assertFalse("payload broke out of the SQL literal: " + statement, statement.contains("x' OR"));
-        Assert.assertTrue("the FormRowSet branch dropped the key derived default: " + statement,
-                statement.contains("x'' OR"));
+        Assertions.assertFalse(statement.contains("x' OR"), "payload broke out of the SQL literal: " + statement);
+        Assertions.assertTrue(statement.contains("x'' OR"), "the FormRowSet branch dropped the key derived default: " + statement);
     }
 }

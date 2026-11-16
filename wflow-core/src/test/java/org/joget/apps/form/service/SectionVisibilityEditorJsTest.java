@@ -3,8 +3,8 @@ package org.joget.apps.form.service;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import org.apache.commons.io.IOUtils;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.Scriptable;
 
@@ -14,12 +14,9 @@ public class SectionVisibilityEditorJsTest {
     public void testSectionPropertiesLoadVersionedSummaryWithoutLegacyNotice() throws Exception {
         String sectionProperties = readResource("/properties/form/section.json");
 
-        Assert.assertTrue("Section properties should include the visibility summary editor",
-                sectionProperties.contains("name : 'sectionVisibilitySummary'"));
-        Assert.assertTrue("Visibility summary editor should be cache-busted by the build version",
-                sectionProperties.contains("/service?version=@@build.number@@-visibility-summary-5'"));
-        Assert.assertFalse("Visibility heading should not repeat the old migration notice",
-                sectionProperties.contains("description : '@@form.section.visibilityNotice@@'"));
+        Assertions.assertTrue(sectionProperties.contains("name : 'sectionVisibilitySummary'"), "Section properties should include the visibility summary editor");
+        Assertions.assertTrue(sectionProperties.contains("/service?version=@@build.number@@-visibility-summary-5'"), "Visibility summary editor should be cache-busted by the build version");
+        Assertions.assertFalse(sectionProperties.contains("description : '@@form.section.visibilityNotice@@'"), "Visibility heading should not repeat the old migration notice");
     }
 
     @Test
@@ -421,7 +418,7 @@ public class SectionVisibilityEditorJsTest {
 
     private String readResource(String path) throws Exception {
         InputStream input = getClass().getResourceAsStream(path);
-        Assert.assertNotNull("Missing test resource " + path, input);
+        Assertions.assertNotNull(input, "Missing test resource " + path);
         try {
             return IOUtils.toString(input, StandardCharsets.UTF_8);
         } finally {

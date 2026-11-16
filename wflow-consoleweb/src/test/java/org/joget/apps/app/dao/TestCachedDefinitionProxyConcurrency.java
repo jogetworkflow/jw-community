@@ -22,6 +22,7 @@ import org.hibernate.Hibernate;
 import org.hibernate.SessionFactory;
 import org.hibernate.collection.spi.AbstractPersistentCollection;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EventType;
 import org.hibernate.event.spi.InitializeCollectionEventListener;
@@ -33,23 +34,22 @@ import org.joget.apps.app.model.UserviewDefinition;
 import org.joget.apps.app.service.AppDevUtil;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.DynamicDataSourceManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Concurrent first reads of a cached definition must not break its app definition for good.
@@ -79,7 +79,7 @@ import static org.junit.Assert.assertTrue;
  * {@code -DcachedProxyConcurrency.rounds} (default 50) and {@code -DcachedProxyConcurrency.threads}
  * (default 16).</p>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestCachedDefinitionProxyConcurrency {
 
@@ -103,7 +103,7 @@ public class TestCachedDefinitionProxyConcurrency {
         return (UserviewDefinitionDao) AppUtil.getApplicationContext().getBean("userviewDefinitionDao");
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         try (Connection c = dataSource().getConnection()) {
             clean(c);
@@ -133,7 +133,7 @@ public class TestCachedDefinitionProxyConcurrency {
         appDef = ((AppDefinitionDao) AppUtil.getApplicationContext().getBean("appDefinitionDao")).loadVersion(APP_ID, 1L);
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         emptyCaches();
         try (Connection c = dataSource().getConnection()) {
@@ -190,19 +190,19 @@ public class TestCachedDefinitionProxyConcurrency {
             loader.setDaemon(true);
             loader.start();
             try {
-                assertTrue("round " + round + ": the loader did not load within 60s", loaded.await(60, TimeUnit.SECONDS));
-                assertEquals("round " + round + ": the loader failed", Collections.<Throwable>emptyList(), loaderFailure);
-                assertTrue("round " + round + ": the loader did not start querying", awaitQueriesAbove(loaderQueries, 0));
+                assertTrue(loaded.await(60, TimeUnit.SECONDS), "round " + round + ": the loader did not load within 60s");
+                assertEquals(Collections.<Throwable>emptyList(), loaderFailure, "round " + round + ": the loader failed");
+                assertTrue(awaitQueriesAbove(loaderQueries, 0), "round " + round + ": the loader did not start querying");
                 int queriesBefore = loaderQueries.get();
                 readConcurrently(round, outcome);
-                assertTrue("round " + round + ": the loader must keep using its session while the readers run",
-                        awaitQueriesAbove(loaderQueries, queriesBefore));
+                assertTrue(awaitQueriesAbove(loaderQueries, queriesBefore),
+                        "round " + round + ": the loader must keep using its session while the readers run");
             } finally {
                 release.countDown();
                 loader.join(60000);
             }
-            assertFalse("round " + round + ": the loader did not finish within 60s", loader.isAlive());
-            assertEquals("round " + round + ": the loader failed", Collections.<Throwable>emptyList(), loaderFailure);
+            assertFalse(loader.isAlive(), "round " + round + ": the loader did not finish within 60s");
+            assertEquals(Collections.<Throwable>emptyList(), loaderFailure, "round " + round + ": the loader failed");
             readAlone(outcome);
         }
         outcome.check("transaction held open");
@@ -236,18 +236,18 @@ public class TestCachedDefinitionProxyConcurrency {
         emptyCaches();
         UserviewDefinition inside = tx.execute(status -> {
             UserviewDefinition loaded = userviewDefinitionDao().loadById(USERVIEW_ID, appDef);
-            assertSame("the transaction gets its own load back", loaded, cache.getObject(key, appDef));
+            assertSame(loaded, cache.getObject(key, appDef), "the transaction gets its own load back");
             seenByAnotherThread[0] = readOnAnotherThread(cache, key);
             cache.remove(key, appDef);
-            assertNull("a removed definition is gone for the transaction too", cache.getObject(key, appDef));
+            assertNull(cache.getObject(key, appDef), "a removed definition is gone for the transaction too");
             assertSame(loaded, userviewDefinitionDao().loadById(USERVIEW_ID, appDef));
             return loaded;
         });
         assertSharedCopy(inside, seenByAnotherThread[0]);
         UserviewDefinition outside = userviewDefinitionDao().loadById(USERVIEW_ID, appDef);
         assertSharedCopy(inside, outside);
-        assertSame("a definition loaded in its own transaction is cached", outside,
-                userviewDefinitionDao().loadById(USERVIEW_ID, appDef));
+        assertSame(outside, userviewDefinitionDao().loadById(USERVIEW_ID, appDef),
+                "a definition loaded in its own transaction is cached");
     }
 
     /**
@@ -255,8 +255,8 @@ public class TestCachedDefinitionProxyConcurrency {
      * copy arrives with its app definition loaded.
      */
     private void assertSharedCopy(Object outerTransactionsOwn, Object shared) {
-        assertTrue("another thread gets a copy loaded for sharing", shared instanceof AbstractAppVersionedObject);
-        assertNotSame("another thread must not get the definition an outer transaction loaded", outerTransactionsOwn, shared);
+        assertTrue(shared instanceof AbstractAppVersionedObject, "another thread gets a copy loaded for sharing");
+        assertNotSame(outerTransactionsOwn, shared, "another thread must not get the definition an outer transaction loaded");
         assertTrue(Hibernate.isInitialized(((AbstractAppVersionedObject) shared).getAppDefinition()));
     }
 
@@ -281,20 +281,20 @@ public class TestCachedDefinitionProxyConcurrency {
                 assertSharedCopy(loaded, cache.getObject(viewKey, appDef));
                 return null;
             });
-            assertSame("the outer layer is back after the inner transaction", loaded, cache.getObject(viewKey, appDef));
+            assertSame(loaded, cache.getObject(viewKey, appDef), "the outer layer is back after the inner transaction");
             cache.removeAll(appDef);
-            assertNull("removeAll clears the layer", cache.getObject(viewKey, appDef));
+            assertNull(cache.getObject(viewKey, appDef), "removeAll clears the layer");
             userviewDefinitionDao().loadById(USERVIEW_ID, appDef);
             cache.put(viewKey, "replacement", appDef);
-            assertEquals("a put replaces the transaction's value", "replacement", cache.getObject(viewKey, appDef));
+            assertEquals("replacement", cache.getObject(viewKey, appDef), "a put replaces the transaction's value");
             assertEquals("replacement", cache.get(viewKey, appDef).getObjectValue());
             cache.remove(viewKey, appDef);
 
             packages[0] = appDef.getCachedPackageDefinition();
-            assertSame("the package is kept for the transaction", packages[0], cache.getObject(packageKey, appDef));
+            assertSame(packages[0], cache.getObject(packageKey, appDef), "the package is kept for the transaction");
             Object sharedPackage = readOnAnotherThread(cache, packageKey);
-            assertTrue("another thread gets a package loaded for sharing", sharedPackage instanceof PackageDefinition);
-            assertNotSame("another thread must not get the package an outer transaction loaded", packages[0], sharedPackage);
+            assertTrue(sharedPackage instanceof PackageDefinition, "another thread gets a package loaded for sharing");
+            assertNotSame(packages[0], sharedPackage, "another thread must not get the package an outer transaction loaded");
             return null;
         });
         assertNull(cache.getObject(viewKey, appDef));
@@ -345,7 +345,7 @@ public class TestCachedDefinitionProxyConcurrency {
             writing.set(false);
             reader.join(30000);
         }
-        assertEquals("a reader saw the app changed while its XML was written", 0, seenChanged.get());
+        assertEquals(0, seenChanged.get(), "a reader saw the app changed while its XML was written");
         assertSame(modified, app.getDateModified());
         assertEquals(1, app.getUserviewDefinitionList().size());
     }
@@ -373,12 +373,12 @@ public class TestCachedDefinitionProxyConcurrency {
             slow = new Thread(app::getFormDefinitionList);
             slow.setDaemon(true);
             slow.start();
-            assertTrue("the slow load must start", loading.await(30, TimeUnit.SECONDS));
+            assertTrue(loading.await(30, TimeUnit.SECONDS), "the slow load must start");
             long start = System.nanoTime();
             assertEquals(1, app.getUserviewDefinitionList().size());
             long waitedMs = (System.nanoTime() - start) / 1000000L;
-            assertTrue("a loaded list must not wait for another list's load (waited " + waitedMs + " ms)", waitedMs < 1000);
-            assertTrue("the slow load is still holding the lock", slow.isAlive());
+            assertTrue(waitedMs < 1000, "a loaded list must not wait for another list's load (waited " + waitedMs + " ms)");
+            assertTrue(slow.isAlive(), "the slow load is still holding the lock");
         } finally {
             release.countDown();
             stallLoadsOf = null;
@@ -404,7 +404,7 @@ public class TestCachedDefinitionProxyConcurrency {
                     APP_ID, 1L);
             return null;
         });
-        assertNull("the failed copy must not be shared", cache.get(key, appDef));
+        assertNull(cache.get(key, appDef), "the failed copy must not be shared");
     }
 
     /**
@@ -438,8 +438,8 @@ public class TestCachedDefinitionProxyConcurrency {
         PackageDefinition own = app.getCachedPackageDefinition();
         assertNotNull(own);
         Object shared = cache.getObject(packageKey, app);
-        assertTrue("a copy is loaded for sharing", shared instanceof PackageDefinition);
-        assertNotSame("the caller's own package must not be shared", own, shared);
+        assertTrue(shared instanceof PackageDefinition, "a copy is loaded for sharing");
+        assertNotSame(own, shared, "the caller's own package must not be shared");
         assertTrue(Hibernate.isInitialized(((PackageDefinition) shared).getAppDefinition()));
     }
 
@@ -459,12 +459,12 @@ public class TestCachedDefinitionProxyConcurrency {
         outer.execute(status -> {
             cache.put(key, inside, appDef);
             assertSame(inside, cache.getObject(key, appDef));
-            assertNull("another thread must not get it", readOnAnotherThread(cache, key));
+            assertNull(readOnAnotherThread(cache, key), "another thread must not get it");
             cache.put(stringKey, "a string", appDef);
-            assertEquals("a string is shared", "a string", readOnAnotherThread(cache, stringKey));
+            assertEquals("a string", readOnAnotherThread(cache, stringKey), "a string is shared");
             return null;
         });
-        assertNull("it ends with the transaction", cache.getObject(key, appDef));
+        assertNull(cache.getObject(key, appDef), "it ends with the transaction");
         cache.put(key, outside, appDef);
         assertEquals(outside, readOnAnotherThread(cache, key));
         cache.remove(key, appDef);
@@ -493,19 +493,19 @@ public class TestCachedDefinitionProxyConcurrency {
         assertTrue(failures.containsKey(app));
         Object loggedAt = failures.get(app);
         cache.removeAll(appDef);
-        assertEquals("saving the app must not re-arm the full log", loggedAt, failures.get(app));
+        assertEquals(loggedAt, failures.get(app), "saving the app must not re-arm the full log");
         outer.execute(status -> {
             cache.loadForSharing(committed -> { }, APP_ID, 1L);
             return null;
         });
-        assertFalse("a load that works again forgets the failure", failures.containsKey(app));
+        assertFalse(failures.containsKey(app), "a load that works again forgets the failure");
 
         java.lang.reflect.Field loadsField = AppDefCache.class.getDeclaredField("sharedLoads");
         loadsField.setAccessible(true);
         Map<?, ?> loads = (Map<?, ?>) loadsField.get(cache);
         String profile = DynamicDataSourceManager.getCurrentProfile();
         java.util.concurrent.Semaphore own = (java.util.concurrent.Semaphore) loads.get(profile == null ? "" : profile);
-        assertNotNull("the budget is kept per profile", own);
+        assertNotNull(own, "the budget is kept per profile");
         int drained = own.drainPermits();
         try {
             final java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
@@ -513,7 +513,7 @@ public class TestCachedDefinitionProxyConcurrency {
                 cache.loadForSharing(committed -> ran.incrementAndGet(), APP_ID, 1L);
                 return null;
             });
-            assertEquals("no copy once the profile's permits are used up", 0, ran.get());
+            assertEquals(0, ran.get(), "no copy once the profile's permits are used up");
             String other = "otherProfileBudget";
             org.joget.commons.util.HostManager.setCurrentProfile(other);
             try {
@@ -522,7 +522,7 @@ public class TestCachedDefinitionProxyConcurrency {
                 cache.loadForSharing(committed -> { }, "noSuchApp", 1L);
                 java.util.concurrent.Semaphore otherBudget = (java.util.concurrent.Semaphore) loads.get(other);
                 assertNotNull(otherBudget);
-                assertNotSame("each profile has its own permits", own, otherBudget);
+                assertNotSame(own, otherBudget, "each profile has its own permits");
                 assertEquals(4, otherBudget.availablePermits());
             } finally {
                 org.joget.commons.util.HostManager.setCurrentProfile(profile);
@@ -550,10 +550,13 @@ public class TestCachedDefinitionProxyConcurrency {
             factory.getServiceRegistry().getService(EventListenerRegistry.class).getEventListenerGroup(EventType.INIT_COLLECTION)
                     .appendListener((InitializeCollectionEventListener) event -> {
                         List<CacheMode> loads = listLoads;
-                        if (loads != null && event.getAffectedOwnerOrNull() == listLoadsOf) {
+                        // a list whose session was gone loads through a session that does not
+                        // hold its owner: the list itself still knows it
+                        Object owner = event.getAffectedOwnerOrNull() != null ? event.getAffectedOwnerOrNull() : event.getCollection().getOwner();
+                        if (loads != null && owner == listLoadsOf) {
                             loads.add(event.getSession().getCacheMode());
                         }
-                        if (stallLoadsOf != null && event.getAffectedOwnerOrNull() == stallLoadsOf
+                        if (stallLoadsOf != null && owner == stallLoadsOf
                                 && event.getCollection().getRole().endsWith("." + stallRole)) {
                             stallStarted.countDown();
                             try {
@@ -592,10 +595,39 @@ public class TestCachedDefinitionProxyConcurrency {
         AppDefinition app = appDefinitionDao().loadVersion(APP_ID, 1L);
         Collection<?> raw = (Collection<?>) rawList(app, "userviewDefinitionList");
         assertFalse(Hibernate.isInitialized(raw));
-        CacheMode before = ((AbstractPersistentCollection<?>) raw).getSession().getCacheMode();
+        // the loading transaction has ended and its session with it: the list loads through a
+        // session opened for the load
+        assertNull(((AbstractPersistentCollection<?>) raw).getSession());
         List<CacheMode> loads = listLoads(app, () -> assertEquals(1, app.getUserviewDefinitionList().size()));
-        assertEquals("the list is loaded once, past the second-level cache", Collections.singletonList(CacheMode.IGNORE), loads);
-        assertEquals(before, ((AbstractPersistentCollection<?>) raw).getSession().getCacheMode());
+        assertEquals(Collections.singletonList(CacheMode.IGNORE), loads, "the list is loaded once, past the second-level cache");
+        assertTrue(Hibernate.isInitialized(raw));
+        assertNull(((AbstractPersistentCollection<?>) raw).getSession(), "the list is left detached again");
+    }
+
+    /**
+     * The same inside a transaction, where the list still has its session: the session is used
+     * for the load and gets its cache mode back.
+     */
+    @Test
+    public void listsLoadFromTheDatabaseThroughTheirOwnSessionInsideATransaction() throws Exception {
+        emptyCaches();
+        TransactionTemplate transaction = new TransactionTemplate(
+                (PlatformTransactionManager) AppUtil.getApplicationContext().getBean("transactionManager"));
+        transaction.executeWithoutResult(status -> {
+            try {
+                AppDefinition app = appDefinitionDao().loadVersion(APP_ID, 1L);
+                Collection<?> raw = (Collection<?>) rawList(app, "userviewDefinitionList");
+                assertFalse(Hibernate.isInitialized(raw));
+                SharedSessionContractImplementor session = ((AbstractPersistentCollection<?>) raw).getSession();
+                assertNotNull(session, "inside the transaction the list has its session");
+                CacheMode before = session.getCacheMode();
+                List<CacheMode> loads = listLoads(app, () -> assertEquals(1, app.getUserviewDefinitionList().size()));
+                assertEquals(Collections.singletonList(CacheMode.IGNORE), loads, "the list is loaded once, past the second-level cache");
+                assertEquals(before, session.getCacheMode());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     /**
@@ -607,8 +639,8 @@ public class TestCachedDefinitionProxyConcurrency {
         emptyCaches();
         AppDefinition app = appDefinitionDao().loadVersion(APP_ID, 1L);
         List<CacheMode> loads = listLoads(app, () -> assertNotNull(AppDevUtil.getAppDefinitionXml(app)));
-        assertFalse("the XML loads lists", loads.isEmpty());
-        assertEquals("every list is loaded past the second-level cache", Collections.nCopies(loads.size(), CacheMode.IGNORE), loads);
+        assertFalse(loads.isEmpty(), "the XML loads lists");
+        assertEquals(Collections.nCopies(loads.size(), CacheMode.IGNORE), loads, "every list is loaded past the second-level cache");
     }
 
     /**
@@ -619,8 +651,8 @@ public class TestCachedDefinitionProxyConcurrency {
         emptyCaches();
         AppDefinition app = appDefinitionDao().loadVersion(APP_ID, 1L);
         List<CacheMode> loads = listLoads(app, () -> assertNotNull(AppDevUtil.getAppConfigXml(app)));
-        assertFalse("the config XML loads lists", loads.isEmpty());
-        assertEquals("every list is loaded past the second-level cache", Collections.nCopies(loads.size(), CacheMode.IGNORE), loads);
+        assertFalse(loads.isEmpty(), "the config XML loads lists");
+        assertEquals(Collections.nCopies(loads.size(), CacheMode.IGNORE), loads, "every list is loaded past the second-level cache");
     }
 
     /**
@@ -638,7 +670,7 @@ public class TestCachedDefinitionProxyConcurrency {
             return loaded;
         });
         for (String list : new String[] {"formDefinitionList", "datalistDefinitionList", "userviewDefinitionList", "builderDefinitionList"}) {
-            assertFalse(list + " must stay unloaded", Hibernate.isInitialized(rawList(app, list)));
+            assertFalse(Hibernate.isInitialized(rawList(app, list)), list + " must stay unloaded");
         }
         assertEquals("saved", appDefinitionDao().loadVersion(APP_ID, 1L).getDescription());
     }
@@ -677,7 +709,7 @@ public class TestCachedDefinitionProxyConcurrency {
     public void cachedDefinitionArrivesWithItsAppDefinitionLoaded() {
         emptyCaches();
         Object app = userviewDefinitionDao().loadById(USERVIEW_ID, appDef).getAppDefinition();
-        assertTrue("the app definition must be loaded before the definition is shared", Hibernate.isInitialized(app));
+        assertTrue(Hibernate.isInitialized(app), "the app definition must be loaded before the definition is shared");
     }
 
     private void readConcurrently(int round, final Outcome outcome) throws InterruptedException {
@@ -697,7 +729,7 @@ public class TestCachedDefinitionProxyConcurrency {
             reader.setDaemon(true);
             reader.start();
         }
-        assertTrue("round " + round + " did not finish within 60s", done.await(60, TimeUnit.SECONDS));
+        assertTrue(done.await(60, TimeUnit.SECONDS), "round " + round + " did not finish within 60s");
     }
 
     private void readAlone(Outcome outcome) {
@@ -735,8 +767,8 @@ public class TestCachedDefinitionProxyConcurrency {
             if (firstBroken != null) {
                 firstBroken.printStackTrace();
             }
-            assertEquals("rounds after which a single read of the cached definition still failed", 0, brokenRounds);
-            assertEquals("concurrent reads that failed", 0, concurrentFailures.size());
+            assertEquals(0, brokenRounds, "rounds after which a single read of the cached definition still failed");
+            assertEquals(0, concurrentFailures.size(), "concurrent reads that failed");
         }
     }
 }

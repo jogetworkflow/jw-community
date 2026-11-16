@@ -13,17 +13,16 @@ import org.hibernate.Session;
 import org.joget.commons.spring.model.Setting;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.SetupDao;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testDeadlineSettingLockApplicationContext.xml"})
 public class DeadlineSettingLockConnectionPoolTest {
 
@@ -39,14 +38,14 @@ public class DeadlineSettingLockConnectionPoolTest {
     @Autowired
     private DataSource setupDataSource;
 
-    @AfterClass
+    @AfterAll
     public static void shutdownBitronixTransactionManager() {
         if (TransactionManagerServices.isTransactionManagerRunning()) {
             TransactionManagerServices.getTransactionManager().shutdown();
         }
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         HostManager.setCurrentProfile(TEST_PROFILE);
         cleanupMarkerRows();
@@ -54,7 +53,7 @@ public class DeadlineSettingLockConnectionPoolTest {
         assertActiveConnectionsReturnToZero();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         HostManager.setCurrentProfile(TEST_PROFILE);
         cleanupMarkerRows();
@@ -79,8 +78,7 @@ public class DeadlineSettingLockConnectionPoolTest {
                             enterCallback(callbacksInsideLock);
                             try {
                                 firstThreadInsideLock.countDown();
-                                Assert.assertTrue("second lock contender did not start",
-                                        secondThreadStarted.await(5, TimeUnit.SECONDS));
+                                Assertions.assertTrue(secondThreadStarted.await(5, TimeUnit.SECONDS), "second lock contender did not start");
                                 awaitActiveConnections(2, maxActiveConnections);
 
                                 claimAndReleaseMarker("first-process", maxActiveConnections);
@@ -92,8 +90,7 @@ public class DeadlineSettingLockConnectionPoolTest {
                 }
             });
 
-            Assert.assertTrue("first thread did not enter the lock callback",
-                    firstThreadInsideLock.await(5, TimeUnit.SECONDS));
+            Assertions.assertTrue(firstThreadInsideLock.await(5, TimeUnit.SECONDS), "first thread did not enter the lock callback");
 
             Future<?> second = executor.submit(new Runnable() {
                 public void run() {
@@ -115,7 +112,7 @@ public class DeadlineSettingLockConnectionPoolTest {
             first.get(10, TimeUnit.SECONDS);
             second.get(10, TimeUnit.SECONDS);
 
-            Assert.assertEquals("the contention check should use both pooled connections", 2, maxActiveConnections.get());
+            Assertions.assertEquals(2, maxActiveConnections.get(), "the contention check should use both pooled connections");
             assertActiveConnectionsReturnToZero();
         } finally {
             executor.shutdownNow();
@@ -136,7 +133,7 @@ public class DeadlineSettingLockConnectionPoolTest {
         assertActiveConnectionLimit(maxActiveConnections);
 
         Collection<Setting> claimed = setupDao.find("WHERE property = ?", new String[]{MARKER_PROPERTY}, null, null, null, null);
-        Assert.assertEquals("claim marker should be visible inside the manual lock transaction", 1, claimed.size());
+        Assertions.assertEquals(1, claimed.size(), "claim marker should be visible inside the manual lock transaction");
         setupDao.delete(claimed.iterator().next());
 
         assertLockSessionStillOpen();
@@ -145,21 +142,19 @@ public class DeadlineSettingLockConnectionPoolTest {
 
     private void enterCallback(AtomicInteger callbacksInsideLock) {
         int inside = callbacksInsideLock.incrementAndGet();
-        Assert.assertEquals("deadline lock callback should be serialized by the row lock", 1, inside);
+        Assertions.assertEquals(1, inside, "deadline lock callback should be serialized by the row lock");
     }
 
     private void assertLockSessionStillOpen() {
         Session session = setupDao.findSession();
-        Assert.assertTrue("manual lock session should remain open across proxied DAO calls", session.isOpen());
-        Assert.assertTrue("manual lock transaction should remain active across proxied DAO calls",
-                session.getTransaction().isActive());
+        Assertions.assertTrue(session.isOpen(), "manual lock session should remain open across proxied DAO calls");
+        Assertions.assertTrue(session.getTransaction().isActive(), "manual lock transaction should remain active across proxied DAO calls");
     }
 
     private void assertActiveConnectionLimit(AtomicInteger maxActiveConnections) {
         int active = setupDataSource.getNumActive();
         updateMax(maxActiveConnections, active);
-        Assert.assertTrue("setup pool should not exceed the lock holder plus one blocked contender, active=" + active,
-                active <= 2);
+        Assertions.assertTrue(active <= 2, "setup pool should not exceed the lock holder plus one blocked contender, active=" + active);
     }
 
     private void awaitActiveConnections(int expected, AtomicInteger maxActiveConnections) throws Exception {
@@ -173,7 +168,7 @@ public class DeadlineSettingLockConnectionPoolTest {
             }
             Thread.sleep(10);
         }
-        Assert.fail("timed out waiting for " + expected + " active setup connections; active=" + active);
+        Assertions.fail("timed out waiting for " + expected + " active setup connections; active=" + active);
     }
 
     private void assertActiveConnectionsReturnToZero() throws Exception {
@@ -186,7 +181,7 @@ public class DeadlineSettingLockConnectionPoolTest {
             }
             Thread.sleep(10);
         }
-        Assert.fail("setup pool leaked active connections; active=" + active);
+        Assertions.fail("setup pool leaked active connections; active=" + active);
     }
 
     private void cleanupMarkerRows() {

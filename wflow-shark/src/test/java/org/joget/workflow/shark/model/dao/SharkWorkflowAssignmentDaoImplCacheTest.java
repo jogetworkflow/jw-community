@@ -16,14 +16,14 @@ import org.enhydra.shark.AssignmentCacheTestSupport;
 import org.enhydra.shark.SharkUtil;
 import org.joget.workflow.model.WorkflowAssignment;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import static org.enhydra.shark.AssignmentCacheTestSupport.assignment;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -48,7 +48,7 @@ public class SharkWorkflowAssignmentDaoImplCacheTest {
     private List<WorkflowAssignment> database;
     private boolean databaseFailsForLoadAll;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         store = new HashMap<>();
         originalCache = AssignmentCacheTestSupport.useCache(AssignmentCacheTestSupport.mapCache(store));
@@ -67,7 +67,7 @@ public class SharkWorkflowAssignmentDaoImplCacheTest {
         }).when(dao).loadAssignmentsByProcessIds(any(), eq(USER), any(), any(), any(), any(), any());
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         workflowUtil.close();
         AssignmentCacheTestSupport.useCache(originalCache);
@@ -145,7 +145,7 @@ public class SharkWorkflowAssignmentDaoImplCacheTest {
         Collection<WorkflowAssignment> result = lookup("p1");
 
         assertEquals(set("p1"), processIdsOf(result));
-        assertFalse("loading value removed so the next lookup loads again", store.containsKey(SharkUtil.getCacheKeyForUser(USER)));
+        assertFalse(store.containsKey(SharkUtil.getCacheKeyForUser(USER)), "loading value removed so the next lookup loads again");
     }
 
     @Test
@@ -160,8 +160,7 @@ public class SharkWorkflowAssignmentDaoImplCacheTest {
 
         assertEquals(set("p1", "p2"), processIdsOf(first));
         assertEquals(set("p1", "p2"), processIdsOf(second));
-        assertTrue("process without assignments cached as empty",
-                ((List<WorkflowAssignment>) store.get(SharkUtil.getCacheKeyForAssignments("p3", USER))).isEmpty());
+        assertTrue(((List<WorkflowAssignment>) store.get(SharkUtil.getCacheKeyForAssignments("p3", USER))).isEmpty(), "process without assignments cached as empty");
         verify(dao, times(1)).loadAssignmentsByProcessIds(notNull(), eq(USER), any(), any(), any(), any(), any());
         verify(dao, times(0)).loadAssignmentsByProcessIds(isNull(), eq(USER), any(), any(), any(), any(), any());
     }

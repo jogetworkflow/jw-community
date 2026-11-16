@@ -1,14 +1,14 @@
 package org.joget.commons.util;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class TestHostManager {
 
-    @Before
+    @BeforeEach
     public void setUp() {
         // Surefire reuses threads across test classes/forks, so another class's HostManager use
         // (or DynamicDataSourceManager.getCurrentProfile() memoizing a default profile back into
@@ -17,7 +17,7 @@ public class TestHostManager {
         HostManager.setCurrentProfile(null);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         // Leave the JUnit-runner thread in a clean state regardless of test outcome, since JUnit
         // may reuse the same thread across test methods/classes.
@@ -34,15 +34,15 @@ public class TestHostManager {
      */
     @Test
     public void testResetProfileClearsOnFreshThread() {
-        assertNull("precondition: thread starts with no profile", HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "precondition: thread starts with no profile");
 
         HostManager.setCurrentProfile("tenantA");
         assertEquals("tenantA", HostManager.getCurrentProfile());
         HostManager.resetProfile();
 
-        assertNull("resetProfile() must clear back to null when the thread had no profile "
-                + "before the task started, not leave the tenant profile pinned",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(),
+                "resetProfile() must clear back to null when the thread had no profile "
+                + "before the task started, not leave the tenant profile pinned");
     }
 
     /**
@@ -57,8 +57,7 @@ public class TestHostManager {
 
         HostManager.setCurrentProfile("tenantB");
         HostManager.resetProfile();
-        assertNull("second task's reset must not restore the first task's tenant",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "second task's reset must not restore the first task's tenant");
 
         // A third task that reads the profile without ever setting it must see no stale tenant.
         assertNull(HostManager.getCurrentProfile());
@@ -83,8 +82,7 @@ public class TestHostManager {
         assertEquals("innerTenant", HostManager.getCurrentProfile());
 
         HostManager.resetProfile();
-        assertEquals("resetProfile() must restore a genuine (non-null) prior profile",
-                "outerTenant", HostManager.getCurrentProfile());
+        assertEquals("outerTenant", HostManager.getCurrentProfile(), "resetProfile() must restore a genuine (non-null) prior profile");
     }
 
     /**
@@ -104,20 +102,21 @@ public class TestHostManager {
      */
     @Test
     public void testNestedResetOnFreshThreadRestoresOuterTenantNotNull() {
-        assertNull("precondition: thread starts with no profile", HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "precondition: thread starts with no profile");
 
         HostManager.setCurrentProfile("outerTenant");
         HostManager.setCurrentProfile("innerTenant");
         HostManager.resetProfile(); // the INNER scope's own resetProfile()
 
-        assertEquals("the inner resetProfile() must restore its OWN immediately-preceding value "
-                + "(outerTenant), not escalate to null (admin) by consuming the outer call's slot",
-                "outerTenant", HostManager.getCurrentProfile());
+        assertEquals("outerTenant",
+                HostManager.getCurrentProfile(),
+                "the inner resetProfile() must restore its OWN immediately-preceding value "
+                + "(outerTenant), not escalate to null (admin) by consuming the outer call's slot");
 
         HostManager.resetProfile(); // the OUTER scope's own resetProfile()
-        assertNull("the outer resetProfile() must then correctly restore the true pre-outer-scope "
-                + "state (null), now that nesting is tracked correctly",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(),
+                "the outer resetProfile() must then correctly restore the true pre-outer-scope "
+                + "state (null), now that nesting is tracked correctly");
     }
 
     /**
@@ -128,7 +127,7 @@ public class TestHostManager {
      */
     @Test
     public void testThreeLevelNestingRestoresEachLevelCorrectly() {
-        assertNull("precondition: thread starts with no profile", HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "precondition: thread starts with no profile");
 
         HostManager.setCurrentProfile("level1");
         HostManager.setCurrentProfile("level2");
@@ -136,16 +135,13 @@ public class TestHostManager {
         assertEquals("level3", HostManager.getCurrentProfile());
 
         HostManager.resetProfile();
-        assertEquals("innermost reset must restore level2, its own immediately-preceding value",
-                "level2", HostManager.getCurrentProfile());
+        assertEquals("level2", HostManager.getCurrentProfile(), "innermost reset must restore level2, its own immediately-preceding value");
 
         HostManager.resetProfile();
-        assertEquals("middle reset must restore level1, its own immediately-preceding value",
-                "level1", HostManager.getCurrentProfile());
+        assertEquals("level1", HostManager.getCurrentProfile(), "middle reset must restore level1, its own immediately-preceding value");
 
         HostManager.resetProfile();
-        assertNull("outermost reset must restore the true pre-nesting state (null)",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "outermost reset must restore the true pre-nesting state (null)");
     }
 
     /**
@@ -159,8 +155,7 @@ public class TestHostManager {
         assertNull(HostManager.getCurrentProfile());
 
         HostManager.resetProfile();
-        assertNull("resetProfile() after an explicit setCurrentProfile(null) must remain a no-op",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "resetProfile() after an explicit setCurrentProfile(null) must remain a no-op");
     }
 
     /**
@@ -188,10 +183,11 @@ public class TestHostManager {
         // preceded it on this thread, only the untracked memoization above.
         HostManager.resetProfile();
 
-        assertEquals("an unpaired resetProfile() after only an untracked memoization must be a "
+        assertEquals("tenantA",
+                HostManager.getCurrentProfile(),
+                "an unpaired resetProfile() after only an untracked memoization must be a "
                 + "no-op, not clear the memoized profile to null (null resolves to the "
-                + "default/admin profile on next lookup -- a fail-open escalation)",
-                "tenantA", HostManager.getCurrentProfile());
+                + "default/admin profile on next lookup -- a fail-open escalation)");
     }
 
     /**
@@ -210,9 +206,10 @@ public class TestHostManager {
         assertEquals("tenantB", HostManager.getCurrentProfile());
         HostManager.resetProfile();
 
-        assertEquals("resetProfile() must restore the memoized profile that was ambient before "
-                + "the scoped override, not null",
-                "tenantA", HostManager.getCurrentProfile());
+        assertEquals("tenantA",
+                HostManager.getCurrentProfile(),
+                "resetProfile() must restore the memoized profile that was ambient before "
+                + "the scoped override, not null");
     }
 
     /**
@@ -226,8 +223,7 @@ public class TestHostManager {
         assertEquals("tenantB", HostManager.getCurrentProfile());
 
         HostManager.resetProfile();
-        assertEquals("resetProfile() after only untracked assignments must be a no-op",
-                "tenantB", HostManager.getCurrentProfile());
+        assertEquals("tenantB", HostManager.getCurrentProfile(), "resetProfile() after only untracked assignments must be a no-op");
     }
 
     /**
@@ -251,8 +247,7 @@ public class TestHostManager {
     @Test
     public void testNestedLicenseStyleScopedPairRestoresOuterTenantNotNull() {
         // Outer worker task entry on a fresh pool thread: currentProfile == null.
-        assertNull("precondition: pooled worker thread starts with no profile",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "precondition: pooled worker thread starts with no profile");
 
         // Outer tracked scope opens for tenantA (pushes NULL_PROFILE, since currentProfile==null).
         HostManager.setCurrentProfile("tenantA");
@@ -263,14 +258,14 @@ public class TestHostManager {
         HostManager.setCurrentProfile("clusterLicenseProfile");
         HostManager.resetProfile(); // isNodeLicensed()'s own finally
 
-        assertEquals("the nested balanced license-style scoped pair must restore its OWN "
+        assertEquals("tenantA",
+                HostManager.getCurrentProfile(),
+                "the nested balanced license-style scoped pair must restore its OWN "
                 + "immediately-preceding value (tenantA) via the stack, not consume the outer "
-                + "call's slot and escalate to null (admin)",
-                "tenantA", HostManager.getCurrentProfile());
+                + "call's slot and escalate to null (admin)");
 
         HostManager.resetProfile(); // outer worker's own finally
-        assertNull("outer worker's own finally must then restore the true pre-scope state (null)",
-                HostManager.getCurrentProfile());
+        assertNull(HostManager.getCurrentProfile(), "outer worker's own finally must then restore the true pre-scope state (null)");
     }
 
     /**
@@ -292,8 +287,9 @@ public class TestHostManager {
         HostManager.setCurrentProfile("clusterLicenseProfile");
         HostManager.resetProfile();
 
-        assertEquals("under a memoized (untracked) request profile the nested pair correctly "
-                + "records and restores tenantA -- no escalation on the ordinary request path",
-                "tenantA", HostManager.getCurrentProfile());
+        assertEquals("tenantA",
+                HostManager.getCurrentProfile(),
+                "under a memoized (untracked) request profile the nested pair correctly "
+                + "records and restores tenantA -- no escalation on the ordinary request path");
     }
 }

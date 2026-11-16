@@ -1,48 +1,35 @@
 package org.joget.apps.app.service;
 
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
-import org.joget.apps.app.model.AppDefinition;
-import org.joget.apps.app.model.BuilderDefinition;
-import org.joget.apps.app.model.DatalistDefinition;
-import org.joget.apps.app.model.FormDefinition;
-import org.joget.apps.app.model.PackageActivityForm;
-import org.joget.apps.app.model.PackageActivityPlugin;
-import org.joget.apps.app.model.PackageDefinition;
-import org.joget.apps.app.model.PackageParticipant;
-import org.joget.apps.app.model.PluginDefaultProperties;
-import org.joget.apps.app.model.UserviewDefinition;
+import org.joget.apps.app.model.*;
 import org.joget.apps.userview.service.UserviewService;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import org.springframework.context.ApplicationContext;
 
-public class DependenciesUtilTest {
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class DependenciesUtilTest {
 
     private HttpServletRequest request;
 
-    @Before
+    @BeforeEach
     public void setup() {
         request = mock(HttpServletRequest.class);
         when(request.getContextPath()).thenReturn("/jw");
     }
 
     @Test
-    public void testAppDefinitionDependenciesAreFoundWithoutXmlExport() {
+    void testAppDefinitionDependenciesAreFoundWithoutXmlExport() {
         JSONArray usages = DependenciesUtil.getDependencies(createAppDefinitionWithDependencies(), "testtableusage", "1", "table", "tableTN", request);
 
         JSONObject formUsage = findUsage(usages, "form", "tableTN");
@@ -59,7 +46,7 @@ public class DependenciesUtilTest {
     }
 
     @Test
-    public void testPublicGetDependenciesDoesNotExportAppXml() {
+    void testPublicGetDependenciesDoesNotExportAppXml() {
         AppService appService = mock(AppService.class);
         when(appService.getAppDefinition("testtableusage", "1")).thenReturn(createAppDefinitionWithDependencies());
 
@@ -80,7 +67,7 @@ public class DependenciesUtilTest {
     }
 
     @Test
-    public void testAppDefinitionProcessDependenciesAreFoundWithoutXmlExport() {
+    void testAppDefinitionProcessDependenciesAreFoundWithoutXmlExport() {
         JSONArray toolUsages = DependenciesUtil.getDependencies(createAppDefinitionWithDependencies(), "testtableusage", "1", "form", "beanshellTN", request);
 
         JSONObject toolUsage = findUsage(toolUsages, "process_tool", "process1::tool1");
@@ -103,7 +90,7 @@ public class DependenciesUtilTest {
     }
 
     @Test
-    public void testAppDefinitionPluginDefaultDependencyIsFoundWithoutXmlExport() {
+    void testAppDefinitionPluginDefaultDependencyIsFoundWithoutXmlExport() {
         JSONArray usages = DependenciesUtil.getDependencies(createAppDefinitionWithDependencies(), "testtableusage", "1", "form", "targetForm", request);
 
         JSONObject usage = findUsage(usages, "plugin_default_properties", "org.example.Plugin");

@@ -22,11 +22,11 @@ import org.joget.apps.form.service.FormService;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LongTermCache;
 import org.joget.commons.util.SetupManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -70,7 +70,7 @@ public class FormSessionFactoryColumnCacheRaceTest {
     private FormColumnResolver resolver;
     private String builderJson;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         // NOTE: FormColumnCache.VERIFY_INTERVAL_MS is a `static final` read once when the class
         // first loads in this JVM/fork, so it cannot be overridden per-test via a system property
@@ -108,7 +108,7 @@ public class FormSessionFactoryColumnCacheRaceTest {
         HostManager.setCurrentProfile(PROFILE);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         HostManager.setCurrentProfile(null);
     }
@@ -127,8 +127,7 @@ public class FormSessionFactoryColumnCacheRaceTest {
         // both reflect the same 2-column state.
         builderJson = "{\"columns\":{\"field1\":{},\"field2\":{}}}";
         Collection<String> warm = resolver.getColumnNames(TABLE);
-        assertEquals("sanity: the pre-edit column cache must match the on-disk mapping fixture",
-                2, warm.size());
+        assertEquals(2, warm.size(), "sanity: the pre-edit column cache must match the on-disk mapping fixture");
 
         // --- "node2 edits the form, the invalidation flag becomes visible on node1": a 3rd column
         // appears, and the CACHE_LAST_CLEAR_ flag is now newer than the warm entry.
@@ -140,7 +139,7 @@ public class FormSessionFactoryColumnCacheRaceTest {
         // getColumnName(), which run BEFORE findCustomQuery reaches findSessionFactory) asks for
         // this table's columns first. This is what actually rebuilds the cache on this thread.
         Collection<String> fresh = dao().getFormDefinitionColumnNames(TABLE);
-        assertEquals("the column cache must have rebuilt to include the new field", 3, fresh.size());
+        assertEquals(3, fresh.size(), "the column cache must have rebuilt to include the new field");
         assertTrue(fresh.contains("radio1"));
 
         // --- Call #2, same thread, moments later: findSessionFactory's own staleness check
@@ -157,8 +156,10 @@ public class FormSessionFactoryColumnCacheRaceTest {
         verify(staleSf, description("hasMappingChanged must detect the size mismatch between the "
                 + "2-column disk mapping and the 3-column column cache that was just rebuilt on this "
                 + "same thread, and close the now-unverifiable stale SessionFactory")).close();
-        assertNotSame("a SessionFactory rebuilt to match the fresh column set must not be the stale "
-                + "mock returned unverified", staleSf, result);
+        assertNotSame(staleSf,
+                result,
+                "a SessionFactory rebuilt to match the fresh column set must not be the stale "
+                + "mock returned unverified");
     }
 
     // ------------------------------------------------------------------ helpers

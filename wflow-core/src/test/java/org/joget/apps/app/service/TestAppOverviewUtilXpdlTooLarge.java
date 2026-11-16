@@ -7,12 +7,12 @@ import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.AppOverviewData;
 import org.joget.apps.app.model.AppOverviewTool;
 import org.joget.apps.app.model.PackageDefinition;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** An XPDL that cannot be converted only skips the process scan of the app overview. */
 public class TestAppOverviewUtilXpdlTooLarge {

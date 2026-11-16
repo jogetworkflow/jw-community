@@ -7,25 +7,24 @@ import org.apache.commons.io.IOUtils;
 import org.joget.apps.app.dao.FormDefinitionDao;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.FormDefinition;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration({"classpath:testAppsApplicationContext.xml"})
-public class TestAppMessageReplacer {
+class TestAppMessageReplacer {
 
     @Autowired
     private AppService appService;
@@ -36,19 +35,19 @@ public class TestAppMessageReplacer {
     private static final JsonMapper mapper = new JsonMapper();
     private static final String EXPECTED_PENCILS = "<i class=\"fas fa-pencil-alt\"></i><i class=\"fas fa-pencil-alt\"></i><i class=\"fas fa-pencil-alt\"></i> i18n_pencils";
 
-    @Before
+    @BeforeEach
     public void importApp() throws IOException {
         // import app
         if (appDef == null) {
             try (InputStream in = TestAppMessageReplacer.class.getClassLoader().getResourceAsStream("appMessageReplacer/APP_testReplaceAppMessages-1.jwa")) {
-                assertNotNull("Test app to import is not found! (appMessageReplacer/APP_testReplaceAppMessages-1.jwa)", in);
+                assertNotNull(in, "Test app to import is not found! (appMessageReplacer/APP_testReplaceAppMessages-1.jwa)");
                 appDef = appService.importApp(IOUtils.toByteArray(in));
                 AppUtil.setCurrentAppDefinition(appDef);
             }
         }
     }
 
-    @After
+    @AfterEach
     public void removeApp() {
         // clean up
         if (appDef != null) {
@@ -58,35 +57,35 @@ public class TestAppMessageReplacer {
     }
 
     @Test
-    public void streamingJsonReplacement_f1_shouldTranslateProperly() {
+    void streamingJsonReplacement_f1_shouldTranslateProperly() {
         testReplacementMethod(AppMessageReplacer::streamingJsonReplacement);
     }
 
     @Test
-    public void regexJsonReplacement_f1_shouldTranslateProperly() {
+    void regexJsonReplacement_f1_shouldTranslateProperly() {
         testReplacementMethod(AppMessageReplacer::regexJsonReplacement);
     }
 
     @Test
-    public void replaceAppMessage_i18nHashVariableKeyOnly_shouldTranslate() {
+    void replaceAppMessage_i18nHashVariableKeyOnly_shouldTranslate() {
         String translated = AppUtil.replaceAppMessage("pencils");
         assertEquals(EXPECTED_PENCILS, translated);
     }
 
     @Test
-    public void replaceAppMessage_i18nHashVariableKeyOnlyWithAppendedI18n_shouldTranslate() {
+    void replaceAppMessage_i18nHashVariableKeyOnlyWithAppendedI18n_shouldTranslate() {
         String translated = AppUtil.replaceAppMessage("appended_pencils");
         assertEquals("i18n_appended_pencils", translated);
     }
 
     @Test
-    public void replaceAppMessage_i18nHashVariable_shouldTranslate() {
+    void replaceAppMessage_i18nHashVariable_shouldTranslate() {
         String translated = AppUtil.replaceAppMessage("#i18n.pencils#");
         assertEquals(EXPECTED_PENCILS, translated);
     }
 
     @Test
-    public void replaceAppMessage_noTranslationExist_shouldReturnInput() {
+    void replaceAppMessage_noTranslationExist_shouldReturnInput() {
         String translated = AppUtil.replaceAppMessage("NOTHING");
         assertEquals("NOTHING", translated);
     }
@@ -104,7 +103,7 @@ public class TestAppMessageReplacer {
 
             // compare with expected json
             try (InputStream in = TestAppMessageReplacer.class.getClassLoader().getResourceAsStream("appMessageReplacer/APP_testReplaceAppMessages-1_f1-translated_en.json")) {
-                assertNotNull("Expected JSON to test is not found! (appMessageReplacer/APP_testReplaceAppMessages-1_f1-translated_en.json)", in);
+                assertNotNull(in, "Expected JSON to test is not found! (appMessageReplacer/APP_testReplaceAppMessages-1_f1-translated_en.json)");
                 String expectedJson = IOUtils.toString(in, StandardCharsets.UTF_8);
                 JsonNode expected = mapper.readTree(expectedJson);
                 JsonNode actual = mapper.readTree(out);

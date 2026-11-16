@@ -18,17 +18,16 @@ import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.shark.model.dao.SharkWorkflowAssignmentDaoImpl;
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestExecutionListeners;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 /**
  * Drives the first-insert races in {@link WorkflowAssignmentDao#acquireRecoveryLock} and
@@ -51,7 +50,7 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
  * {@link StoppedTransactionManagerContextListener} for the other half, and the surefire configuration in
  * {@code pom.xml} for why {@code TestWorkflowManager} has to run before these classes.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testSharkApplicationContext.xml"})
 @TestExecutionListeners(listeners = StoppedTransactionManagerContextListener.class, mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -128,20 +127,20 @@ public class TestWorkflowRecoveryInsertRace {
 
                 jdbc.update("DELETE FROM wf_activity_heartbeat WHERE id = ?", lockRowId);
 
-                Assert.assertEquals("exactly one lock row must exist for " + lockKey,
-                        Integer.valueOf(1), rows);
+                Assertions.assertEquals(Integer.valueOf(1),
+                        rows, "exactly one lock row must exist for " + lockKey);
             }
         } finally {
             executor.shutdownNow();
             executor.awaitTermination(30, TimeUnit.SECONDS);
         }
 
-        Assert.assertEquals("exactly one node per iteration may believe it holds the recovery lock",
-                ITERATIONS, totalWinners);
-        Assert.assertTrue("a node that lost the insert race must get a clean false, not an exception: "
-                + failures, failures.isEmpty());
-        Assert.assertEquals("every other caller must have been told false",
-                (THREADS * ITERATIONS) - ITERATIONS, totalFalse);
+        Assertions.assertEquals(ITERATIONS,
+                totalWinners, "exactly one node per iteration may believe it holds the recovery lock");
+        Assertions.assertTrue(failures.isEmpty(), "a node that lost the insert race must get a clean false, not an exception: "
+                + failures);
+        Assertions.assertEquals((THREADS * ITERATIONS) - ITERATIONS,
+                totalFalse, "every other caller must have been told false");
     }
 
     @Test
@@ -159,7 +158,7 @@ public class TestWorkflowRecoveryInsertRace {
         // Process key from an existing activity instead made it skip on every freshly created schema.
         Number openStateId = queryFirst(jdbc,
                 "SELECT oid FROM SHKActivityStates WHERE Name LIKE 'open%'", Number.class);
-        Assume.assumeTrue("needs the Shark activity states to be populated", openStateId != null);
+        Assumptions.assumeTrue(openStateId != null, "needs the Shark activity states to be populated");
         final long seedOid = -(System.currentTimeMillis() % 1000000000L) - 1000000000L;
         final long processFk = seedOid - 1;
         final long processDefinitionFk = seedOid - 2;
@@ -225,8 +224,8 @@ public class TestWorkflowRecoveryInsertRace {
                         failures.addAll(errors);
                     }
 
-                    Assert.assertEquals("exactly one recovery marker must exist for " + activityId,
-                            Integer.valueOf(1), rows);
+                    Assertions.assertEquals(Integer.valueOf(1),
+                            rows, "exactly one recovery marker must exist for " + activityId);
                 } finally {
                     jdbc.update("DELETE FROM wf_activity_heartbeat WHERE id = ?", activityId);
                     jdbc.update("DELETE FROM SHKActivities WHERE Id = ?", activityId);
@@ -239,10 +238,10 @@ public class TestWorkflowRecoveryInsertRace {
             jdbc.update("DELETE FROM SHKProcessDefinitions WHERE oid = ?", processDefinitionFk);
         }
 
-        Assert.assertEquals("exactly one node per iteration may believe it claimed the activity",
-                ITERATIONS, totalWinners);
-        Assert.assertTrue("a node that lost the claim race must get a clean false, not an exception: "
-                + failures, failures.isEmpty());
+        Assertions.assertEquals(ITERATIONS,
+                totalWinners, "exactly one node per iteration may believe it claimed the activity");
+        Assertions.assertTrue(failures.isEmpty(), "a node that lost the claim race must get a clean false, not an exception: "
+                + failures);
     }
 
     /**
@@ -254,23 +253,23 @@ public class TestWorkflowRecoveryInsertRace {
     public void testOnlyConstraintViolationsAreTreatedAsALostRace() {
         UnwrapProbe dao = new UnwrapProbe();
 
-        Assert.assertTrue("Hibernate reports a flush-time violation wrapped in a PersistenceException",
-                dao.check(new PersistenceException(
-                        new ConstraintViolationException("duplicate", null, "PRIMARY"))));
-        Assert.assertTrue("a violation thrown outside a flush arrives as the native Hibernate type",
-                dao.check(new ConstraintViolationException("duplicate", null, "PRIMARY")));
-        Assert.assertTrue("Spring's translator wraps it again",
-                dao.check(new org.springframework.dao.DataIntegrityViolationException("duplicate")));
+        Assertions.assertTrue(dao.check(new PersistenceException(
+                        new ConstraintViolationException("duplicate", null, "PRIMARY"))),
+                "Hibernate reports a flush-time violation wrapped in a PersistenceException");
+        Assertions.assertTrue(dao.check(new ConstraintViolationException("duplicate", null, "PRIMARY")),
+                "a violation thrown outside a flush arrives as the native Hibernate type");
+        Assertions.assertTrue(dao.check(new org.springframework.dao.DataIntegrityViolationException("duplicate")),
+                "Spring's translator wraps it again");
 
-        Assert.assertFalse("a lock wait timeout is not a lost race",
-                dao.check(new PersistenceException(new org.hibernate.exception.LockTimeoutException(
-                        "lock wait timeout", null))));
-        Assert.assertFalse("a missing table is not a lost race",
-                dao.check(new PersistenceException(new org.hibernate.exception.SQLGrammarException(
-                        "table wf_activity_heartbeat does not exist", null))));
-        Assert.assertFalse("an unrelated runtime failure is not a lost race",
-                dao.check(new IllegalStateException("something else")));
-        Assert.assertFalse("null is not a lost race", dao.check(null));
+        Assertions.assertFalse(dao.check(new PersistenceException(new org.hibernate.exception.LockTimeoutException(
+                        "lock wait timeout", null))),
+                "a lock wait timeout is not a lost race");
+        Assertions.assertFalse(dao.check(new PersistenceException(new org.hibernate.exception.SQLGrammarException(
+                        "table wf_activity_heartbeat does not exist", null))),
+                "a missing table is not a lost race");
+        Assertions.assertFalse(dao.check(new IllegalStateException("something else")),
+                "an unrelated runtime failure is not a lost race");
+        Assertions.assertFalse(dao.check(null), "null is not a lost race");
     }
 
     /** Exposes the DAO's protected unwrap helper; instantiated directly because it touches no session. */

@@ -1,12 +1,12 @@
 package org.joget.commons.util;
 
 import net.sf.ehcache.Element;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
  */
 public class ProfileScopedNonceCacheTest {
 
-    @After
+    @AfterEach
     public void tearDown() {
         // HostManager's profile ThreadLocal must not leak into other tests on this shared JVM fork.
         HostManager.setCurrentProfileWithoutTracking(null);

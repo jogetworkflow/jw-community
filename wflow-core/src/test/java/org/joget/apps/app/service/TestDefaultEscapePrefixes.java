@@ -1,11 +1,11 @@
 package org.joget.apps.app.service;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Pins the outcome of the Hash Variable prefix provenance audit that decides which prefixes get
@@ -28,13 +28,13 @@ import static org.junit.Assert.assertTrue;
  */
 public class TestDefaultEscapePrefixes {
 
-    @Before
+    @BeforeEach
     public void setup() {
         //assert the shipped default, not whatever a sibling test left behind
         System.clearProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE_PREFIXES);
     }
 
-    @After
+    @AfterEach
     public void clean() {
         System.clearProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE_PREFIXES);
     }
@@ -65,9 +65,9 @@ public class TestDefaultEscapePrefixes {
      */
     @Test
     public void binderIsCoveredBecauseItReturnsStoredFormInputForARequestChosenKey() {
-        assertTrue("#binder.FORM.FIELD# resolves end user submitted form data for a primary key "
-                + "read off the request, so it must get the default escaping",
-                AppUtil.isDefaultEscapeApplicable("binder"));
+        assertTrue(AppUtil.isDefaultEscapeApplicable("binder"),
+                "#binder.FORM.FIELD# resolves end user submitted form data for a primary key "
+                + "read off the request, so it must get the default escaping");
     }
 
     /**
@@ -78,9 +78,9 @@ public class TestDefaultEscapePrefixes {
      */
     @Test
     public void datalistIsCoveredBecauseItReturnsStoredRecordData() {
-        assertTrue("#datalist.col.csv.LIST.COLUMN# resolves stored record values, so it must get "
-                + "the default escaping",
-                AppUtil.isDefaultEscapeApplicable("datalist"));
+        assertTrue(AppUtil.isDefaultEscapeApplicable("datalist"),
+                "#datalist.col.csv.LIST.COLUMN# resolves stored record values, so it must get "
+                + "the default escaping");
     }
 
     /**
@@ -91,9 +91,9 @@ public class TestDefaultEscapePrefixes {
      */
     @Test
     public void usersIsCoveredBecauseItReturnsUserEditableProfileFields() {
-        assertTrue("#users.group.X.firstName# resolves user editable profile text, so it must get "
-                + "the default escaping",
-                AppUtil.isDefaultEscapeApplicable("users"));
+        assertTrue(AppUtil.isDefaultEscapeApplicable("users"),
+                "#users.group.X.firstName# resolves user editable profile text, so it must get "
+                + "the default escaping");
     }
 
     /**
@@ -117,10 +117,8 @@ public class TestDefaultEscapePrefixes {
      */
     @Test
     public void processAndAssignmentAreNotCovered() {
-        assertFalse("#process...# resolves engine/definition metadata, not end user text",
-                AppUtil.isDefaultEscapeApplicable("process"));
-        assertFalse("#assignment...# resolves engine/definition metadata, not end user text",
-                AppUtil.isDefaultEscapeApplicable("assignment"));
+        assertFalse(AppUtil.isDefaultEscapeApplicable("process"), "#process...# resolves engine/definition metadata, not end user text");
+        assertFalse(AppUtil.isDefaultEscapeApplicable("assignment"), "#assignment...# resolves engine/definition metadata, not end user text");
     }
 
     /**
@@ -131,10 +129,8 @@ public class TestDefaultEscapePrefixes {
      */
     @Test
     public void statsAndUiListCountAreNotCovered() {
-        assertFalse("#stats...# resolves counts and admin/designer authored names",
-                AppUtil.isDefaultEscapeApplicable("stats"));
-        assertFalse("#uiListCount...# always resolves to an integer",
-                AppUtil.isDefaultEscapeApplicable("uiListCount"));
+        assertFalse(AppUtil.isDefaultEscapeApplicable("stats"), "#stats...# resolves counts and admin/designer authored names");
+        assertFalse(AppUtil.isDefaultEscapeApplicable("uiListCount"), "#uiListCount...# always resolves to an integer");
     }
 
     /**
@@ -166,8 +162,7 @@ public class TestDefaultEscapePrefixes {
     public void anExplicitOverrideStillWinsOverTheWidenedDefault() {
         System.setProperty(AppUtil.SYSTEM_PROPERTY_HASH_DEFAULT_ESCAPE_PREFIXES,
                 "requestParam,request,form,variable,currentUser,performer,user,uservariable");
-        assertFalse("an override that omits the new prefixes must be honoured",
-                AppUtil.isDefaultEscapeApplicable("binder"));
+        assertFalse(AppUtil.isDefaultEscapeApplicable("binder"), "an override that omits the new prefixes must be honoured");
         assertFalse(AppUtil.isDefaultEscapeApplicable("datalist"));
         assertFalse(AppUtil.isDefaultEscapeApplicable("users"));
         assertTrue(AppUtil.isDefaultEscapeApplicable("requestParam"));

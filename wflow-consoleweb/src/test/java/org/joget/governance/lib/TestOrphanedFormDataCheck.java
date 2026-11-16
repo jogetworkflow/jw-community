@@ -14,16 +14,16 @@ import org.joget.apps.app.model.PackageDefinition;
 import org.joget.apps.app.model.PackageParticipant;
 import org.joget.apps.app.model.PluginDefaultProperties;
 import org.joget.apps.app.model.UserviewDefinition;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
-public class TestOrphanedFormDataCheck {
+class TestOrphanedFormDataCheck {
 
     public final static String quotedKeyword = "quotedTN";
     public final static String hashKeywordNested = "hashNestedTN";
@@ -38,61 +38,61 @@ public class TestOrphanedFormDataCheck {
 
     // "keyword"
     @Test
-    public void testQuotedKeyword() {
+    void testQuotedKeyword() {
         assertTrue(checkKeywordExist("{\"value\":\"" + quotedKeyword + "\"}", quotedKeyword));
     }
 
     // .keyword}
     @Test
-    public void testHashKeywordNested() {
+    void testHashKeywordNested() {
         assertTrue(checkKeywordExist("#sample.{table." + hashKeywordNested + "}#", hashKeywordNested));
     }
 
     // .keyword?
     @Test
-    public void testHashKeywordEscape() {
+    void testHashKeywordEscape() {
         assertTrue(checkKeywordExist("#sample." + hashKeywordEscape + "?sql#", hashKeywordEscape));
     }
 
     // .keyword.
     @Test
-    public void testHashKeywordDot() {
+    void testHashKeywordDot() {
         assertTrue(checkKeywordExist("#sample." + hashKeywordDot + ".field#", hashKeywordDot));
     }
 
     // .keyword[
     @Test
-    public void testHashKeywordParam() {
+    void testHashKeywordParam() {
         assertTrue(checkKeywordExist("#sample." + hashKeywordParam + "[key=1]#", hashKeywordParam));
     }
 
     // .keyword#
     @Test
-    public void testHashKeyword() {
+    void testHashKeyword() {
         assertTrue(checkKeywordExist("#sample." + hashKeyword + "#", hashKeyword));
     }
 
     // "keyword\"
     @Test
-    public void testBeanShellKeyword() {
+    void testBeanShellKeyword() {
         assertTrue(checkKeywordExist("{\"script\":\"String tableName = \\\"" + beanShellKeyword + "\\\";\"}", beanShellKeyword));
     }
 
     // app_fd_keyword
     @Test
-    public void testTableKeyword() {
+    void testTableKeyword() {
         assertTrue(checkKeywordExist("{\"tableName\":\"app_fd_" + tableKeyword + "\"}", tableKeyword));
     }
 
     // form.keyword.
     @Test
-    public void testFormHashKeyword() {
+    void testFormHashKeyword() {
         assertTrue(checkKeywordExist("#form." + formHashKeyword + ".field1#", formHashKeyword));
     }
 
     // not exist keyword
     @Test
-    public void testNotExistKeyword() {
+    void testNotExistKeyword() {
         assertFalse(checkKeywordExist("{\"value\":\"otherTable\"}", notExistKeyword));
     }
 

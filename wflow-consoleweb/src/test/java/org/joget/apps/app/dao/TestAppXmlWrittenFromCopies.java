@@ -24,24 +24,23 @@ import org.joget.apps.app.model.PluginDefaultProperties;
 import org.joget.apps.app.model.UserviewDefinition;
 import org.joget.apps.app.service.AppDevUtil;
 import org.joget.apps.app.service.AppUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.simpleframework.xml.Serializer;
 import org.simpleframework.xml.core.Persister;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The Git XML writers serialise copies of the app and its package instead of changing the
  * (possibly shared) app itself. The XML must stay what the writers produced when they changed the
  * app: each writer is compared with those steps run on a private, detached instance.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestAppXmlWrittenFromCopies {
 
@@ -60,7 +59,7 @@ public class TestAppXmlWrittenFromCopies {
         return ((AppDefinitionDao) bean("appDefinitionDao")).loadVersion(APP_ID, 1L);
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         clean();
         try (Connection c = ((DataSource) bean("setupDataSource")).getConnection();
@@ -119,7 +118,7 @@ public class TestAppXmlWrittenFromCopies {
         assertTrue(((UserviewDefinitionDao) bean("userviewDefinitionDao")).add(u));
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         clean();
     }
@@ -155,7 +154,7 @@ public class TestAppXmlWrittenFromCopies {
             app.getMessageList().size();
             app.getResourceList().size();
             PackageDefinition pkg = unproxy(app.getPackageDefinition());
-            assertNotNull("the package must load", pkg);
+            assertNotNull(pkg, "the package must load");
             String appXml = AppDevUtil.getAppDefinitionXml(app);
             String configXml = AppDevUtil.getAppConfigXml(app);
 
@@ -167,15 +166,15 @@ public class TestAppXmlWrittenFromCopies {
             return new String[] {appXml, configXml, appXmlChangingTheApp(app, pkg), configXmlChangingTheApp(app)};
         });
         System.out.println("[xml from copies] app definition xml:\n" + xml[0] + "\n[xml from copies] app config xml:\n" + xml[1]);
-        assertEquals("app definition xml", xml[2], xml[0]);
-        assertEquals("app config xml", xml[3], xml[1]);
+        assertEquals(xml[2], xml[0], "app definition xml");
+        assertEquals(xml[3], xml[1], "app config xml");
         assertTrue(xml[0].contains("Hello") && xml[0].contains("<packageDefinition") && xml[0].contains("<version></version>"));
         // the seed must keep filling the fields a copy could miss, or the comparison above proves little
-        assertTrue("app fields in the xml", xml[0].contains("an app description") && xml[0].contains("a license"));
-        assertTrue("package map in the xml", xml[0].contains("process1::activity1"));
-        assertFalse("forms are left out of the app definition xml", xml[0].contains("<formDefinition>"));
+        assertTrue(xml[0].contains("an app description") && xml[0].contains("a license"), "app fields in the xml");
+        assertTrue(xml[0].contains("process1::activity1"), "package map in the xml");
+        assertFalse(xml[0].contains("<formDefinition>"), "forms are left out of the app definition xml");
         assertTrue(xml[1].contains("org.example.Plugin") && xml[1].contains("e1"));
-        assertFalse("messages are left out of the app config xml", xml[1].contains("Hello"));
+        assertFalse(xml[1].contains("Hello"), "messages are left out of the app config xml");
     }
 
     private static PackageDefinition unproxy(PackageDefinition p) {

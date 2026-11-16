@@ -14,17 +14,16 @@ import javax.sql.DataSource;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestExecutionListeners;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 /**
  * Drives the ownership transitions on rows that already exist - stealing a stale recovery lock, claiming
@@ -40,7 +39,7 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
  *
  * <p>{@code @DirtiesContext} after the class; see {@link TestWorkflowRecoveryInsertRace} for why.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testSharkApplicationContext.xml"})
 @TestExecutionListeners(listeners = StoppedTransactionManagerContextListener.class, mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -61,13 +60,13 @@ public class TestWorkflowRecoveryOwnershipRace {
     private ExecutorService executor;
     private final List<String> rowIds = new ArrayList<String>();
 
-    @Before
+    @BeforeEach
     public void setUp() {
         profile = DynamicDataSourceManager.getCurrentProfile();
         executor = Executors.newFixedThreadPool(THREADS);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         executor.shutdownNow();
         executor.awaitTermination(30, TimeUnit.SECONDS);
@@ -86,7 +85,7 @@ public class TestWorkflowRecoveryOwnershipRace {
             final long now = System.currentTimeMillis();
             final String lockKey = "staleRaceLock-" + System.nanoTime();
             rowIds.add(WorkflowActivityHeartbeat.RECOVERY_LOCK_ID_PREFIX + lockKey);
-            Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "deadOwner",
+            Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "deadOwner",
                     now - 2 * STALE_TIMEOUT, now - 3 * STALE_TIMEOUT));
 
             final List<String> winners = runConcurrently(THREADS, new Contender() {
@@ -96,11 +95,11 @@ public class TestWorkflowRecoveryOwnershipRace {
                 }
             });
 
-            Assert.assertEquals("exactly one node may steal a stale lock: " + winners, 1, winners.size());
-            Assert.assertTrue("the winner must actually hold the lock",
-                    workflowAssignmentDao.heartbeatRecoveryLock(lockKey, winners.get(0), now + 1));
-            Assert.assertFalse("the dead owner must not be able to renew a stolen lock",
-                    workflowAssignmentDao.heartbeatRecoveryLock(lockKey, "deadOwner", now + 1));
+            Assertions.assertEquals(1, winners.size(), "exactly one node may steal a stale lock: " + winners);
+            Assertions.assertTrue(workflowAssignmentDao.heartbeatRecoveryLock(lockKey, winners.get(0), now + 1),
+                    "the winner must actually hold the lock");
+            Assertions.assertFalse(workflowAssignmentDao.heartbeatRecoveryLock(lockKey, "deadOwner", now + 1),
+                    "the dead owner must not be able to renew a stolen lock");
         }
     }
 
@@ -123,10 +122,10 @@ public class TestWorkflowRecoveryOwnershipRace {
                 }
             });
 
-            Assert.assertEquals("exactly one node may claim a stale activity: " + winners, 1, winners.size());
-            Assert.assertEquals(winners.get(0), workflowAssignmentDao.getActivityExecutionOwner(activityId));
-            Assert.assertFalse("the dead executor must not be able to heartbeat a claimed activity back",
-                    workflowAssignmentDao.heartbeatActivityExecution(activityId, "deadExecutor", now + 1));
+            Assertions.assertEquals(1, winners.size(), "exactly one node may claim a stale activity: " + winners);
+            Assertions.assertEquals(winners.get(0), workflowAssignmentDao.getActivityExecutionOwner(activityId));
+            Assertions.assertFalse(workflowAssignmentDao.heartbeatActivityExecution(activityId, "deadExecutor", now + 1),
+                    "the dead executor must not be able to heartbeat a claimed activity back");
         }
     }
 
@@ -162,17 +161,17 @@ public class TestWorkflowRecoveryOwnershipRace {
             });
 
             String finalOwner = workflowAssignmentDao.getActivityExecutionOwner(activityId);
-            Assert.assertTrue("at most one recoverer may win: " + winners, winners.size() <= 1);
-            Assert.assertFalse("the live heartbeat and a recovery claim both succeeded (claimed by " + winners
-                    + ", marker now owned by " + finalOwner + ")", heartbeatWon.get() && !winners.isEmpty());
+            Assertions.assertTrue(winners.size() <= 1, "at most one recoverer may win: " + winners);
+            Assertions.assertFalse(heartbeatWon.get() && !winners.isEmpty(), "the live heartbeat and a recovery claim both succeeded (claimed by " + winners
+                    + ", marker now owned by " + finalOwner + ")");
             if (heartbeatWon.get()) {
-                Assert.assertEquals("a successful heartbeat must leave the executor owning its marker",
-                        "liveExecutor", finalOwner);
+                Assertions.assertEquals("liveExecutor",
+                        finalOwner, "a successful heartbeat must leave the executor owning its marker");
                 heartbeatWins++;
             } else {
-                Assert.assertEquals("a failed heartbeat means exactly one recoverer took the marker",
-                        1, winners.size());
-                Assert.assertEquals(winners.get(0), finalOwner);
+                Assertions.assertEquals(1,
+                        winners.size(), "a failed heartbeat means exactly one recoverer took the marker");
+                Assertions.assertEquals(winners.get(0), finalOwner);
                 claimWins++;
             }
         }
@@ -193,15 +192,15 @@ public class TestWorkflowRecoveryOwnershipRace {
         rowIds.add(WorkflowActivityHeartbeat.RECOVERY_LOCK_ID_PREFIX + lockKey);
         rowIds.add(activityId);
 
-        Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "pausedWorker", now - 2 * STALE_TIMEOUT, now - 3 * STALE_TIMEOUT));
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "pausedWorker", now - 2 * STALE_TIMEOUT, now - 3 * STALE_TIMEOUT));
         workflowAssignmentDao.markActivityExecutionStarted("pd", "p", activityId, "ad", "deadExecutor", now - 2 * STALE_TIMEOUT);
-        Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "newWorker", now, now - STALE_TIMEOUT));
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "newWorker", now, now - STALE_TIMEOUT));
 
-        Assert.assertEquals("a worker that lost its lease must not claim, and must be told so",
-                WorkflowAssignmentDao.RecoveryClaim.LEASE_LOST,
-                workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(lockKey, activityId, "pausedWorker", STALE_TIMEOUT));
-        Assert.assertEquals("the activity must be untouched", "deadExecutor",
-                workflowAssignmentDao.getActivityExecutionOwner(activityId));
+        Assertions.assertEquals(WorkflowAssignmentDao.RecoveryClaim.LEASE_LOST,
+                workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(lockKey, activityId, "pausedWorker", STALE_TIMEOUT),
+                "a worker that lost its lease must not claim, and must be told so");
+        Assertions.assertEquals("deadExecutor", workflowAssignmentDao.getActivityExecutionOwner(activityId),
+                "the activity must be untouched");
     }
 
     /**
@@ -215,15 +214,15 @@ public class TestWorkflowRecoveryOwnershipRace {
         rowIds.add(activityId);
 
         workflowAssignmentDao.markActivityExecutionStarted("pd", "p", activityId, "ad", "node1", now);
-        Assert.assertFalse("a RUNNING marker is not a recovery claim",
-                workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "node1"));
-        Assert.assertEquals("node1", workflowAssignmentDao.getActivityExecutionOwner(activityId));
+        Assertions.assertFalse(workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "node1"),
+                "a RUNNING marker is not a recovery claim");
+        Assertions.assertEquals("node1", workflowAssignmentDao.getActivityExecutionOwner(activityId));
 
-        Assert.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, "node2", now + 2 * STALE_TIMEOUT, now + STALE_TIMEOUT));
-        Assert.assertFalse("only the claiming node may release its claim",
-                workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "node1"));
-        Assert.assertTrue(workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "node2"));
-        Assert.assertNull(workflowAssignmentDao.getActivityExecutionOwner(activityId));
+        Assertions.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, "node2", now + 2 * STALE_TIMEOUT, now + STALE_TIMEOUT));
+        Assertions.assertFalse(workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "node1"),
+                "only the claiming node may release its claim");
+        Assertions.assertTrue(workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "node2"));
+        Assertions.assertNull(workflowAssignmentDao.getActivityExecutionOwner(activityId));
     }
 
     private interface Contender {
@@ -275,8 +274,8 @@ public class TestWorkflowRecoveryOwnershipRace {
         for (Future<Void> f : futures) {
             f.get(120, TimeUnit.SECONDS);
         }
-        Assert.assertTrue("contenders must lose cleanly, not throw: " + errors, errors.isEmpty());
-        Assert.assertEquals(threads, round.get());
+        Assertions.assertTrue(errors.isEmpty(), "contenders must lose cleanly, not throw: " + errors);
+        Assertions.assertEquals(threads, round.get());
         return winners;
     }
 }

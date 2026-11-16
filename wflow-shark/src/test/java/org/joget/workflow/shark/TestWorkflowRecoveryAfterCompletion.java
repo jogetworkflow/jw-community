@@ -4,16 +4,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.util.WorkflowActivityHeartbeatService;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.joget.workflow.model.StoppedTransactionManagerContextListener;
 import org.springframework.test.context.TestExecutionListeners;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 
@@ -28,7 +27,7 @@ import javax.sql.DataSource;
  * runtime property that cannot be established by reading the code. This drives the real service through
  * the real handler against the real database and checks the row.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testSharkApplicationContext.xml"})
 @TestExecutionListeners(listeners = StoppedTransactionManagerContextListener.class, mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -62,22 +61,22 @@ public class TestWorkflowRecoveryAfterCompletion {
             // Marker for a committed-closed activity: exactly the state a finished tool leaves behind.
             workflowActivityHeartbeatService.markActivityExecutionStarted(profile, "processDef",
                     "process-" + activityId, activityId, "activityDef", ownerId);
-            Assert.assertEquals("precondition: the marker must exist before the workflow transaction commits",
-                    Integer.valueOf(1),
+            Assertions.assertEquals(Integer.valueOf(1),
                     jdbc.queryForObject("SELECT COUNT(*) FROM wf_activity_heartbeat WHERE id = ?",
-                            Integer.class, activityId));
+                            Integer.class, activityId),
+                    "precondition: the marker must exist before the workflow transaction commits");
 
             final WorkflowToolActivityHandler handler = new WorkflowToolActivityHandler();
             transactionTemplate.executeWithoutResult(status ->
-                    Assert.assertTrue("a workflow transaction must offer synchronization to hook into",
-                            handler.registerCompletionCleanup(workflowActivityHeartbeatService, profile,
-                                    activityId, ownerId, new AtomicReference<>())));
+                    Assertions.assertTrue(handler.registerCompletionCleanup(workflowActivityHeartbeatService, profile,
+                                    activityId, ownerId, new AtomicReference<>()),
+                            "a workflow transaction must offer synchronization to hook into"));
 
             Integer remaining = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM wf_activity_heartbeat WHERE id = ?", Integer.class, activityId);
             System.out.println("[QA #1531 afterCompletion] marker rows remaining after commit = " + remaining);
-            Assert.assertEquals("the after-completion transaction must really delete the marker row",
-                    Integer.valueOf(0), remaining);
+            Assertions.assertEquals(Integer.valueOf(0),
+                    remaining, "the after-completion transaction must really delete the marker row");
         } finally {
             jdbc.update("DELETE FROM wf_activity_heartbeat WHERE ownerId = ?", "afterCompletionOwner");
             jdbc.update("DELETE FROM SHKActivities WHERE oid = ?", oid + 3);

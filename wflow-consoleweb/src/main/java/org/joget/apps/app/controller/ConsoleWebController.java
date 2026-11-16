@@ -69,7 +69,7 @@ import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.util.HtmlUtils;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.*;
@@ -4536,7 +4536,15 @@ public class ConsoleWebController {
         Collection<AppDefinition> appDefinitionList = appDefinitionDao.findPublishedApps("name", Boolean.FALSE, null, null);
         for (Iterator<AppDefinition> i = appDefinitionList.iterator(); i.hasNext();) {
             AppDefinition appDef = i.next();
-            userviewDefinitionList.addAll(appDef.getUserviewDefinitionList());
+            // load through the DAO instead of walking the lazy collection of a detached AppDefinition,
+            // and attach the owning AppDefinition so the view never has to resolve a lazy proxy
+            Collection<UserviewDefinition> appUserviewDefinitionList = userviewDefinitionDao.getUserviewDefinitionList(null, appDef, "name", Boolean.FALSE, null, null);
+            if (appUserviewDefinitionList != null) {
+                for (UserviewDefinition userviewDef : appUserviewDefinitionList) {
+                    userviewDef.setAppDefinition(appDef);
+                }
+                userviewDefinitionList.addAll(appUserviewDefinitionList);
+            }
             if (!appExists && defaultUserview.startsWith(appDef.getId())) {
                 appExists = true;
             }

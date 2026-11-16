@@ -17,8 +17,8 @@ import org.joget.apps.userview.service.UserviewUtilPermissionTest.FixedPermissio
 import org.joget.plugin.base.PluginManager;
 import org.joget.plugin.property.service.PropertyUtil;
 import org.joget.workflow.model.service.WorkflowUserManager;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -66,7 +66,7 @@ public class UserviewServicePermissionTest {
             appDef.setAppId("userviewPermissionTest");
             appDef.setVersion(1L);
             Userview userview = service.createUserview(appDef, json.replace('\'', '"'), menuId, preview, "/jw", requestParameters, null, false);
-            Assert.assertNotNull("userview creation failed", userview.getCategories());
+            Assertions.assertNotNull(userview.getCategories(), "userview creation failed");
             return userview;
         }
     }
@@ -124,9 +124,9 @@ public class UserviewServicePermissionTest {
 
         for (String[] rules : Arrays.asList(rules("A", ALLOW, "B", ALLOW), rules("B", ALLOW, "A", ALLOW))) {
             Userview userview = createUserview(userview(rules, category), "m1", false);
-            Assert.assertEquals(Arrays.asList("c1"), categoryIds(userview));
-            Assert.assertEquals("m1", currentMenuId(userview));
-            Assert.assertEquals(new LinkedHashSet<String>(Arrays.asList("B")), userview.getCurrentPermissionKeys());
+            Assertions.assertEquals(Arrays.asList("c1"), categoryIds(userview));
+            Assertions.assertEquals("m1", currentMenuId(userview));
+            Assertions.assertEquals(new LinkedHashSet<String>(Arrays.asList("B")), userview.getCurrentPermissionKeys());
         }
     }
 
@@ -136,8 +136,8 @@ public class UserviewServicePermissionTest {
 
         for (String[] rules : Arrays.asList(rules("A", ALLOW, "B", ALLOW), rules("B", ALLOW, "A", ALLOW))) {
             Userview userview = createUserview(userview(rules, category), "m1", false);
-            Assert.assertTrue(categoryIds(userview).isEmpty());
-            Assert.assertEquals("m1", currentMenuId(userview));
+            Assertions.assertTrue(categoryIds(userview).isEmpty());
+            Assertions.assertEquals("m1", currentMenuId(userview));
         }
     }
 
@@ -148,8 +148,8 @@ public class UserviewServicePermissionTest {
 
         for (String[] rules : Arrays.asList(rules("A", ALLOW, "B", ALLOW), rules("B", ALLOW, "A", ALLOW))) {
             Userview userview = createUserview(userview(rules, category), "m1", false);
-            Assert.assertTrue(menuIds(userview).isEmpty());
-            Assert.assertNull(currentMenuId(userview));
+            Assertions.assertTrue(menuIds(userview).isEmpty());
+            Assertions.assertNull(currentMenuId(userview));
         }
     }
 
@@ -159,11 +159,11 @@ public class UserviewServicePermissionTest {
         String hidden = category("c2", "{'A':{'hide':'yes','permissionDeny':'','permission':{'className':'allow'}}}", menu("m2", null));
 
         Userview userview = createUserview(userview(rules("A", ALLOW), denied, hidden), "m1", false);
-        Assert.assertNull(currentMenuId(userview));
-        Assert.assertTrue(categoryIds(userview).isEmpty());
+        Assertions.assertNull(currentMenuId(userview));
+        Assertions.assertTrue(categoryIds(userview).isEmpty());
 
         userview = createUserview(userview(rules("A", ALLOW), denied, hidden), "m2", false);
-        Assert.assertEquals("m2", currentMenuId(userview));
+        Assertions.assertEquals("m2", currentMenuId(userview));
     }
 
     @Test
@@ -172,9 +172,9 @@ public class UserviewServicePermissionTest {
         String admin = category("adminCategory", "{'SM':{},'AC':{'hide':'','permissionDeny':'true'},'AD':{}}", menu("admin", "{'SM':{},'AC':{},'AD':{}}"));
 
         Userview userview = createUserview(userview(rules("SM", DENY, "AC", ALLOW, "AD", ALLOW), home, admin), "admin", false);
-        Assert.assertEquals(Arrays.asList("home", "adminCategory"), categoryIds(userview));
-        Assert.assertEquals("admin", currentMenuId(userview));
-        Assert.assertEquals(new LinkedHashSet<String>(Arrays.asList("AD")), userview.getCurrentPermissionKeys());
+        Assertions.assertEquals(Arrays.asList("home", "adminCategory"), categoryIds(userview));
+        Assertions.assertEquals("admin", currentMenuId(userview));
+        Assertions.assertEquals(new LinkedHashSet<String>(Arrays.asList("AD")), userview.getCurrentPermissionKeys());
     }
 
     @Test
@@ -183,9 +183,9 @@ public class UserviewServicePermissionTest {
                 menu("m1", "{'A':{'permissionHidden':'','permissionDeny':'true'}}"), menu("m2", null));
 
         Userview userview = createUserview(userview(rules("A", ALLOW), category), "m2", true);
-        Assert.assertEquals(Arrays.asList("m2"), menuIds(userview));
-        Assert.assertEquals("m2", currentMenuId(userview));
-        Assert.assertEquals(new LinkedHashSet<String>(Arrays.asList("A")), userview.getCurrentPermissionKeys());
+        Assertions.assertEquals(Arrays.asList("m2"), menuIds(userview));
+        Assertions.assertEquals("m2", currentMenuId(userview));
+        Assertions.assertEquals(new LinkedHashSet<String>(Arrays.asList("A")), userview.getCurrentPermissionKeys());
     }
 
     @Test
@@ -194,8 +194,8 @@ public class UserviewServicePermissionTest {
 
         CountingPermission.EVALUATIONS.set(0);
         Userview userview = createUserview(userview(rules("A", ALLOW), category), "m1", false);
-        Assert.assertEquals(Arrays.asList("c1"), categoryIds(userview));
-        Assert.assertEquals(1, CountingPermission.EVALUATIONS.get());
+        Assertions.assertEquals(Arrays.asList("c1"), categoryIds(userview));
+        Assertions.assertEquals(1, CountingPermission.EVALUATIONS.get());
     }
 
     @Test
@@ -204,8 +204,8 @@ public class UserviewServicePermissionTest {
 
         CountingPermission.EVALUATIONS.set(0);
         Userview userview = createUserview(userview(rules("A", ALLOW), category), "m1", false);
-        Assert.assertEquals(Arrays.asList("c1"), categoryIds(userview));
-        Assert.assertEquals("m1", currentMenuId(userview));
+        Assertions.assertEquals(Arrays.asList("c1"), categoryIds(userview));
+        Assertions.assertEquals("m1", currentMenuId(userview));
     }
 
     @Test
@@ -215,17 +215,17 @@ public class UserviewServicePermissionTest {
 
         for (String[] rules : Arrays.asList(rules("A", ALLOW, "B", ALLOW), rules("B", ALLOW, "A", ALLOW))) {
             Userview userview = createUserview(userview(rules, category), "m1", false);
-            Assert.assertEquals(Arrays.asList("m2"), menuIds(userview));
-            Assert.assertEquals("m1", currentMenuId(userview));
+            Assertions.assertEquals(Arrays.asList("m2"), menuIds(userview));
+            Assertions.assertEquals("m1", currentMenuId(userview));
         }
 
         // each rule on its own: hidden category with the menu reachable by URL, and a denied menu
         Userview userview = createUserview(userview(rules("A", ALLOW, "B", DENY), category), "m1", false);
-        Assert.assertTrue(categoryIds(userview).isEmpty());
-        Assert.assertEquals("m1", currentMenuId(userview));
+        Assertions.assertTrue(categoryIds(userview).isEmpty());
+        Assertions.assertEquals("m1", currentMenuId(userview));
         userview = createUserview(userview(rules("A", DENY, "B", ALLOW), category), "m1", false);
-        Assert.assertEquals(Arrays.asList("m2"), menuIds(userview));
-        Assert.assertNull(currentMenuId(userview));
+        Assertions.assertEquals(Arrays.asList("m2"), menuIds(userview));
+        Assertions.assertNull(currentMenuId(userview));
     }
 
     @Test
@@ -234,7 +234,7 @@ public class UserviewServicePermissionTest {
                 menu("m1", "{'A':{'permissionHidden':'true','permissionDeny':''},'B':{}}"));
 
         Userview userview = createUserview(userview(rules("A", ALLOW, "B", ALLOW), category), "m1", false);
-        Assert.assertEquals(Arrays.asList("m1"), menuIds(userview));
+        Assertions.assertEquals(Arrays.asList("m1"), menuIds(userview));
     }
 
     @Test
@@ -244,8 +244,8 @@ public class UserviewServicePermissionTest {
         requestParameters.put("isBuilder", new String[]{"true"});
 
         Userview userview = createUserview(userview(rules("A", ALLOW), category), "m1", false, requestParameters);
-        Assert.assertNotEquals("true", userview.getParamString("isBuilder"));
-        Assert.assertNotEquals("true", userview.getCurrent().getRequestParameterString("isBuilder"));
+        Assertions.assertNotEquals("true", userview.getParamString("isBuilder"));
+        Assertions.assertNotEquals("true", userview.getCurrent().getRequestParameterString("isBuilder"));
     }
 
     @Test
@@ -253,7 +253,7 @@ public class UserviewServicePermissionTest {
         String category = category("c1", null, menu("m1", null));
 
         Userview userview = createUserview(userview(rules("X", DENY, "B", ALLOW, "A", ALLOW), category), "m1", false);
-        Assert.assertEquals(new LinkedHashSet<String>(Arrays.asList("B", "A")), userview.getSatisfiedPermissionKeys());
-        Assert.assertEquals("B", userview.getPermissionKey());
+        Assertions.assertEquals(new LinkedHashSet<String>(Arrays.asList("B", "A")), userview.getSatisfiedPermissionKeys());
+        Assertions.assertEquals("B", userview.getPermissionKey());
     }
 }

@@ -2,6 +2,9 @@ package org.joget.apps.app.model;
 
 import java.io.Serializable;
 import java.util.Date;
+import org.hibernate.StatelessSession;
+import org.hibernate.proxy.HibernateProxy;
+import org.hibernate.proxy.LazyInitializer;
 import org.simpleframework.xml.Element;
 import org.springmodules.validation.bean.conf.loader.annotation.handler.RegExp;
 
@@ -27,6 +30,27 @@ public class AbstractAppVersionedObject implements Serializable {
     private Date dateModified;
 
     public AppDefinition getAppDefinition() {
+        return releaseFromStatelessSession(appDefinition);
+    }
+
+    /**
+     * Hibernate initializes a lazy collection of a detached entity through a temporary
+     * StatelessSession, and the proxies it creates while doing so stay bound to that
+     * session. A StatelessSession refuses to initialize a proxy ("proxies cannot be
+     * fetched by a stateless session"), so such a proxy is unusable for the rest of its
+     * life. Detach it from that session so the usual out-of-session initialization
+     * applies instead.
+     *
+     * @param appDefinition the possibly proxied app definition
+     * @return the same reference
+     */
+    static AppDefinition releaseFromStatelessSession(AppDefinition appDefinition) {
+        if (appDefinition instanceof HibernateProxy proxy) {
+            LazyInitializer initializer = proxy.getHibernateLazyInitializer();
+            if (initializer.isUninitialized() && initializer.getSession() instanceof StatelessSession) {
+                initializer.unsetSession();
+            }
+        }
         return appDefinition;
     }
 
@@ -35,8 +59,9 @@ public class AbstractAppVersionedObject implements Serializable {
     }
 
     public String getAppId() {
-        if (appDefinition != null) {
-            return appDefinition.getId();
+        AppDefinition appDef = getAppDefinition();
+        if (appDef != null) {
+            return appDef.getId();
         } else {
             return appId;
         }
@@ -47,8 +72,9 @@ public class AbstractAppVersionedObject implements Serializable {
     }
 
     public Long getAppVersion() {
-        if (appDefinition != null) {
-            return appDefinition.getVersion();
+        AppDefinition appDef = getAppDefinition();
+        if (appDef != null) {
+            return appDef.getVersion();
         } else {
             return appVersion;
         }

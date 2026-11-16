@@ -7,9 +7,9 @@ import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowRecoveryUtil;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import static org.mockito.Mockito.mock;
@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 public class SharkDeadlineThreadManagerTest {
 
-    @After
+    @AfterEach
     public void tearDown() {
         SharkDeadlineThreadManager.cancelFollowUpRecoveryScans();
         System.clearProperty(WorkflowRecoveryUtil.RECOVERY_ENABLED_SYSTEM_PROPERTY);
@@ -45,7 +45,7 @@ public class SharkDeadlineThreadManagerTest {
         }
 
         verifyNoInteractions(workflowManager);
-        Assert.assertTrue(manager.followUps.isEmpty());
+        Assertions.assertTrue(manager.followUps.isEmpty());
     }
 
     @Test
@@ -83,7 +83,7 @@ public class SharkDeadlineThreadManagerTest {
             manager.init(workflowManager);
         }
 
-        Assert.assertEquals(List.of("default"), manager.followUps);
+        Assertions.assertEquals(List.of("default"), manager.followUps);
     }
 
     @Test
@@ -104,7 +104,7 @@ public class SharkDeadlineThreadManagerTest {
         }
 
         manager.followUps.sort(null);
-        Assert.assertEquals(List.of("tenantA", "tenantB"), manager.followUps);
+        Assertions.assertEquals(List.of("tenantA", "tenantB"), manager.followUps);
     }
 
     /** A later init cancels the follow-up an earlier one scheduled, so a restart never stacks them. */
@@ -115,12 +115,12 @@ public class SharkDeadlineThreadManagerTest {
 
         new SharkDeadlineThreadManager().scheduleFollowUpRecoveryScan(workflowManager, "follow-up-test");
         Thread followUp = findFollowUpThread("follow-up-test");
-        Assert.assertNotNull("a follow-up scan thread must be waiting", followUp);
+        Assertions.assertNotNull(followUp, "a follow-up scan thread must be waiting");
 
         SharkDeadlineThreadManager.cancelFollowUpRecoveryScans();
         followUp.join(10000);
 
-        Assert.assertFalse(followUp.isAlive());
+        Assertions.assertFalse(followUp.isAlive());
         verifyNoInteractions(workflowManager);
     }
 
@@ -140,15 +140,15 @@ public class SharkDeadlineThreadManagerTest {
         new FastFollowUpManager(10).scheduleFollowUpRecoveryScan(workflowManager.proxy(), profile);
         HostManager.setCurrentProfile(null);
         Thread followUp = findFollowUpThread(profile);
-        Assert.assertNotNull(followUp);
-        Assert.assertFalse("server shutdown waits up to a minute for every live PluginThread, so the sleeping follow-up must not be one",
-                followUp instanceof org.joget.commons.util.PluginThread);
+        Assertions.assertNotNull(followUp);
+        Assertions.assertFalse(followUp instanceof org.joget.commons.util.PluginThread,
+                "server shutdown waits up to a minute for every live PluginThread, so the sleeping follow-up must not be one");
         followUp.join(10000);
 
-        Assert.assertFalse(followUp.isAlive());
-        Assert.assertEquals("must stop as soon as a scan has completed, and not before", 3, workflowManager.calls);
-        Assert.assertEquals("every scan must be triggered under the profile that scheduled the follow-up",
-                List.of(profile, profile, profile), workflowManager.profiles);
+        Assertions.assertFalse(followUp.isAlive());
+        Assertions.assertEquals(3, workflowManager.calls, "must stop as soon as a scan has completed, and not before");
+        Assertions.assertEquals(List.of(profile, profile, profile),
+                workflowManager.profiles, "every scan must be triggered under the profile that scheduled the follow-up");
     }
 
     /** A follow-up that never sees a completed scan gives up after its attempt budget. */
@@ -160,11 +160,11 @@ public class SharkDeadlineThreadManagerTest {
 
         new FastFollowUpManager(4).scheduleFollowUpRecoveryScan(workflowManager.proxy(), profile);
         Thread followUp = findFollowUpThread(profile);
-        Assert.assertNotNull(followUp);
+        Assertions.assertNotNull(followUp);
         followUp.join(10000);
 
-        Assert.assertFalse(followUp.isAlive());
-        Assert.assertEquals(4, workflowManager.calls);
+        Assertions.assertFalse(followUp.isAlive());
+        Assertions.assertEquals(4, workflowManager.calls);
     }
 
     /**
@@ -191,15 +191,15 @@ public class SharkDeadlineThreadManagerTest {
         long scheduled = System.nanoTime();
         manager.scheduleFollowUpRecoveryScan(workflowManager.proxy(), profile);
         Thread followUp = findFollowUpThread(profile);
-        Assert.assertNotNull(followUp);
+        Assertions.assertNotNull(followUp);
         followUp.interrupt();
         followUp.join(10000);
 
-        Assert.assertFalse(followUp.isAlive());
-        Assert.assertEquals("the interrupted follow-up must still run its scan", 1, workflowManager.calls);
+        Assertions.assertFalse(followUp.isAlive());
+        Assertions.assertEquals(1, workflowManager.calls, "the interrupted follow-up must still run its scan");
         long waited = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(workflowManager.firstCallNanos - scheduled);
-        Assert.assertTrue("an interrupt must not make the scan run before the backlog is stale, but it ran after "
-                + waited + " ms", waited >= 1500);
+        Assertions.assertTrue(waited >= 1500, "an interrupt must not make the scan run before the backlog is stale, but it ran after "
+                + waited + " ms");
     }
 
     /**
@@ -213,18 +213,18 @@ public class SharkDeadlineThreadManagerTest {
         HostManager.setCurrentProfile("follow-up-owner-test");
         manager.scheduleFollowUpRecoveryScan(workflowManager, "follow-up-owner-test");
         Thread followUp = findFollowUpThread("follow-up-owner-test");
-        Assert.assertNotNull(followUp);
+        Assertions.assertNotNull(followUp);
 
         HostManager.setCurrentProfile("follow-up-other-test");
         try {
             manager.scheduleFollowUpRecoveryScan(workflowManager, "follow-up-owner-test");
-            Assert.fail("another profile must not replace this profile's follow-up scan");
+            Assertions.fail("another profile must not replace this profile's follow-up scan");
         } catch (IllegalArgumentException expected) {
             // refused
         }
         followUp.join(300);
 
-        Assert.assertTrue("the owner's follow-up scan must still be pending", followUp.isAlive());
+        Assertions.assertTrue(followUp.isAlive(), "the owner's follow-up scan must still be pending");
     }
 
     /** The deadline checkers are kept per profile in a static map that subclasses can reach. */
@@ -234,17 +234,17 @@ public class SharkDeadlineThreadManagerTest {
 
         try {
             ProfileReachingManager.stop("checker-owner-test");
-            Assert.fail("another profile must not stop this profile's deadline checker");
+            Assertions.fail("another profile must not stop this profile's deadline checker");
         } catch (IllegalArgumentException expected) {
             // refused
         }
         try {
             ProfileReachingManager.get("checker-owner-test");
-            Assert.fail("another profile must not get hold of this profile's deadline checker");
+            Assertions.fail("another profile must not get hold of this profile's deadline checker");
         } catch (IllegalArgumentException expected) {
             // refused
         }
-        Assert.assertNull("a profile may still look up its own", ProfileReachingManager.get("checker-other-test"));
+        Assertions.assertNull(ProfileReachingManager.get("checker-other-test"), "a profile may still look up its own");
         ProfileReachingManager.stop("checker-other-test");
     }
 
@@ -257,12 +257,12 @@ public class SharkDeadlineThreadManagerTest {
 
         manager.scheduleFollowUpRecoveryScan(workflowManager, "follow-up-shutdown-test");
         Thread followUp = findFollowUpThread("follow-up-shutdown-test");
-        Assert.assertNotNull(followUp);
+        Assertions.assertNotNull(followUp);
 
         manager.shutdown();
         followUp.join(10000);
 
-        Assert.assertFalse(followUp.isAlive());
+        Assertions.assertFalse(followUp.isAlive());
         verifyNoInteractions(workflowManager);
     }
 
@@ -273,7 +273,7 @@ public class SharkDeadlineThreadManagerTest {
 
         new SharkDeadlineThreadManager().scheduleFollowUpRecoveryScan(mock(WorkflowManager.class), "follow-up-test");
 
-        Assert.assertNull(findFollowUpThread("follow-up-test"));
+        Assertions.assertNull(findFollowUpThread("follow-up-test"));
     }
 
     private static Thread findFollowUpThread(String profile) {

@@ -2,12 +2,12 @@ package org.joget.apps.form.service;
 
 import java.util.Arrays;
 import org.joget.apps.form.model.FormRow;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A stale case-alias key must not outlive a partial-update edit on its sibling casing. */
 public class FormUtilDiscardCaseAliasesOfTest {
@@ -22,8 +22,8 @@ public class FormUtilDiscardCaseAliasesOfTest {
         FormUtil.discardCaseAliasesOf(row, "address");
 
         assertEquals("A-NEW", row.getProperty("address"));
-        assertNull("the stale alias must be removed", row.getProperty("ADDRESS"));
-        assertEquals("an unrelated field must be untouched", "M-NEW", row.getProperty("mobile"));
+        assertNull(row.getProperty("ADDRESS"), "the stale alias must be removed");
+        assertEquals("M-NEW", row.getProperty("mobile"), "an unrelated field must be untouched");
     }
 
     @Test
@@ -74,8 +74,7 @@ public class FormUtilDiscardCaseAliasesOfTest {
         FormUtil.discardCaseAliasesOf(row, "ADDRESS", Arrays.asList("address", "ADDRESS"));
         row.setProperty("ADDRESS", "A2");
 
-        assertEquals("a sibling mapping's own edit in the same run must survive",
-                "A1", row.getProperty("address"));
+        assertEquals("A1", row.getProperty("address"), "a sibling mapping's own edit in the same run must survive");
         assertEquals("A2", row.getProperty("ADDRESS"));
     }
 
@@ -100,8 +99,7 @@ public class FormUtilDiscardCaseAliasesOfTest {
 
         FormUtil.discardCaseAliasesOf(row, "ID");
 
-        assertEquals("the real system id must never be discarded as a stray case-alias",
-                "real-row-id", row.getId());
+        assertEquals("real-row-id", row.getId(), "the real system id must never be discarded as a stray case-alias");
         assertEquals("FIELD-ID-1", row.getProperty("ID"));
     }
 }

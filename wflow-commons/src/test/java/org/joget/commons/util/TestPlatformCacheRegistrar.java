@@ -4,8 +4,8 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Map;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.ContextRefreshedEvent;
 
@@ -74,12 +74,11 @@ public class TestPlatformCacheRegistrar {
 
         new PlatformCacheRegistrar().onApplicationEvent(new ContextRefreshedEvent(context));
 
-        Assert.assertTrue("the dynamicDataSourceManagerCache bean must be registered as managed",
-                ManagedCacheRegistry.isManaged(cache));
-        Assert.assertTrue("the dynamicDataSourceManagerCache bean must be registered read-sensitive "
+        Assertions.assertTrue(ManagedCacheRegistry.isManaged(cache), "the dynamicDataSourceManagerCache bean must be registered as managed");
+        Assertions.assertTrue(ManagedCacheRegistry.isReadSensitive(cache),
+                "the dynamicDataSourceManagerCache bean must be registered read-sensitive "
                         + "-- it holds every tenant's live datasource Properties, so a single-key "
-                        + "get() exposing another tenant's entry is as real a concern as a mutation",
-                ManagedCacheRegistry.isReadSensitive(cache));
+                        + "get() exposing another tenant's entry is as real a concern as a mutation");
     }
 
     @Test
@@ -91,9 +90,9 @@ public class TestPlatformCacheRegistrar {
 
         new PlatformCacheRegistrar().onApplicationEvent(new ContextRefreshedEvent(context));
 
-        Assert.assertFalse("a cache never handed to PlatformCacheRegistrar as one of its own "
-                        + "platform bean names must not become managed as a side effect",
-                ManagedCacheRegistry.isManaged(unrelated));
+        Assertions.assertFalse(ManagedCacheRegistry.isManaged(unrelated),
+                "a cache never handed to PlatformCacheRegistrar as one of its own "
+                        + "platform bean names must not become managed as a side effect");
     }
 
     /**
@@ -123,19 +122,17 @@ public class TestPlatformCacheRegistrar {
 
         new PlatformCacheRegistrar().onApplicationEvent(new ContextRefreshedEvent(context));
 
-        Assert.assertTrue("the formPersistentClassCache bean must be registered as managed",
-                ManagedCacheRegistry.isManaged(formPersistentClassCache));
-        Assert.assertTrue("the formPersistentClassCache bean must be registered read-sensitive",
-                ManagedCacheRegistry.isReadSensitive(formPersistentClassCache));
+        Assertions.assertTrue(ManagedCacheRegistry.isManaged(formPersistentClassCache), "the formPersistentClassCache bean must be registered as managed");
+        Assertions.assertTrue(ManagedCacheRegistry.isReadSensitive(formPersistentClassCache), "the formPersistentClassCache bean must be registered read-sensitive");
 
         // A caller reaching FormDataDaoImpl's OWN, separately-constructed "default" wrapper
         // (a second distinct object, never handed to this test's fake context) must be unaffected
         // by this registration -- proving it is genuinely per-object, not a global "default" rule.
         net.sf.ehcache.Cache formDataDaoOwnWrapper = newFixtureCache("default");
-        Assert.assertFalse("an unrelated wrapper of the same underlying \"default\" cache name, "
+        Assertions.assertFalse(ManagedCacheRegistry.isManaged(formDataDaoOwnWrapper),
+                "an unrelated wrapper of the same underlying \"default\" cache name, "
                         + "never itself registered, must stay unmanaged -- registration is per "
-                        + "object identity, not per underlying cache name",
-                ManagedCacheRegistry.isManaged(formDataDaoOwnWrapper));
+                        + "object identity, not per underlying cache name");
     }
 
     /**
@@ -187,16 +184,16 @@ public class TestPlatformCacheRegistrar {
 
         new PlatformCacheRegistrar().onApplicationEvent(new ContextRefreshedEvent(context));
 
-        Assert.assertTrue("onApplicationEvent(..) must call getBean(\"nonceCache\") at least once, "
+        Assertions.assertTrue(nonceCacheLookups.get() >= 1,
+                "onApplicationEvent(..) must call getBean(\"nonceCache\") at least once, "
                         + "forcing this lazy-init bean's creation in the system/admin context this "
                         + "listener runs in -- otherwise a non-admin tenant can be the unlucky first "
                         + "caller and get a raw BeanCreationException instead of a clean denial "
-                        + "(live-confirmed) -- was called: " + nonceCacheLookups.get() + " time(s)",
-                nonceCacheLookups.get() >= 1);
-        Assert.assertFalse("nonceCache must NOT be registered with ManagedCacheRegistry -- doing "
+                        + "(live-confirmed) -- was called: " + nonceCacheLookups.get() + " time(s)");
+        Assertions.assertFalse(ManagedCacheRegistry.isManaged(nonceCache),
+                "nonceCache must NOT be registered with ManagedCacheRegistry -- doing "
                         + "so would deny OpenIDDirectoryManager's own legitimate, per-tenant "
                         + "put(..)/get(..) calls outright, since a plain opaque OAuth state token "
-                        + "has no KeyScope that could ever recognize it as the caller's own key",
-                ManagedCacheRegistry.isManaged(nonceCache));
+                        + "has no KeyScope that could ever recognize it as the caller's own key");
     }
 }

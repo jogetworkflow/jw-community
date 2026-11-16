@@ -1,12 +1,15 @@
 package org.joget.commons.cache;
 
 import java.util.Properties;
+import org.joget.commons.spring.model.ResumableSpringSessionContext;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 
 /**
  * Custom Hibernate LocalSessionFactoryBean for in-memory cache integration.
  */
-public class InMemoryCacheSessionFactoryBean extends org.springframework.orm.hibernate5.LocalSessionFactoryBean {
+public class InMemoryCacheSessionFactoryBean extends org.springframework.orm.jpa.hibernate.LocalSessionFactoryBean {
+
+    private static final String CURRENT_SESSION_CONTEXT_CLASS = "hibernate.current_session_context_class";
     
     @Override
     public void setHibernateProperties(Properties hibernateProperties) {
@@ -29,6 +32,12 @@ public class InMemoryCacheSessionFactoryBean extends org.springframework.orm.hib
                     hibernateProperties.setProperty(key, cacheManagerProperties.getProperty(key));
                 }
             }
+        }
+        // Spring's default session context leaves a transaction's session without a connection once
+        // the transaction has been suspended for an inner one; see ResumableSpringSessionContext.
+        // An explicit <prop> still wins.
+        if (!hibernateProperties.containsKey(CURRENT_SESSION_CONTEXT_CLASS)) {
+            hibernateProperties.setProperty(CURRENT_SESSION_CONTEXT_CLASS, ResumableSpringSessionContext.class.getName());
         }
         super.setHibernateProperties(hibernateProperties);
         

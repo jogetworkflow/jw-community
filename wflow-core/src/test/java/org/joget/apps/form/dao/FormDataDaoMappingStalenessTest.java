@@ -20,6 +20,7 @@ import org.hibernate.HibernateException;
 import org.hibernate.SessionFactory;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
 import org.joget.apps.app.dao.BuilderDefinitionDao;
@@ -30,18 +31,19 @@ import org.joget.apps.form.model.Form;
 import org.joget.apps.form.model.FormColumnCache;
 import org.joget.apps.form.model.FormRowSet;
 import org.joget.apps.form.service.FormService;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -226,7 +228,7 @@ public class FormDataDaoMappingStalenessTest {
         }
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         clearCacheInProgress();
 
@@ -300,7 +302,7 @@ public class FormDataDaoMappingStalenessTest {
         }).when(staleSessionFactory).close();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         // HostManager's profile is a static ThreadLocal on a pooled thread: a tenant test that
         // left "tenantB" behind would silently re-scope every later test in this JVM.
@@ -313,7 +315,9 @@ public class FormDataDaoMappingStalenessTest {
     // ------------------------------------------------------------------ helpers
 
     private PersistentClass mapping(String... columns) {
-        PersistentClass pc = mock(PersistentClass.class);
+        // PersistentClass is a sealed abstract class in Hibernate 7 and cannot be mocked directly;
+        // mock its concrete permitted subclass RootClass, exactly as FormDataDaoImplTest does.
+        PersistentClass pc = mock(RootClass.class);
         Table table = mock(Table.class);
         when(table.getName()).thenReturn(TABLE);
         when(pc.getTable()).thenReturn(table);
@@ -530,7 +534,7 @@ public class FormDataDaoMappingStalenessTest {
             dao.getFormDefinitionColumnNames(TABLE);
         }
 
-        assertEquals("the first call must populate the cache", columns("title", "status"), cached.get());
+        assertEquals(columns("title", "status"), cached.get(), "the first call must populate the cache");
         verify(formDefinitionDao, times(1)).loadFormDefinitionByTableName(anyString());
     }
 
@@ -552,8 +556,7 @@ public class FormDataDaoMappingStalenessTest {
 
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         verify(formColumnCache, atLeastOnce()).getVerified(key.capture());
-        assertEquals("the app_fd_ prefix must be stripped before the cache lookup",
-                UNPREFIXED, key.getValue());
+        assertEquals(UNPREFIXED, key.getValue(), "the app_fd_ prefix must be stripped before the cache lookup");
     }
 
     // ============================================================ INV-2: creation cost (#7709)
@@ -571,8 +574,7 @@ public class FormDataDaoMappingStalenessTest {
             findSessionFactory();
         }
 
-        assertEquals("a form edit that changes no columns must not regenerate the mapping",
-                0, rebuildCount.get());
+        assertEquals(0, rebuildCount.get(), "a form edit that changes no columns must not regenerate the mapping");
     }
 
     /**
@@ -596,8 +598,7 @@ public class FormDataDaoMappingStalenessTest {
         }
 
         assertSame(rebuiltSessionFactory, first);
-        assertEquals("the mapping must be regenerated once, not on every request",
-                1, rebuildCount.get());
+        assertEquals(1, rebuildCount.get(), "the mapping must be regenerated once, not on every request");
     }
 
     /**
@@ -669,13 +670,12 @@ public class FormDataDaoMappingStalenessTest {
             }).start();
         }
         start.countDown();
-        assertTrue("workers did not finish", done.await(30, TimeUnit.SECONDS));
+        assertTrue(done.await(30, TimeUnit.SECONDS), "workers did not finish");
         if (firstFailure.get() != null) {
             throw new AssertionError("worker threw", firstFailure.get());
         }
 
-        assertEquals("concurrent cold-cache callers must collapse to one expensive load",
-                1, loads.get());
+        assertEquals(1, loads.get(), "concurrent cold-cache callers must collapse to one expensive load");
     }
 
     /**
@@ -722,7 +722,7 @@ public class FormDataDaoMappingStalenessTest {
         holder.setDaemon(true);
         holderThread.set(holder);
         holder.start();
-        assertTrue("holder never entered its build", holderInsideBuild.await(10, TimeUnit.SECONDS));
+        assertTrue(holderInsideBuild.await(10, TimeUnit.SECONDS), "holder never entered its build");
 
         final CountDownLatch nestedDone = new CountDownLatch(1);
         Thread nested = new Thread(() -> {
@@ -742,8 +742,9 @@ public class FormDataDaoMappingStalenessTest {
         if (nestedFailure.get() != null) {
             throw new AssertionError("nested build threw", nestedFailure.get());
         }
-        assertTrue("a build that re-enters for another table must not wait on that table's lock "
-                + "- holding one column lock while blocking on another is the ABBA deadlock", finished);
+        assertTrue(finished,
+                "a build that re-enters for another table must not wait on that table's lock "
+                + "- holding one column lock while blocking on another is the ABBA deadlock");
     }
 
     /**
@@ -756,7 +757,8 @@ public class FormDataDaoMappingStalenessTest {
      * hid it — so it is a regression risk introduced by the #2085 fix, not a pre-existing one
      * that can be waved through.</p>
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     public void inv2_concurrentChangeDetectionRegeneratesMappingOnce() throws Exception {
         columnCacheHolds("title", "status", "newcol");
         columnsAfterRebuild = new String[]{"title", "status", "newcol"};
@@ -780,14 +782,15 @@ public class FormDataDaoMappingStalenessTest {
             t.start();
         }
         start.countDown();
-        assertTrue("workers did not finish", done.await(20, TimeUnit.SECONDS));
+        assertTrue(done.await(20, TimeUnit.SECONDS), "workers did not finish");
         if (failure.get() != null) {
             throw new AssertionError("worker threw", failure.get());
         }
 
-        assertEquals("concurrent change detection must regenerate the mapping once, not per thread "
-                + "- each regeneration writes the .hbm.xml and runs SchemaUpdate DDL",
-                1, rebuildCount.get());
+        assertEquals(1,
+                rebuildCount.get(),
+                "concurrent change detection must regenerate the mapping once, not per thread "
+                + "- each regeneration writes the .hbm.xml and runs SchemaUpdate DDL");
     }
 
     /**
@@ -817,7 +820,8 @@ public class FormDataDaoMappingStalenessTest {
      * exactly once" would be testing a stronger guarantee than production actually needs or
      * provides.</p>
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     public void inv2_concurrentChangeDetectionCallsCloseRedundantlyButRebuildsOnce() throws Exception {
         columnCacheHolds("title", "status", "newcol");
         columnsAfterRebuild = new String[]{"title", "status", "newcol"};
@@ -841,7 +845,7 @@ public class FormDataDaoMappingStalenessTest {
             t.start();
         }
         start.countDown();
-        assertTrue("workers did not finish", done.await(20, TimeUnit.SECONDS));
+        assertTrue(done.await(20, TimeUnit.SECONDS), "workers did not finish");
         if (failure.get() != null) {
             throw new AssertionError("worker threw", failure.get());
         }
@@ -850,10 +854,8 @@ public class FormDataDaoMappingStalenessTest {
                 + " rebuildCount=" + rebuildCount.get()
                 + " closeCallCount=" + closeCallCount.get());
 
-        assertEquals("the expensive rebuild must still collapse to one at 30-way concurrency",
-                1, rebuildCount.get());
-        assertTrue("at least one close() call is expected (the factory IS stale and must be closed)",
-                closeCallCount.get() >= 1);
+        assertEquals(1, rebuildCount.get(), "the expensive rebuild must still collapse to one at 30-way concurrency");
+        assertTrue(closeCallCount.get() >= 1, "at least one close() call is expected (the factory IS stale and must be closed)");
         // Deliberately NOT asserting closeCallCount == 1: the whole point of this test is to show
         // that it usually is NOT 1, quantifying the reviewer's finding rather than asserting the
         // absence of the very redundancy being measured. See the class javadoc above for why this
@@ -869,7 +871,8 @@ public class FormDataDaoMappingStalenessTest {
      * cut. This hazard predates the single-flight work — the old code also built inline on a
      * cold cache — but the fix must not preserve it.</p>
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     public void inv3_circularColumnDependencyTerminates() {
         columnCacheIsCold();
         when(builderDefinitionDao.find(anyString(), any(), any(), any(), any(), any(), any()))
@@ -883,7 +886,7 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertNotNull("a cyclic dependency must resolve, not recurse forever", result);
+        assertNotNull(result, "a cyclic dependency must resolve, not recurse forever");
     }
 
     /**
@@ -902,13 +905,11 @@ public class FormDataDaoMappingStalenessTest {
             dao.hasMappingChanged(pc, FormColumnResolver.UNRESOLVED_COLUMNS);
             fail("an unresolved column set must not be reported as 'no change'");
         } catch (HibernateException expected) {
-            assertTrue("should explain the circular dependency, got: " + expected.getMessage(),
-                    expected.getMessage().contains("circular"));
+            assertTrue(expected.getMessage().contains("circular"), "should explain the circular dependency, got: " + expected.getMessage());
         }
 
         // A genuinely empty set is a different state and must still mean "no change".
-        assertFalse("a known-empty column set must remain a non-change",
-                dao.hasMappingChanged(pc, new HashSet<String>()));
+        assertFalse(dao.hasMappingChanged(pc, new HashSet<String>()), "a known-empty column set must remain a non-change");
     }
 
     /**
@@ -963,7 +964,7 @@ public class FormDataDaoMappingStalenessTest {
 
         SessionFactory result = findSessionFactory();
 
-        assertEquals("an unverifiable mapping must be rebuilt, not served", 1, rebuildCount.get());
+        assertEquals(1, rebuildCount.get(), "an unverifiable mapping must be rebuilt, not served");
         assertSame(rebuiltSessionFactory, result);
     }
 
@@ -1016,8 +1017,10 @@ public class FormDataDaoMappingStalenessTest {
 
         SessionFactory result = findSessionFactory();
 
-        assertEquals("a warm column cache that the database says was invalidated on another node "
-                + "must not be accepted as proof the mapping is current", 1, rebuildCount.get());
+        assertEquals(1,
+                rebuildCount.get(),
+                "a warm column cache that the database says was invalidated on another node "
+                + "must not be accepted as proof the mapping is current");
         assertSame(rebuiltSessionFactory, result);
     }
 
@@ -1057,9 +1060,10 @@ public class FormDataDaoMappingStalenessTest {
 
         SessionFactory result = findSessionFactory();
 
-        assertEquals("pc matching current truth does not prove the CACHED sf was ever rebuilt to "
-                + "match it - the cross-node staleness gap identified in GitLab note_48496",
-                1, rebuildCount.get());
+        assertEquals(1,
+                rebuildCount.get(),
+                "pc matching current truth does not prove the CACHED sf was ever rebuilt to "
+                + "match it - the cross-node staleness gap identified in GitLab note_48496");
         assertSame(rebuiltSessionFactory, result);
     }
 
@@ -1076,8 +1080,7 @@ public class FormDataDaoMappingStalenessTest {
             findSessionFactory();
         }
 
-        assertEquals("an entry the database agrees is current must not regenerate the mapping",
-                0, rebuildCount.get());
+        assertEquals(0, rebuildCount.get(), "an entry the database agrees is current must not regenerate the mapping");
         verify(formDefinitionDao, never()).loadFormDefinitionByTableName(anyString());
     }
 
@@ -1160,15 +1163,13 @@ public class FormDataDaoMappingStalenessTest {
         // U+212A KELVIN SIGN, written as an escape so this cannot silently degrade into an ordinary
         // "k"/"K" case-duplicate if the file's encoding is ever mangled.
         String kelvin = "\u212A";
-        assertEquals("precondition: the kelvin sign must fold to a plain k", "k", kelvin.toLowerCase());
+        assertEquals("k", kelvin.toLowerCase(), "precondition: the kelvin sign must fold to a plain k");
         builderDefsWithColumns("k", kelvin);
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("the valid column was evicted by a name that cannot be a column: " + result,
-                result.contains("k"));
-        assertFalse("an invalid name must never become a column: " + result,
-                result.contains(kelvin));
+        assertTrue(result.contains("k"), "the valid column was evicted by a name that cannot be a column: " + result);
+        assertFalse(result.contains(kelvin), "an invalid name must never become a column: " + result);
     }
 
     /**
@@ -1185,7 +1186,7 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("both spellings must be retained (#2256): " + result, 2, result.size());
+        assertEquals(2, result.size(), "both spellings must be retained (#2256): " + result);
         assertTrue(result.contains("status"));
         assertTrue(result.contains("Status"));
     }
@@ -1211,7 +1212,7 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("a null id must be skipped, not fatal to the form: " + result, 2, result.size());
+        assertEquals(2, result.size(), "a null id must be skipped, not fatal to the form: " + result);
         assertTrue(result.containsAll(Arrays.asList("title", "status")));
     }
 
@@ -1234,7 +1235,7 @@ public class FormDataDaoMappingStalenessTest {
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
         verify(formService, times(1)).createElementFromJson(anyString(), anyBoolean());
-        assertEquals("dedup must not change the answer: " + result, 2, result.size());
+        assertEquals(2, result.size(), "dedup must not change the answer: " + result);
     }
 
     /**
@@ -1303,7 +1304,7 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("case-only duplicates must both be retained (#2256): " + result, 2, result.size());
+        assertEquals(2, result.size(), "case-only duplicates must both be retained (#2256): " + result);
         assertTrue(result.contains("foo"));
         assertTrue(result.contains("Foo"));
     }
@@ -1333,7 +1334,7 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("the identical second row must retry the parse: " + result, 2, result.size());
+        assertEquals(2, result.size(), "the identical second row must retry the parse: " + result);
         assertTrue(result.containsAll(Arrays.asList("title", "status")));
     }
 
@@ -1456,7 +1457,7 @@ public class FormDataDaoMappingStalenessTest {
         doReturn(oracleShaped).when(formDefinitionDao).getFormDefinitionManifestByTableName(anyString());
 
         Collection<String> first = dao.getFormDefinitionColumnNames(TABLE);
-        assertEquals("the full build must still work: " + first, 1, first.size());
+        assertEquals(1, first.size(), "the full build must still work: " + first);
 
         // And the base must be usable: a second call with the same manifest reads no JSON.
         dao.getFormDefinitionColumnNames(TABLE);
@@ -1533,7 +1534,7 @@ public class FormDataDaoMappingStalenessTest {
 
         verify(formDefinitionDao, times(1)).loadFormDefinitionByTableName(anyString());
         verify(formDefinitionDao, never()).loadFormDefinitionByTableNameAndIds(anyString(), any());
-        assertEquals("the union must survive intact: " + result, 2, result.size());
+        assertEquals(2, result.size(), "the union must survive intact: " + result);
     }
 
     /** Only the definition whose change key moved is re-read, and its new column appears. */
@@ -1548,9 +1549,9 @@ public class FormDataDaoMappingStalenessTest {
 
         ArgumentCaptor<Collection> ids = ArgumentCaptor.forClass(Collection.class);
         verify(formDefinitionDao, times(1)).loadFormDefinitionByTableNameAndIds(anyString(), ids.capture());
-        assertEquals("only the changed definition may be re-read", 1, ids.getValue().size());
+        assertEquals(1, ids.getValue().size(), "only the changed definition may be re-read");
         assertTrue(ids.getValue().contains("f2"));
-        assertTrue("the new column must reach the union: " + result, result.contains("newcol"));
+        assertTrue(result.contains("newcol"), "the new column must reach the union: " + result);
     }
 
     /**
@@ -1578,7 +1579,7 @@ public class FormDataDaoMappingStalenessTest {
         definitions(def("f1", "json1b", now, 10, "title", "newcol"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("a same-second edit must not be missed: " + result, result.contains("newcol"));
+        assertTrue(result.contains("newcol"), "a same-second edit must not be missed: " + result);
     }
 
     /**
@@ -1613,7 +1614,7 @@ public class FormDataDaoMappingStalenessTest {
         definitions(def("f1", "json1b", 200L, 11, "foo"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("both spellings must be retained (#2256): " + result, 2, result.size());
+        assertEquals(2, result.size(), "both spellings must be retained (#2256): " + result);
         assertTrue(result.contains("foo"));
         assertTrue(result.contains("Foo"));
     }
@@ -1628,7 +1629,7 @@ public class FormDataDaoMappingStalenessTest {
         definitions(def("f1", "json1", 100L, 10, "title"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("additive by design: " + result, result.contains("status"));
+        assertTrue(result.contains("status"), "additive by design: " + result);
     }
 
     /** A changed definition whose parse throws must be retried, not recorded as observed. */
@@ -1646,7 +1647,7 @@ public class FormDataDaoMappingStalenessTest {
         definitions(def("f1", "json1b", 200L, 15, "title", "newcol"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("a failed parse must not be recorded as observed: " + result, result.contains("newcol"));
+        assertTrue(result.contains("newcol"), "a failed parse must not be recorded as observed: " + result);
     }
 
     /**
@@ -1675,7 +1676,7 @@ public class FormDataDaoMappingStalenessTest {
         definitions(def("f1", "json1b", 200L, 15, "title", "newcol"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("a stale payload must not latch: " + result, result.contains("newcol"));
+        assertTrue(result.contains("newcol"), "a stale payload must not latch: " + result);
     }
 
     /**
@@ -1734,7 +1735,7 @@ public class FormDataDaoMappingStalenessTest {
 
         definitions(def("f1", "json1", old, 10, "title"));
         dao.getFormDefinitionColumnNames(TABLE);
-        assertNotNull("a build that agrees with its manifest must be cached", cached.get());
+        assertNotNull(cached.get(), "a build that agrees with its manifest must be cached");
 
         // Another node edits the form and invalidates: this node's entry is evicted, its manifest
         // read sees the new revision, but every payload read still serves the old one.
@@ -1743,13 +1744,11 @@ public class FormDataDaoMappingStalenessTest {
                                     def("f1", "json1", old, 10, "title"));
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertNull("a union the manifest contradicts must not be cached: " + cached.get(),
-                cached.get());
+        assertNull(cached.get(), "a union the manifest contradicts must not be cached: " + cached.get());
         // Returned, not thrown: a few seconds of ordinary post-edit incoherence must not fail every
         // request for this table. The caller gets what this node can see, and the next request —
         // finding the cache still cold — rebuilds and self-corrects.
-        assertTrue("the caller still gets the columns this node could confirm: " + result,
-                result.contains("title"));
+        assertTrue(result.contains("title"), "the caller still gets the columns this node could confirm: " + result);
     }
 
     /**
@@ -1803,11 +1802,11 @@ public class FormDataDaoMappingStalenessTest {
 
         for (int i = 0; i < 5; i++) {
             Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
-            assertTrue("call " + i + " must still return what this node could confirm: " + result,
-                    result.contains("title"));
-            assertFalse("a cacheable read that never invalidates must never surface the new "
+            assertTrue(result.contains("title"), "call " + i + " must still return what this node could confirm: " + result);
+            assertFalse(result.contains("newcol"),
+                    "a cacheable read that never invalidates must never surface the new "
                     + "column on call " + i + ", or the caller would wrongly conclude the mapping "
-                    + "is already current: " + result, result.contains("newcol"));
+                    + "is already current: " + result);
         }
         // Never cached, on every single retry: a warm entry here is what would let this defect
         // latch permanently rather than merely repeat per-request.
@@ -1833,8 +1832,7 @@ public class FormDataDaoMappingStalenessTest {
 
         dao.getFormDefinitionColumnNames(TABLE);
 
-        assertNotNull("an unparseable definition must not keep the table permanently uncached",
-                cached.get());
+        assertNotNull(cached.get(), "an unparseable definition must not keep the table permanently uncached");
     }
 
     /**
@@ -1878,8 +1876,7 @@ public class FormDataDaoMappingStalenessTest {
         dao.getFormDefinitionColumnNames(TABLE);
 
         FormColumnCache.ColumnBase base = bases.get(UNPREFIXED);
-        assertTrue("a definition that failed to parse must be left unobserved so it is retried",
-                base == null || base.observed.isEmpty());
+        assertTrue(base == null || base.observed.isEmpty(), "a definition that failed to parse must be left unobserved so it is retried");
     }
 
     /**
@@ -1914,7 +1911,7 @@ public class FormDataDaoMappingStalenessTest {
 
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("only the non-predefined column may survive: " + result, 1, result.size());
+        assertEquals(1, result.size(), "only the non-predefined column may survive: " + result);
         assertTrue(result.contains("title"));
     }
 
@@ -1967,7 +1964,7 @@ public class FormDataDaoMappingStalenessTest {
             l.unlock();
         });
         holder.start();
-        assertTrue("the holder thread never took the lock", held.await(5, TimeUnit.SECONDS));
+        assertTrue(held.await(5, TimeUnit.SECONDS), "the holder thread never took the lock");
 
         try {
             asNestedCall(() -> regenerate());
@@ -1979,7 +1976,7 @@ public class FormDataDaoMappingStalenessTest {
             holder.join(5000);
         }
 
-        assertEquals("the mapping must not have been regenerated", 0, rebuildCount.get());
+        assertEquals(0, rebuildCount.get(), "the mapping must not have been regenerated");
     }
 
     /**
@@ -1998,7 +1995,7 @@ public class FormDataDaoMappingStalenessTest {
 
         asNestedCall(() -> regenerate());
 
-        assertEquals("an uncontended nested regeneration must still run", 1, rebuildCount.get());
+        assertEquals(1, rebuildCount.get(), "an uncontended nested regeneration must still run");
     }
 
     /**
@@ -2023,7 +2020,7 @@ public class FormDataDaoMappingStalenessTest {
             // Retriable: by the time the caller retries, the outer regeneration has completed.
         }
 
-        assertEquals("the mapping must not have been regenerated re-entrantly", 0, rebuildCount.get());
+        assertEquals(0, rebuildCount.get(), "the mapping must not have been regenerated re-entrantly");
     }
 
     /**
@@ -2103,8 +2100,7 @@ public class FormDataDaoMappingStalenessTest {
         merged.seen.add("null:1:f1");      // what a wrong derivation produces
         merged.confirmed.add("null:1:f1");
 
-        assertTrue("a derivation defect must not turn into a permanently uncached table",
-                resolver.isComplete(manifest, merged));
+        assertTrue(resolver.isComplete(manifest, merged), "a derivation defect must not turn into a permanently uncached table");
     }
 
     /** The net must not swallow genuine staleness: overlapping keys with one stale row still fail. */
@@ -2118,8 +2114,7 @@ public class FormDataDaoMappingStalenessTest {
         merged.seen.add("app1:1:f1");
         merged.confirmed.add("app1:1:f1");
 
-        assertFalse("a row the manifest listed but the payload never returned is real staleness",
-                resolver.isComplete(manifest, merged));
+        assertFalse(resolver.isComplete(manifest, merged), "a row the manifest listed but the payload never returned is real staleness");
     }
 
     // ------------------------------------------------------- same-second double save (provisional)
@@ -2163,8 +2158,7 @@ public class FormDataDaoMappingStalenessTest {
         Thread.sleep(80);
         Collection<String> result = dao.getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("a second save inside the same timestamp bucket must still be re-read: " + result,
-                result.contains("newcol"));
+        assertTrue(result.contains("newcol"), "a second save inside the same timestamp bucket must still be re-read: " + result);
     }
 
     /**
@@ -2296,8 +2290,7 @@ public class FormDataDaoMappingStalenessTest {
         }
         start.countDown();
 
-        assertTrue("threads did not finish — a deadlock or an unbounded wait",
-                done.await(60, TimeUnit.SECONDS));
+        assertTrue(done.await(60, TimeUnit.SECONDS), "threads did not finish — a deadlock or an unbounded wait");
 
         int total = threads * perThread;
         // The retry PERCENTAGE here is a property of this test, not a prediction. Eight threads hold
@@ -2311,12 +2304,12 @@ public class FormDataDaoMappingStalenessTest {
                 + (retriable.get() * 100 / total) + "%), max " + maxInFlight.get()
                 + " concurrent regeneration(s)");
 
-        assertEquals("no exception other than the retriable HibernateException may escape",
-                0, unexpected.get());
-        assertEquals("EVERY attempt must end either regenerated or retriable",
-                total, succeeded.get() + retriable.get());
-        assertTrue("failing closed must not mean failing always", succeeded.get() > 0);
-        assertEquals("mapping regeneration overlapped — concurrent writers to <entity>.hbm.xml, "
-                + "which is what the lock exists to prevent", 1, maxInFlight.get());
+        assertEquals(0, unexpected.get(), "no exception other than the retriable HibernateException may escape");
+        assertEquals(total, succeeded.get() + retriable.get(), "EVERY attempt must end either regenerated or retriable");
+        assertTrue(succeeded.get() > 0, "failing closed must not mean failing always");
+        assertEquals(1,
+                maxInFlight.get(),
+                "mapping regeneration overlapped — concurrent writers to <entity>.hbm.xml, "
+                + "which is what the lock exists to prevent");
     }
 }

@@ -43,10 +43,27 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <version>4.13.2</version>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>6.1.1</version>
             <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <version>7.1.0-RC1</version>
+            <scope>test</scope>
+        </dependency>
+        <!--
+            The jspecify version spring-core declares. Declared explicitly because junit-jupiter
+            pulls jspecify 1.0.0 at the same depth as spring-test's spring-core, wins nearest-wins
+            by declaration order and is widened to compile scope, which put 1.0.0 into this WAR
+            and, through the overlay, next to 1.0.1 in the enterprise and cloud WARs.
+        -->
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <version>1.0.1</version>
         </dependency>
         <dependency>
             <groupId>org.jboss.logging</groupId>
@@ -63,6 +80,23 @@
             <groupId>jakarta.servlet.jsp.jstl</groupId>
             <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
             <version>3.0.1</version>
+            <exclusions>
+                <!--
+                    Leaks jakarta.servlet-api at compile scope, which packages the servlet
+                    API into WEB-INF/lib and pins it to 6.0.0 instead of the 6.1.0 that
+                    Spring 7 baselines. The container supplies this API.
+                -->
+                <exclusion>
+                    <groupId>jakarta.servlet</groupId>
+                    <artifactId>jakarta.servlet-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <version>6.1.0</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.glassfish.web</groupId>
@@ -163,9 +197,9 @@
                             <goal>run</goal>
                         </goals>
                         <configuration>
-                            <tasks>
+                            <target>
                                 <delete dir="${basedir}/src/main/webapp/wro" />
-                            </tasks>
+                            </target>
                         </configuration>
                     </execution>
                 </executions>
@@ -347,11 +381,24 @@
                 </executions>
             </plugin>
             <plugin>
+                <!-- Resolves ${org.mockito:mockito-core:jar} to the mockito-core jar path for use as a Java agent below -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
                 <configuration>
-                    <argLine>--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED</argLine>
+                    <argLine>-javaagent:${org.mockito:mockito-core:jar} --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED</argLine>
                     <skipTests>false</skipTests>
                     <!-- One JVM per test class: some tests configure LogViewerAppender through system
                          properties it reads once into static fields, and its worker pools are static -->

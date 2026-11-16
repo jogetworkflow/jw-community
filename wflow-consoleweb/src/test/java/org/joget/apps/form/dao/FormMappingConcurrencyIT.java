@@ -14,15 +14,14 @@ import org.hibernate.HibernateException;
 import org.joget.apps.app.model.TestUtil;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.form.dao.FormDataDao;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What the new mapping single-flight actually costs on a REAL stack under concurrent invalidation.
@@ -46,7 +45,7 @@ import static org.junit.Assert.assertTrue;
  *   mvn -o test -Dtest=FormMappingConcurrencyIT
  * </pre>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class FormMappingConcurrencyIT {
 
@@ -65,7 +64,7 @@ public class FormMappingConcurrencyIT {
         return (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         String json;
         try {
@@ -96,7 +95,7 @@ public class FormMappingConcurrencyIT {
         formDataDao().count(APP_ID + ":" + FORM_ID, TABLE, "", new Object[0]);
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         try (Connection c = dataSource().getConnection()) {
             clean(c);
@@ -145,8 +144,9 @@ public class FormMappingConcurrencyIT {
         }
         start.countDown();
 
-        assertTrue("threads did not finish within 120s — a deadlock or an unbounded wait, which is "
-                + "what the shared FormBuildGuard exists to rule out", done.await(120, TimeUnit.SECONDS));
+        assertTrue(done.await(120, TimeUnit.SECONDS),
+                "threads did not finish within 120s — a deadlock or an unbounded wait, which is "
+                + "what the shared FormBuildGuard exists to rule out");
 
         int total = THREADS * PER_THREAD;
         System.out.println("[mapping concurrency, real stack] " + total + " invalidate+query cycles on "
@@ -156,12 +156,11 @@ public class FormMappingConcurrencyIT {
             unexpected.get(0).printStackTrace();
         }
 
-        assertEquals("only the retriable HibernateException may escape this path; anything else is a "
-                + "regression: " + (unexpected.isEmpty() ? "" : unexpected.get(0)),
-                Collections.<Throwable>emptyList(), unexpected);
-        assertEquals("every cycle must end either served or retriable",
-                total, ok.get() + retriable.get());
-        assertTrue("no request was served at all — failing closed has become failing always",
-                ok.get() > 0);
+        assertEquals(Collections.<Throwable>emptyList(),
+                unexpected,
+                "only the retriable HibernateException may escape this path; anything else is a "
+                + "regression: " + (unexpected.isEmpty() ? "" : unexpected.get(0)));
+        assertEquals(total, ok.get() + retriable.get(), "every cycle must end either served or retriable");
+        assertTrue(ok.get() > 0, "no request was served at all — failing closed has become failing always");
     }
 }

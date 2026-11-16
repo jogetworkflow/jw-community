@@ -6,8 +6,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Map;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * The private Shark/DODS id-allocator members {@link SharkIdAllocatorReflection} opens once for the
@@ -20,16 +20,15 @@ public class TestSharkIdAllocatorReflection {
     public void testHandlesResolveOnceAndStayAccessible() throws Exception {
         SharkIdAllocatorReflection.init();
         Object handles = handlesSlot();
-        Assert.assertNotNull("init() must publish the handles", handles);
+        Assertions.assertNotNull(handles, "init() must publish the handles");
         SharkIdAllocatorReflection.init();
-        Assert.assertSame("handles must be resolved once and reused, not looked up per allocation",
-                handles, handlesSlot());
+        Assertions.assertSame(handles, handlesSlot(), "handles must be resolved once and reused, not looked up per allocation");
 
         Map<String, AccessibleObject> members = members(handles);
-        Assert.assertEquals(8, members.size());
+        Assertions.assertEquals(8, members.size());
         for (Map.Entry<String, AccessibleObject> e : members.entrySet()) {
-            Assert.assertNotNull(e.getKey(), e.getValue());
-            Assert.assertTrue(e.getKey() + " must already be accessible", isAccessible(e.getValue()));
+            Assertions.assertNotNull(e.getValue(), e.getKey());
+            Assertions.assertTrue(isAccessible(e.getValue()), e.getKey() + " must already be accessible");
         }
     }
 
@@ -40,18 +39,18 @@ public class TestSharkIdAllocatorReflection {
 
         for (String name : new String[]{"counterMax", "counterCurrent", "counterNext"}) {
             Field f = (Field) members.get(name);
-            Assert.assertEquals("org.enhydra.shark.utilities.dods.DODSUtilities", f.getDeclaringClass().getName());
-            Assert.assertTrue(name + " must be a Map", Map.class.isAssignableFrom(f.getType()));
-            Assert.assertTrue(name + " must be static", Modifier.isStatic(f.getModifiers()));
+            Assertions.assertEquals("org.enhydra.shark.utilities.dods.DODSUtilities", f.getDeclaringClass().getName());
+            Assertions.assertTrue(Map.class.isAssignableFrom(f.getType()), name + " must be a Map");
+            Assertions.assertTrue(Modifier.isStatic(f.getModifiers()), name + " must be static");
         }
         for (String name : new String[]{"allocNext", "allocMax"}) {
             Field f = (Field) members.get(name);
-            Assert.assertEquals("com.lutris.appserver.server.sql.standard.StandardObjectIdAllocator", f.getDeclaringClass().getName());
-            Assert.assertTrue(name + " must be a Map", Map.class.isAssignableFrom(f.getType()));
+            Assertions.assertEquals("com.lutris.appserver.server.sql.standard.StandardObjectIdAllocator", f.getDeclaringClass().getName());
+            Assertions.assertTrue(Map.class.isAssignableFrom(f.getType()), name + " must be a Map");
         }
-        Assert.assertEquals(String.class, ((Field) members.get("allocOidMinValue")).getType());
+        Assertions.assertEquals(String.class, ((Field) members.get("allocOidMinValue")).getType());
         for (String name : new String[]{"allocUpdateCache", "dodsUpdateCaches"}) {
-            Assert.assertArrayEquals(name, new Class[]{String.class}, ((Method) members.get(name)).getParameterTypes());
+            Assertions.assertArrayEquals(new Class[]{String.class}, ((Method) members.get(name)).getParameterTypes(), name);
         }
     }
 

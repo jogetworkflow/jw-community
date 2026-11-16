@@ -29,18 +29,18 @@ import org.joget.apps.app.service.AppDevUtil;
 import org.joget.apps.app.service.AppService;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.SetupManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * App definition journeys that go through the definition caches: messages with their en_US
@@ -50,7 +50,7 @@ import static org.junit.Assert.assertTrue;
  * new version. Each journey prints a line starting with {@code [app journey]} so that runs on two
  * builds can be compared line by line.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestAppDefinitionJourneysAcrossCaches {
 
@@ -71,7 +71,7 @@ public class TestAppDefinitionJourneysAcrossCaches {
         return bean("transactionTemplate");
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         clean();
         try (Connection c = ((DataSource) bean("setupDataSource")).getConnection();
@@ -85,12 +85,12 @@ public class TestAppDefinitionJourneysAcrossCaches {
         appDef = loadApp(1L);
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         clean();
         try (Connection c = ((DataSource) bean("setupDataSource")).getConnection(); Statement s = c.createStatement()) {
             s.executeQuery("SELECT COUNT(*) FROM app_fd_" + FORM_TABLE).close();
-            org.junit.Assert.fail("the test's form table must be dropped");
+            Assertions.fail("the test's form table must be dropped");
         } catch (java.sql.SQLException expected) {
             // dropped
         }
@@ -148,7 +148,7 @@ public class TestAppDefinitionJourneysAcrossCaches {
         Map<String, Message> fr = dao.getCachedMessageList("fr_FR", appDef);
         print("messages fr", fr.get("k1").getMessage() + "," + fr.get("k2").getMessage());
         assertEquals("Bonjour", fr.get("k1").getMessage());
-        assertEquals("the en_US message stands in for a missing fr_FR one", "Bye", fr.get("k2").getMessage());
+        assertEquals("Bye", fr.get("k2").getMessage(), "the en_US message stands in for a missing fr_FR one");
 
         String inside = outerTransaction().execute(status -> {
             Message m = dao.loadByMessageKey("k1", "fr_FR", appDef);
@@ -189,7 +189,7 @@ public class TestAppDefinitionJourneysAcrossCaches {
             loaded.setPluginProperties("{\"a\":\"2\"}");
             defaults.update(loaded);
             String props = defaults.loadById("org.example.Plugin", appDef).getPluginProperties();
-            assertNull("an unknown plugin has no defaults", defaults.loadById("org.example.Missing", appDef));
+            assertNull(defaults.loadById("org.example.Missing", appDef), "an unknown plugin has no defaults");
             assertNotNull(builders.loadById("b1", appDef));
             builders.delete("b1", appDef);
             return props + "," + builders.loadById("b1", appDef);
@@ -276,11 +276,11 @@ public class TestAppDefinitionJourneysAcrossCaches {
         // a copy: written from a copy, the XML must stay the same. A deliberate change to the XML
         // (a new element, a serializer upgrade) changes them too: then check the XML and update them
         String hint = " (if the XML was changed on purpose, check it and update the digest)";
-        assertEquals("app definition xml changed" + hint + ":\n" + appXml, "fef9503f1b86be1b (677 chars)", digest(appXml));
-        assertEquals("app config xml changed" + hint + ":\n" + configXml, "b0500fda966175ab (967 chars)", digest(configXml));
+        assertEquals("fef9503f1b86be1b (677 chars)", digest(appXml), "app definition xml changed" + hint + ":\n" + appXml);
+        assertEquals("b0500fda966175ab (967 chars)", digest(configXml), "app config xml changed" + hint + ":\n" + configXml);
         assertTrue(appXml.contains("Hello"));
         assertTrue(configXml.contains("org.example.Plugin") && configXml.contains("e1"));
-        assertEquals("the lists are back after the xml", 1, app.getMessageList().size());
+        assertEquals(1, app.getMessageList().size(), "the lists are back after the xml");
         assertEquals(1, app.getBuilderDefinitionList().size());
 
         AppService appService = bean("appService");

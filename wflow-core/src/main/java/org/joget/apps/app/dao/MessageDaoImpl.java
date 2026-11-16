@@ -267,7 +267,7 @@ public class MessageDaoImpl extends AbstractAppVersionedObjectDao<Message> imple
                             }
                         }
                         existingMessage.setAppDefinition(null);
-                        s.delete(getEntityName(), existingMessage);
+                        s.remove(existingMessage);
                         hasChange = true; countSinceFlush++;
                     }
                 } else if (existingMessage == null){
@@ -276,7 +276,7 @@ public class MessageDaoImpl extends AbstractAppVersionedObjectDao<Message> imple
                     m.setMessageKey(key);
                     m.setLocale(locale);
                     m.setMessage(value);
-                    s.save(getEntityName(), m);
+                    s.persist(getEntityName(), m);
                     if (appDef.getMessageList() != null) {
                         appDef.getMessageList().add(m);
                     }

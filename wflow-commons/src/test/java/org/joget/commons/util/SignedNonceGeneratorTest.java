@@ -1,10 +1,10 @@
 package org.joget.commons.util;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Unit coverage for {@link SignedNonceGenerator}: a valid nonce verifies, and any
@@ -20,8 +20,7 @@ public class SignedNonceGeneratorTest {
         String nonce = generator.generateNonce(attrs, 1);
         assertNotNull(nonce);
         assertFalse(nonce.isEmpty());
-        assertTrue("a freshly generated nonce must verify with the same attributes",
-                generator.verifyNonce(nonce, attrs));
+        assertTrue(generator.verifyNonce(nonce, attrs), "a freshly generated nonce must verify with the same attributes");
     }
 
     @Test
@@ -41,8 +40,7 @@ public class SignedNonceGeneratorTest {
         String[] attrs = new String[] {"AjaxOptions", "crm", "abcdefghij0123456789"};
         String nonce = generator.generateNonce(attrs, 1);
         String[] attacker = new String[] {"AjaxOptions", "crm", "SCRIPTPAYLOAD00000000"};
-        assertFalse("a nonce must not verify for different attribute content",
-                generator.verifyNonce(nonce, attacker));
+        assertFalse(generator.verifyNonce(nonce, attacker), "a nonce must not verify for different attribute content");
     }
 
     @Test
@@ -64,7 +62,7 @@ public class SignedNonceGeneratorTest {
         // Negative lifespan puts the embedded expiry in the past.
         String[] attrs = new String[] {"AjaxOptions", "crm", "abcdefghij0123456789"};
         String nonce = generator.generateNonce(attrs, -1);
-        assertFalse("an expired nonce must not verify", generator.verifyNonce(nonce, attrs));
+        assertFalse(generator.verifyNonce(nonce, attrs), "an expired nonce must not verify");
     }
 
     @Test

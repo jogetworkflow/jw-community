@@ -1,8 +1,8 @@
 package org.joget.commons.util;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class TestSecurityUtil {
 
@@ -86,33 +86,33 @@ public class TestSecurityUtil {
         assertEquals("\u00C5", SecurityUtil.normalizedFileName("A\u030A")); // Å vs A + combining ring above
     }
 
-    @Test(expected = SecurityException.class)
+    @Test
     public void testNormalizedFileNameWithPathTraversalForwardSlash() {
-        SecurityUtil.normalizedFileName("../../../etc/passwd");
+        assertThrows(SecurityException.class, () -> SecurityUtil.normalizedFileName("../../../etc/passwd"));
     }
 
-    @Test(expected = SecurityException.class)
+    @Test
     public void testNormalizedFileNameWithPathTraversalBackslash() {
-        SecurityUtil.normalizedFileName("..\\..\\..\\windows\\system32\\config\\sam");
+        assertThrows(SecurityException.class, () -> SecurityUtil.normalizedFileName("..\\..\\..\\windows\\system32\\config\\sam"));
     }
 
-    @Test(expected = SecurityException.class)
+    @Test
     public void testNormalizedFileNameWithMixedPathTraversal() {
-        SecurityUtil.normalizedFileName("../..\\../test.txt");
+        assertThrows(SecurityException.class, () -> SecurityUtil.normalizedFileName("../..\\../test.txt"));
     }
 
     @Test
     public void testNormalizedFileNameWithEncodedPathTraversalAttempt() {
         // Test that URL-encoded path traversal is caught after decoding
         assertThrows(
-                "Expected SecurityException for path traversal",
                 SecurityException.class,
-                () -> SecurityUtil.normalizedFileName("..%2F..%2Fetc%2Fpasswd")
+                () -> SecurityUtil.normalizedFileName("..%2F..%2Fetc%2Fpasswd"),
+                "Expected SecurityException for path traversal"
         );
         assertThrows(
-                "Expected SecurityException for path traversal",
                 SecurityException.class,
-                () -> SecurityUtil.normalizedFileName("..%5C..%5Cwindows%5Csystem32")
+                () -> SecurityUtil.normalizedFileName("..%5C..%5Cwindows%5Csystem32"),
+                "Expected SecurityException for path traversal"
         );
     }
 
@@ -174,9 +174,9 @@ public class TestSecurityUtil {
     @Test
     public void testValidateCsrfTokenAcceptsOnlyAnExactMatch() {
         assertTrue(SecurityUtil.validateCsrfToken("abc123", "abc123"));
-        assertFalse("a different token must not be accepted", SecurityUtil.validateCsrfToken("abc124", "abc123"));
-        assertFalse("a token that is only a prefix must not be accepted", SecurityUtil.validateCsrfToken("abc12", "abc123"));
-        assertFalse("a token with trailing content must not be accepted", SecurityUtil.validateCsrfToken("abc1234", "abc123"));
+        assertFalse(SecurityUtil.validateCsrfToken("abc124", "abc123"), "a different token must not be accepted");
+        assertFalse(SecurityUtil.validateCsrfToken("abc12", "abc123"), "a token that is only a prefix must not be accepted");
+        assertFalse(SecurityUtil.validateCsrfToken("abc1234", "abc123"), "a token with trailing content must not be accepted");
     }
 
     /**

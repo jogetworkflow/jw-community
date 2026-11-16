@@ -14,8 +14,8 @@ import org.joget.apps.form.model.Element;
 import org.joget.apps.form.model.Form;
 import org.joget.apps.form.model.FormData;
 import org.joget.apps.form.model.Section;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 public class VisibilityControlUtilTest {
 
@@ -38,11 +38,9 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 controlledSection, formData, controlElements);
 
-        Assert.assertEquals("The migrated rule should still be parsed after the re-entrancy guard returns.", 1, rules.size());
-        Assert.assertTrue("The duplicated control field should be resolved for runtime evaluation.",
-                controlElements.containsKey("control"));
-        Assert.assertTrue("The migrated visibility rule should evaluate normally.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(1, rules.size(), "The migrated rule should still be parsed after the re-entrancy guard returns.");
+        Assertions.assertTrue(controlElements.containsKey("control"), "The duplicated control field should be resolved for runtime evaluation.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "The migrated visibility rule should evaluate normally.");
     }
 
     @Test
@@ -64,12 +62,10 @@ public class VisibilityControlUtilTest {
                 target, formData, controlElements);
         List<Map<String, String>> ruleList = new ArrayList<Map<String, String>>(rules);
 
-        Assert.assertEquals(2, ruleList.size());
-        Assert.assertEquals("", ruleList.get(0).get("join"));
-        Assert.assertEquals("Different migrated rules applied to one element should be OR-ed.", "or",
-                ruleList.get(1).get("join"));
-        Assert.assertTrue("Second rule match should make the target visible even when the first rule is false.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(2, ruleList.size());
+        Assertions.assertEquals("", ruleList.get(0).get("join"));
+        Assertions.assertEquals("or", ruleList.get(1).get("join"), "Different migrated rules applied to one element should be OR-ed.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "Second rule match should make the target visible even when the first rule is false.");
     }
 
     @Test
@@ -91,12 +87,10 @@ public class VisibilityControlUtilTest {
                 target, formData, controlElements);
         List<Map<String, String>> ruleList = new ArrayList<Map<String, String>>(rules);
 
-        Assert.assertEquals(4, ruleList.size());
-        Assert.assertEquals("(", ruleList.get(1).get("field"));
-        Assert.assertEquals("A grouped rule must be OR-ed at its opening parenthesis.", "or",
-                ruleList.get(1).get("join"));
-        Assert.assertTrue("The matching grouped rule should make the target visible.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(4, ruleList.size());
+        Assertions.assertEquals("(", ruleList.get(1).get("field"));
+        Assertions.assertEquals("or", ruleList.get(1).get("join"), "A grouped rule must be OR-ed at its opening parenthesis.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "The matching grouped rule should make the target visible.");
     }
 
     @Test
@@ -122,11 +116,9 @@ public class VisibilityControlUtilTest {
                 section, formData, controlElements);
         List<Map<String, String>> ruleList = new ArrayList<Map<String, String>>(rules);
 
-        Assert.assertEquals("Legacy section rules should be grouped before migrated rules.", "(", ruleList.get(0).get("field"));
-        Assert.assertEquals("Migrated section rules should be OR-ed with the legacy section rule group.", "or",
-                ruleList.get(3).get("join"));
-        Assert.assertTrue("A matching migrated rule should show the section even when its legacy rule is false.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals("(", ruleList.get(0).get("field"), "Legacy section rules should be grouped before migrated rules.");
+        Assertions.assertEquals("or", ruleList.get(3).get("join"), "Migrated section rules should be OR-ed with the legacy section rule group.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "A matching migrated rule should show the section even when its legacy rule is false.");
     }
 
     @Test
@@ -145,8 +137,8 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
 
-        Assert.assertEquals(1, rules.size());
-        Assert.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(1, rules.size());
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
     }
 
     @Test
@@ -165,16 +157,15 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> malformedRules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
 
-        Assert.assertTrue("Malformed applied-rule JSON should not break form rendering.", malformedRules.isEmpty());
-        Assert.assertTrue("An ignored rule set should leave the element visible.",
-                VisibilityControlUtil.evaluateVisibilityRules(malformedRules, controlElements, formData));
+        Assertions.assertTrue(malformedRules.isEmpty(), "Malformed applied-rule JSON should not break form rendering.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(malformedRules, controlElements, formData), "An ignored rule set should leave the element visible.");
 
         target.setProperty("visibility_rules", "{\"rule1\":true}");
         Collection<Map<String, String>> validRules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
 
-        Assert.assertEquals("Parsing must work again after an earlier malformed value.", 1, validRules.size());
-        Assert.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(validRules, controlElements, formData));
+        Assertions.assertEquals(1, validRules.size(), "Parsing must work again after an earlier malformed value.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(validRules, controlElements, formData));
     }
 
     @Test
@@ -194,7 +185,7 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, new HashMap<String, Element>());
 
-        Assert.assertTrue("False and deleted rule references must not create conditions.", rules.isEmpty());
+        Assertions.assertTrue(rules.isEmpty(), "False and deleted rule references must not create conditions.");
     }
 
     @Test
@@ -215,8 +206,8 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
 
-        Assert.assertEquals("Object-array form properties should retain valid map entries.", 1, rules.size());
-        Assert.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(1, rules.size(), "Object-array form properties should retain valid map entries.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
     }
 
     @Test
@@ -238,8 +229,8 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
 
-        Assert.assertEquals("Collection-backed form properties should skip malformed entries.", 1, rules.size());
-        Assert.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(1, rules.size(), "Collection-backed form properties should skip malformed entries.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
     }
 
     @Test
@@ -266,18 +257,16 @@ public class VisibilityControlUtilTest {
                 target, formData, controlElements);
         List<Map<String, String>> ruleList = new ArrayList<Map<String, String>>(rules);
 
-        Assert.assertEquals(4, ruleList.size());
-        Assert.assertEquals("(", ruleList.get(0).get("field"));
-        Assert.assertEquals("or", ruleList.get(2).get("join"));
-        Assert.assertEquals("true", ruleList.get(2).get("reverse"));
-        Assert.assertEquals(")", ruleList.get(3).get("field"));
-        Assert.assertTrue("show OR NOT contains(blocked) should match.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(4, ruleList.size());
+        Assertions.assertEquals("(", ruleList.get(0).get("field"));
+        Assertions.assertEquals("or", ruleList.get(2).get("join"));
+        Assertions.assertEquals("true", ruleList.get(2).get("reverse"));
+        Assertions.assertEquals(")", ruleList.get(3).get("field"));
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "show OR NOT contains(blocked) should match.");
 
         formData.addRequestParameterValues("control1", new String[]{"hide"});
         formData.addRequestParameterValues("control2", new String[]{"blocked value"});
-        Assert.assertFalse("hide OR NOT contains(blocked) should not match.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertFalse(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "hide OR NOT contains(blocked) should not match.");
     }
 
     @Test
@@ -294,9 +283,8 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
 
-        Assert.assertTrue("A deleted control field should be skipped instead of producing invalid JavaScript.",
-                rules.isEmpty());
-        Assert.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertTrue(rules.isEmpty(), "A deleted control field should be skipped instead of producing invalid JavaScript.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
     }
 
     @Test
@@ -304,9 +292,9 @@ public class VisibilityControlUtilTest {
         Collection<Map<String, String>> malformedRules = Arrays.asList(
                 condition("(", "", "", "", ""));
 
-        Assert.assertFalse("A malformed expression should hide the element.",
-                VisibilityControlUtil.evaluateVisibilityRules(malformedRules,
-                        new HashMap<String, Element>(), new FormData()));
+        Assertions.assertFalse(VisibilityControlUtil.evaluateVisibilityRules(malformedRules,
+                        new HashMap<String, Element>(), new FormData()),
+                "A malformed expression should hide the element.");
     }
 
     @Test
@@ -315,11 +303,10 @@ public class VisibilityControlUtilTest {
                 condition("(", "", "", "", ""),
                 condition(")", "", "", "", ""));
 
-        Assert.assertFalse("An empty group left after a control field is deleted must fail closed.",
-                VisibilityControlUtil.evaluateVisibilityRules(emptyGroupRules,
-                        new HashMap<String, Element>(), new FormData()));
-        Assert.assertNotNull("The same invalid expression must be sent to the client monitor.",
-                VisibilityControlUtil.toJson(emptyGroupRules));
+        Assertions.assertFalse(VisibilityControlUtil.evaluateVisibilityRules(emptyGroupRules,
+                        new HashMap<String, Element>(), new FormData()),
+                "An empty group left after a control field is deleted must fail closed.");
+        Assertions.assertNotNull(VisibilityControlUtil.toJson(emptyGroupRules), "The same invalid expression must be sent to the client monitor.");
     }
 
     @Test
@@ -333,30 +320,30 @@ public class VisibilityControlUtilTest {
             deeplyNestedRules.add(condition(")", "", "", "", ""));
         }
 
-        Assert.assertFalse("Unsafe nesting should be rejected without overflowing Rhino's parser stack.",
-                VisibilityControlUtil.evaluateVisibilityRules(
-                        deeplyNestedRules, new HashMap<String, Element>(), new FormData()));
+        Assertions.assertFalse(VisibilityControlUtil.evaluateVisibilityRules(
+                        deeplyNestedRules, new HashMap<String, Element>(), new FormData()),
+                "Unsafe nesting should be rejected without overflowing Rhino's parser stack.");
     }
 
     @Test
     public void testVisibilityMetadataHelpersSupportLegacyAndMigratedFormats() {
         TextField element = textField("target");
-        Assert.assertFalse(VisibilityControlUtil.hasVisibilityControl(element));
-        Assert.assertNull(VisibilityControlUtil.toJson(new ArrayList<Map<String, String>>()));
+        Assertions.assertFalse(VisibilityControlUtil.hasVisibilityControl(element));
+        Assertions.assertNull(VisibilityControlUtil.toJson(new ArrayList<Map<String, String>>()));
 
         element.setProperty("visibilityControl", "legacyControl");
-        Assert.assertTrue(VisibilityControlUtil.hasVisibilityControl(element));
+        Assertions.assertTrue(VisibilityControlUtil.hasVisibilityControl(element));
 
         element.setProperty("visibilityControl", "");
         element.setProperty("visibility_rules", appliedRules("rule1"));
-        Assert.assertTrue(VisibilityControlUtil.hasVisibilityControl(element));
+        Assertions.assertTrue(VisibilityControlUtil.hasVisibilityControl(element));
 
         List<Map<String, String>> rules = Arrays.asList(
                 condition("control", "show", "", "", ""));
         String json = VisibilityControlUtil.toJson(rules);
-        Assert.assertNotNull(json);
-        Assert.assertTrue(json.contains("\"rules\""));
-        Assert.assertTrue(json.contains("\"field\":\"control\""));
+        Assertions.assertNotNull(json);
+        Assertions.assertTrue(json.contains("\"rules\""));
+        Assertions.assertTrue(json.contains("\"field\":\"control\""));
     }
 
     @Test
@@ -372,26 +359,22 @@ public class VisibilityControlUtilTest {
                 rule("rule1", "Migrated Rule", "control", "show", "", "", "")));
 
         // Simulate the outer parse having already marked this element as in progress.
-        Assert.assertTrue("The outer parse owns the in-progress marker.",
-                formData.addVisibilityRulesParsingInProgress(target));
+        Assertions.assertTrue(formData.addVisibilityRulesParsingInProgress(target), "The outer parse owns the in-progress marker.");
 
         Collection<Map<String, String>> reentrant = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, new HashMap<String, Element>());
-        Assert.assertTrue("A re-entrant parse of the same element must break the cycle with an empty result.",
-                reentrant.isEmpty());
+        Assertions.assertTrue(reentrant.isEmpty(), "A re-entrant parse of the same element must break the cycle with an empty result.");
 
         // The blocked re-entrant call must NOT release the marker owned by the outer parse.
-        Assert.assertFalse("Re-entrant guard must leave the outer parse's marker in place.",
-                formData.addVisibilityRulesParsingInProgress(target));
+        Assertions.assertFalse(formData.addVisibilityRulesParsingInProgress(target), "Re-entrant guard must leave the outer parse's marker in place.");
 
         // Once the outer parse releases the marker, a fresh parse works normally.
         formData.removeVisibilityRulesParsingInProgress(target);
         Map<String, Element> controlElements = new HashMap<String, Element>();
         Collection<Map<String, String>> rules = VisibilityControlUtil.parseVisibilityRules(
                 target, formData, controlElements);
-        Assert.assertEquals("After the guard is released the element parses normally.", 1, rules.size());
-        Assert.assertTrue("The released element evaluates its rule normally.",
-                VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData));
+        Assertions.assertEquals(1, rules.size(), "After the guard is released the element parses normally.");
+        Assertions.assertTrue(VisibilityControlUtil.evaluateVisibilityRules(rules, controlElements, formData), "The released element evaluates its rule normally.");
     }
 
     @Test
@@ -399,11 +382,11 @@ public class VisibilityControlUtilTest {
         String sectionJson = readResource("/properties/form/section.json");
         String sectionVisibilityEditor = readResource("/properties/form/sectionVisibilityEditor.js");
 
-        Assert.assertTrue(sectionJson.contains("sectionVisibilitySummary"));
-        Assert.assertTrue(sectionJson.contains("/web/json/app[APP_PATH]/plugin/org.joget.apps.form.model.Section/service"));
-        Assert.assertTrue(sectionVisibilityEditor.contains("isSectionVisibilitySummary"));
-        Assert.assertTrue(sectionVisibilityEditor.contains("renderSectionVisibilitySummaryField"));
-        Assert.assertTrue(sectionVisibilityEditor.contains("openVisibilityRule"));
+        Assertions.assertTrue(sectionJson.contains("sectionVisibilitySummary"));
+        Assertions.assertTrue(sectionJson.contains("/web/json/app[APP_PATH]/plugin/org.joget.apps.form.model.Section/service"));
+        Assertions.assertTrue(sectionVisibilityEditor.contains("isSectionVisibilitySummary"));
+        Assertions.assertTrue(sectionVisibilityEditor.contains("renderSectionVisibilitySummaryField"));
+        Assertions.assertTrue(sectionVisibilityEditor.contains("openVisibilityRule"));
     }
 
     private Form form(String id, Element... children) {
@@ -460,7 +443,7 @@ public class VisibilityControlUtilTest {
 
     private String readResource(String path) throws Exception {
         InputStream input = getClass().getResourceAsStream(path);
-        Assert.assertNotNull("Missing test resource " + path, input);
+        Assertions.assertNotNull(input, "Missing test resource " + path);
         try {
             return IOUtils.toString(input, StandardCharsets.UTF_8);
         } finally {

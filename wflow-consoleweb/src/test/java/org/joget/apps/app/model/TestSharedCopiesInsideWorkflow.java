@@ -19,17 +19,16 @@ import org.joget.workflow.model.WorkflowAssignment;
 import org.joget.workflow.model.WorkflowProcessResult;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Runs a process end to end on a cold definition cache, with no test transaction around it, so
@@ -40,7 +39,7 @@ import static org.junit.Assert.assertTrue;
  * fewer app-definition queries than the first. That other threads get a copy while the workflow
  * transaction is still open is checked by TestCachedDefinitionProxyConcurrency.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestSharedCopiesInsideWorkflow {
 
@@ -59,7 +58,7 @@ public class TestSharedCopiesInsideWorkflow {
 
     private AppDefinition appDef;
 
-    @Before
+    @BeforeEach
     public void deploy() throws Exception {
         clean();
         appDef = new AppDefinition();
@@ -87,7 +86,7 @@ public class TestSharedCopiesInsideWorkflow {
         }
     }
 
-    @After
+    @AfterEach
     public void clean() {
         workflowManager.processDeleteAndUnload(APP_ID);
         appService.deleteAllAppDefinitionVersions(APP_ID);
@@ -121,7 +120,7 @@ public class TestSharedCopiesInsideWorkflow {
         assertTrue(appService.completeAssignmentForm(APP_ID, VERSION.toString(), activities.iterator().next().getId(), null, null).getFormErrors().isEmpty());
         for (int i = 0; i < 2; i++) {
             WorkflowAssignment assignment = workflowManager.getAssignmentByProcess(processId);
-            assertNotNull("the process must reach its next task", assignment);
+            assertNotNull(assignment, "the process must reach its next task");
             assertTrue(appService.completeAssignmentForm(APP_ID, VERSION.toString(), assignment.getActivityId(), null, null).getFormErrors().isEmpty());
         }
         return stats.getPrepareStatementCount();
@@ -136,18 +135,18 @@ public class TestSharedCopiesInsideWorkflow {
         String prefix = DynamicDataSourceManager.getCurrentProfile() + "_" + APP_ID + "_" + VERSION;
         AppDefinition app = appService.loadAppDefinition(APP_ID, VERSION.toString());
         Object packageDef = cache.getObject(prefix + "_PACKAGE", app);
-        assertTrue("the package is shared", packageDef instanceof PackageDefinition);
+        assertTrue(packageDef instanceof PackageDefinition, "the package is shared");
         assertTrue(Hibernate.isInitialized(((PackageDefinition) packageDef).getAppDefinition()));
         for (String form : FORMS) {
             Object formDef = cache.getObject(prefix + "_FORM_" + form, app);
-            assertTrue(form + " is shared", formDef instanceof FormDefinition);
+            assertTrue(formDef instanceof FormDefinition, form + " is shared");
             assertTrue(Hibernate.isInitialized(((FormDefinition) formDef).getAppDefinition()));
         }
 
         AppUtil.resetAppDefinition();
         long second = runProcess();
         System.out.println("[shared copies in workflow] app-definition statements: first run " + first + ", second run " + second);
-        assertTrue("a second run reuses shared definitions", second < first);
+        assertTrue(second < first, "a second run reuses shared definitions");
     }
 
     private String readFile(String path) throws Exception {

@@ -5,13 +5,13 @@ import java.util.Date;
 import javax.cache.Cache;
 import javax.cache.CacheManager;
 import org.joget.apps.app.model.AppDefinition;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -32,7 +32,7 @@ public class AppDefCacheTest {
     private Cache cache;
     private AppDefCache appDefCache;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         cache = mock(Cache.class);
         appDefCache = new AppDefCache();
@@ -56,8 +56,7 @@ public class AppDefCacheTest {
 
         ArgumentCaptor<AppDefCache.CacheElement> captor = ArgumentCaptor.forClass(AppDefCache.CacheElement.class);
         verify(cache).put(eq("key"), captor.capture());
-        assertEquals("The entry must be stamped with the supplied modification time",
-                appDef.getDateModified().getTime(), captor.getValue().creationTime);
+        assertEquals(appDef.getDateModified().getTime(), captor.getValue().creationTime, "The entry must be stamped with the supplied modification time");
     }
 
     /**
@@ -70,7 +69,7 @@ public class AppDefCacheTest {
 
         Object result = appDefCache.getObject("key", appDef(2_000L));
 
-        assertNull("A stale-stamped entry must be treated as a miss", result);
+        assertNull(result, "A stale-stamped entry must be treated as a miss");
         verify(cache).remove("key");
     }
 
@@ -80,7 +79,7 @@ public class AppDefCacheTest {
 
         Object result = appDefCache.getObject("key", appDef(2_000L));
 
-        assertEquals("An entry as new as the data must be served", "fresh", result);
+        assertEquals("fresh", result, "An entry as new as the data must be served");
         verify(cache, never()).remove("key");
     }
 
@@ -108,11 +107,11 @@ public class AppDefCacheTest {
         cacheField.setAccessible(true);
         Object wired = cacheField.get(freshAppDefCache);
 
-        assertTrue("setCacheManager(..) must wrap the raw provider cache in net.sf.ehcache.Cache "
-                        + "so MultiTenantPluginAspect's guards can see it",
-                wired instanceof net.sf.ehcache.Cache);
-        assertTrue("the wrapped cache must be registered with ManagedCacheRegistry so the "
-                        + "self-scoped mutation exemption check recognizes it",
-                org.joget.commons.util.ManagedCacheRegistry.isManaged(wired));
+        assertTrue(wired instanceof net.sf.ehcache.Cache,
+                "setCacheManager(..) must wrap the raw provider cache in net.sf.ehcache.Cache "
+                        + "so MultiTenantPluginAspect's guards can see it");
+        assertTrue(org.joget.commons.util.ManagedCacheRegistry.isManaged(wired),
+                "the wrapped cache must be registered with ManagedCacheRegistry so the "
+                        + "self-scoped mutation exemption check recognizes it");
     }
 }

@@ -2,21 +2,21 @@ package org.joget.commons.util;
 
 import java.util.Collection;
 import org.joget.commons.spring.model.Setting;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.Transactional;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Test Setting CRUD and setup manager helper
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testCommonsApplicationContext.xml"})
-public class TestSettings {
+class TestSettings {
     
     @Autowired
     SetupDao setupDao;
@@ -29,16 +29,16 @@ public class TestSettings {
     
     @Test
     @Transactional
-    public void testSetupManagerHelper() throws Exception {
+    void testSetupManagerHelper() throws Exception {
         //make sure it start clean
         cleanProperty("testingSetting");
         
-        Assert.assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).audits.isEmpty());
-        Assert.assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.isEmpty());
+        assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).audits.isEmpty());
+        assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.isEmpty());
         
-        //retrive dummy setting
+        //retrieve dummy setting
         String testingSetting = setupManager.getSettingValue("testingSetting");
-        Assert.assertNull(testingSetting);
+        assertNull(testingSetting);
         
         //add setting
         Setting setting = new Setting();
@@ -47,29 +47,29 @@ public class TestSettings {
         setupManager.saveSetting(setting);
         
         //check audit trail
-        Assert.assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).audits.containsKey("testingSetting"));
+        assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).audits.containsKey("testingSetting"));
         
         //retrieve again
         testingSetting = setupManager.getSettingValue("testingSetting");
-        Assert.assertTrue(testingSetting != null && testingSetting.equals("1"));
+        assertTrue(testingSetting != null && testingSetting.equals("1"));
         
         //check SetupManagerHelper.checkSettingChanges is triggerred with new value
-        Assert.assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.containsKey("testingSetting"));
-        Assert.assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.get("testingSetting").getValue().equals("1"));
+        assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.containsKey("testingSetting"));
+        assertEquals("1", ((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.get("testingSetting").getValue());
         
         //delete the setting
         setupManager.deleteSetting("testingSetting");
         testingSetting = setupManager.getSettingValue("testingSetting");
-        Assert.assertNull(testingSetting);
+        assertNull(testingSetting);
         
         //check SetupManagerHelper.auditSettingChange is with null valye
-        Assert.assertTrue(((TestSetupManagerHelperImpl) setupManagerHelper).audits.get("testingSetting").getValue() == null);
+        assertNull(((TestSetupManagerHelperImpl) setupManagerHelper).audits.get("testingSetting").getValue());
     }
     
     
     @Test
     @Transactional
-    public void testSetupDao() throws Exception {
+    void testSetupDao() throws Exception {
         //make sure it start clean
         cleanProperty("testSetupDao");
         
@@ -81,7 +81,7 @@ public class TestSettings {
         
         //Retrieve, check value is saved
         setting = (Setting) setupDao.find(setting.getId());
-        Assert.assertTrue(setting != null && setting.getValue().equals("1"));
+        assertTrue(setting != null && setting.getValue().equals("1"));
         
         //update
         setting.setValue("2");
@@ -89,19 +89,19 @@ public class TestSettings {
         
         //Retrieve, check value is saved
         setting = (Setting) setupDao.find(setting.getId());
-        Assert.assertTrue(setting != null && setting.getValue().equals("2"));
+        assertTrue(setting != null && setting.getValue().equals("2"));
         
         //Retrieve with conditions
         Collection settings = setupDao.find("where property=?", new Object[]{"testSetupDao"}, null, null, null, null);
-        Assert.assertTrue(!settings.isEmpty());
+        assertFalse(settings.isEmpty());
         
         //Delete
         setupDao.delete(setting);
         setting = (Setting) setupDao.find(setting.getId());
-        Assert.assertTrue(setting == null);
+        assertNull(setting);
     }
     
-    @After
+    @AfterEach
     public void clearHelper() {
         ((TestSetupManagerHelperImpl) setupManagerHelper).audits.clear();
         ((TestSetupManagerHelperImpl) setupManagerHelper).cacheSettingMaps.clear();

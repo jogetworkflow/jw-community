@@ -10,10 +10,10 @@ import org.hibernate.Transaction;
 import org.hibernate.cfg.Configuration;
 import org.hibernate.query.Query;
 import org.joget.workflow.shark.model.dao.DeadlineDao.DeadlineProcess;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 /**
  * Exercises {@link DeadlineDao#getDeadlineProcessesWithDeadlines} against a real Hibernate mapping of the
@@ -33,7 +33,7 @@ public class DeadlineProcessQueryTest {
     private static SessionFactory sessionFactory;
     private static DeadlineDao deadlineDao;
 
-    @BeforeClass
+    @BeforeAll
     public static void setUpClass() {
         Configuration cfg = new Configuration();
         cfg.setProperty("hibernate.dialect", "org.hibernate.dialect.H2Dialect");
@@ -63,7 +63,7 @@ public class DeadlineProcessQueryTest {
         seedData();
     }
 
-    @AfterClass
+    @AfterAll
     public static void tearDownClass() {
         if (sessionFactory != null) {
             sessionFactory.close();
@@ -136,31 +136,31 @@ public class DeadlineProcessQueryTest {
     @Test
     public void returnsDueOpenProcessesOrderedByEarliestDeadline() {
         List<DeadlineProcess> result = query(BOUNDARY, null, null, null, null);
-        Assert.assertEquals(Arrays.asList("procA=500", "procB=2000", "procE=2000"), describe(result));
+        Assertions.assertEquals(Arrays.asList("procA=500", "procB=2000", "procE=2000"), describe(result));
     }
 
     @Test
     public void excludesAlreadyClaimedProcessIds() {
         List<DeadlineProcess> result = query(BOUNDARY, Arrays.asList("procA", "procB"), null, null, null);
-        Assert.assertEquals(Arrays.asList("procE=2000"), describe(result));
+        Assertions.assertEquals(Arrays.asList("procE=2000"), describe(result));
     }
 
     @Test
     public void limitsRowsWhenRequested() {
         List<DeadlineProcess> result = query(BOUNDARY, null, 2, null, null);
-        Assert.assertEquals(Arrays.asList("procA=500", "procB=2000"), describe(result));
+        Assertions.assertEquals(Arrays.asList("procA=500", "procB=2000"), describe(result));
     }
 
     @Test
     public void resumesAfterKeysetCursor() {
-        Assert.assertEquals(Arrays.asList("procB=2000", "procE=2000"),
+        Assertions.assertEquals(Arrays.asList("procB=2000", "procE=2000"),
                 describe(query(BOUNDARY, null, null, 500L, "procA")));
 
         // Same min deadline as procB, so the cursor must fall back to the processId tie-break.
-        Assert.assertEquals(Arrays.asList("procE=2000"),
+        Assertions.assertEquals(Arrays.asList("procE=2000"),
                 describe(query(BOUNDARY, null, null, 2000L, "procB")));
 
-        Assert.assertTrue(describe(query(BOUNDARY, null, null, 2000L, "procE")).isEmpty());
+        Assertions.assertTrue(describe(query(BOUNDARY, null, null, 2000L, "procE")).isEmpty());
     }
 
     @Test
@@ -175,7 +175,7 @@ public class DeadlineProcessQueryTest {
             tx.rollback();
             throw e;
         }
-        Assert.assertEquals(Arrays.asList("procA", "procB", "procE"), ids);
+        Assertions.assertEquals(Arrays.asList("procA", "procB", "procE"), ids);
     }
 
     private List<DeadlineProcess> query(Long boundary, Collection<String> excludedProcessIds, Integer rows, Long afterTimeLimit, String afterProcessId) {

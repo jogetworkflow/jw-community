@@ -11,9 +11,9 @@ import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.FormDefinition;
 import org.joget.apps.form.model.FormColumnCache;
 import org.joget.commons.util.HostManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -55,7 +55,7 @@ public class FormColumnCacheInvalidationTest {
     private Session session;
     private AppDefinition appDef;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         // DynamicDataSourceManager.getCurrentProfile() returns immediately when HostManager has a
         // profile; without this it dereferences a static cache that only Spring populates.
@@ -76,7 +76,7 @@ public class FormColumnCacheInvalidationTest {
         when(appDef.getPackageDefinition()).thenReturn(null);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         // Static and thread-local: leaking it makes unrelated tests order-dependent.
         HostManager.setCurrentProfile(null);
@@ -106,10 +106,12 @@ public class FormColumnCacheInvalidationTest {
 
         final java.util.concurrent.atomic.AtomicBoolean merged =
                 new java.util.concurrent.atomic.AtomicBoolean(false);
+        // the second matcher is cast to Object: Hibernate 7 added merge(T, EntityGraph<? super T>),
+        // which leaves merge(anyString(), any()) ambiguous against merge(String entityName, T)
         doAnswer(inv -> {
             merged.set(true);
             return inv.getArgument(1);
-        }).when(session).merge(anyString(), any());
+        }).when(session).merge(anyString(), (Object) any());
 
         final String before = persistedTableName;
         Query q = mock(Query.class);

@@ -8,9 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.cache.Cache;
 import javax.cache.CacheManager;
-import static org.junit.Assert.*;
-import org.junit.Before;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * The {@code requestTime} contract of {@link LongTermCache#putObject(String, Object, Date)}:
@@ -32,7 +32,7 @@ public class TestLongTermCacheRequestTime {
     private Map<String, String> settings;
     private LongTermCache cache;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         store = new LinkedHashMap<Object, Object>();
         settings = new LinkedHashMap<String, String>();
@@ -77,8 +77,7 @@ public class TestLongTermCacheRequestTime {
 
         cache.putObject(KEY, "columnsFromStaleInputs", new Date(now - 300L));
 
-        assertNull("an entry built from inputs read BEFORE an invalidation must not be served",
-                cache.getObject(KEY));
+        assertNull(cache.getObject(KEY), "an entry built from inputs read BEFORE an invalidation must not be served");
     }
 
     /** The mirror: an invalidation that predates the build's inputs must not condemn it. */
@@ -89,8 +88,7 @@ public class TestLongTermCacheRequestTime {
 
         cache.putObject(KEY, "freshColumns", new Date(now - 300L));
 
-        assertEquals("an entry built after the last invalidation is current",
-                "freshColumns", cache.getObject(KEY));
+        assertEquals("freshColumns", cache.getObject(KEY), "an entry built after the last invalidation is current");
     }
 
     /** Same rule on the database-verified path, which is what the form column cache now uses. */
@@ -134,12 +132,12 @@ public class TestLongTermCacheRequestTime {
         cacheField.setAccessible(true);
         Object wired = cacheField.get(freshCache);
 
-        assertTrue("setCacheManager(..) must wrap the raw provider cache in net.sf.ehcache.Cache "
-                        + "so MultiTenantPluginAspect's guards can see it",
-                wired instanceof net.sf.ehcache.Cache);
-        assertTrue("the wrapped cache must be registered with ManagedCacheRegistry so the "
-                        + "self-scoped mutation exemption check recognizes it",
-                ManagedCacheRegistry.isManaged(wired));
+        assertTrue(wired instanceof net.sf.ehcache.Cache,
+                "setCacheManager(..) must wrap the raw provider cache in net.sf.ehcache.Cache "
+                        + "so MultiTenantPluginAspect's guards can see it");
+        assertTrue(ManagedCacheRegistry.isManaged(wired),
+                "the wrapped cache must be registered with ManagedCacheRegistry so the "
+                        + "self-scoped mutation exemption check recognizes it");
     }
 
     // ------------------------------------------------------------------ helpers

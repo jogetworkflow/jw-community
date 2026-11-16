@@ -14,15 +14,15 @@ import org.joget.directory.model.service.DirectoryManagerImpl;
 import org.joget.directory.model.service.DirectoryManagerProxyImpl;
 import org.joget.directory.model.service.DirectoryUtil;
 import org.joget.directory.model.service.SessionInvalidationService;
-import org.junit.After;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -51,7 +51,7 @@ public class SessionSecurityFilterTest {
     private SessionInvalidationService service;
     private SessionSecurityFilter filter;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         originalDirectoryContext = DirectoryUtil.getApplicationContext();
         originalSecurityContext = SecurityUtil.getApplicationContext();
@@ -88,7 +88,7 @@ public class SessionSecurityFilterTest {
         filter.setSessionInvalidationService(service);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         new DirectoryUtil().setApplicationContext(originalDirectoryContext);
         new SecurityUtil().setApplicationContext(originalSecurityContext);
@@ -147,7 +147,7 @@ public class SessionSecurityFilterTest {
 
         assertTrue(oldSession.isInvalid());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
-        assertNull("a rejected request must not reach the application", chain.getRequest());
+        assertNull(chain.getRequest(), "a rejected request must not reach the application");
         assertEquals(302, response.getStatus());
         assertEquals("/jw/web/login?login_error=1", response.getRedirectedUrl());
         assertNotSame(oldSession, request.getSession(false));
@@ -175,7 +175,7 @@ public class SessionSecurityFilterTest {
     @Test
     public void errorCaptureObservesRealLogUtilErrors() {
         LogUtil.error(SessionInvalidationService.class.getName(), new IllegalStateException("probe"), "probe");
-        assertEquals("guard against silently falling back to an uncaptured logger", 1, RecordingLog.errors.size());
+        assertEquals(1, RecordingLog.errors.size(), "guard against silently falling back to an uncaptured logger");
     }
 
     private void assertAllowed(String version) throws Exception {
@@ -207,7 +207,7 @@ public class SessionSecurityFilterTest {
     }
 
     private void assertNoErrors() {
-        assertTrue("unexpected validation errors: " + RecordingLog.errors, RecordingLog.errors.isEmpty());
+        assertTrue(RecordingLog.errors.isEmpty(), "unexpected validation errors: " + RecordingLog.errors);
     }
 
     public static class RecordingLog extends NoOpLog {

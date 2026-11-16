@@ -8,10 +8,10 @@ import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.ImportAppException;
 import org.joget.apps.app.service.AppService;
 import org.json.JSONObject;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -49,7 +49,7 @@ public class ConsoleWebControllerNewVersionTest {
 
         assertEquals("testApp", json.getString("appId"));
         assertEquals("2", json.getString("appVersion"));
-        assertFalse(json.toString(), json.has("error"));
+        assertFalse(json.has("error"), json.toString());
     }
 
     @Test
@@ -59,7 +59,7 @@ public class ConsoleWebControllerNewVersionTest {
         }));
 
         assertEquals("Failed to import the api builder definition API-1", json.getString("error"));
-        assertFalse(json.toString(), json.has("appVersion"));
+        assertFalse(json.has("appVersion"), json.toString());
     }
 
     @Test
@@ -68,8 +68,8 @@ public class ConsoleWebControllerNewVersionTest {
         // Spring context the generic message is null, so only the absence of a version is pinned
         JSONObject json = newVersion(controller((proxy, method, args) -> null));
 
-        assertFalse(json.toString(), json.has("appVersion"));
-        assertFalse(json.toString(), json.has("appId"));
+        assertFalse(json.has("appVersion"), json.toString());
+        assertFalse(json.has("appId"), json.toString());
     }
 
     /**

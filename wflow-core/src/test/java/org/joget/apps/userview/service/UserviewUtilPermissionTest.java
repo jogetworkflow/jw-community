@@ -11,8 +11,8 @@ import org.joget.apps.userview.model.Permission;
 import org.joget.plugin.base.PluginManager;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationContext;
@@ -103,27 +103,27 @@ public class UserviewUtilPermissionTest {
         JSONObject rules = json("{'D':{'permissionHidden':'','permissionDeny':'true'},'H':{'permissionHidden':'true','permissionDeny':''},'A':{'permissionHidden':'','permissionDeny':''}}");
 
         for (Set<String> order : Arrays.asList(keys("D", "H", "A"), keys("A", "H", "D"), keys("H", "A", "D"))) {
-            Assert.assertSame(rules.getJSONObject("A"), UserviewUtil.resolveEffectiveRule(rules, order));
+            Assertions.assertSame(rules.getJSONObject("A"), UserviewUtil.resolveEffectiveRule(rules, order));
         }
-        Assert.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("D", "H")));
-        Assert.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("H", "D")));
-        Assert.assertSame(rules.getJSONObject("D"), UserviewUtil.resolveEffectiveRule(rules, keys("D")));
+        Assertions.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("D", "H")));
+        Assertions.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("H", "D")));
+        Assertions.assertSame(rules.getJSONObject("D"), UserviewUtil.resolveEffectiveRule(rules, keys("D")));
     }
 
     @Test
     public void testCategoryRuleResolutionDoesNotDependOnRuleOrder() throws Exception {
         JSONObject rules = json("{'D':{'hide':'','permissionDeny':'true'},'H':{'hide':'yes','permissionDeny':''}}");
 
-        Assert.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("D", "H")));
-        Assert.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("H", "D")));
+        Assertions.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("D", "H")));
+        Assertions.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, keys("H", "D")));
     }
 
     @Test
     public void testRuleWithoutOverrideAllowsTheElement() throws Exception {
         JSONObject rules = json("{'D':{'hide':'','permissionDeny':'true'}}");
 
-        Assert.assertNull(UserviewUtil.resolveEffectiveRule(rules, keys("D", "X")));
-        Assert.assertNull(UserviewUtil.resolveEffectiveRule((JSONObject) null, keys("D")));
+        Assertions.assertNull(UserviewUtil.resolveEffectiveRule(rules, keys("D", "X")));
+        Assertions.assertNull(UserviewUtil.resolveEffectiveRule((JSONObject) null, keys("D")));
     }
 
     @Test
@@ -131,38 +131,38 @@ public class UserviewUtilPermissionTest {
         JSONObject rules = json("{'D':{'permissionHidden':'','permissionDeny':'true'},'E':'','N':null}");
 
         for (Set<String> order : Arrays.asList(keys("D", "E"), keys("E", "D"), keys("D", "N"), keys("N", "D"))) {
-            Assert.assertNull(UserviewUtil.resolveEffectiveRule(rules, order));
+            Assertions.assertNull(UserviewUtil.resolveEffectiveRule(rules, order));
         }
-        Assert.assertEquals(keys("E", "N"), UserviewUtil.getReachableKeys(rules, keys("D", "E", "N")));
+        Assertions.assertEquals(keys("E", "N"), UserviewUtil.getReachableKeys(rules, keys("D", "E", "N")));
     }
 
     @Test
     public void testCategoryIsAccessibleOnlyUnderRulesThatNeitherHideNorDenyIt() throws Exception {
         JSONObject rules = json("{'H':{'hide':'yes','permissionDeny':''},'D':{'hide':'','permissionDeny':'true'},'A':{'hide':'','permissionDeny':''},'E':{}}");
 
-        Assert.assertEquals(keys("A", "E", "X"), UserviewUtil.getAccessibleKeys(rules, keys("H", "D", "A", "E", "X")));
-        Assert.assertTrue(UserviewUtil.isRuleAccessible(null));
-        Assert.assertTrue(UserviewUtil.isRuleAccessible(rules.getJSONObject("A")));
-        Assert.assertFalse(UserviewUtil.isRuleAccessible(json("{'permissionHidden':'true','permissionDeny':''}")));
-        Assert.assertFalse(UserviewUtil.isRuleAccessible(rules.getJSONObject("D")));
+        Assertions.assertEquals(keys("A", "E", "X"), UserviewUtil.getAccessibleKeys(rules, keys("H", "D", "A", "E", "X")));
+        Assertions.assertTrue(UserviewUtil.isRuleAccessible(null));
+        Assertions.assertTrue(UserviewUtil.isRuleAccessible(rules.getJSONObject("A")));
+        Assertions.assertFalse(UserviewUtil.isRuleAccessible(json("{'permissionHidden':'true','permissionDeny':''}")));
+        Assertions.assertFalse(UserviewUtil.isRuleAccessible(rules.getJSONObject("D")));
     }
 
     @Test
     public void testPageComponentIsHiddenOnlyWhenEveryRuleHidesIt() {
         Map<String, Object> rules = pageComponentRules("A", true, "B", false);
 
-        Assert.assertEquals("", UserviewUtil.resolveEffectiveRule(rules, keys("A", "B")).get("hidden"));
-        Assert.assertEquals("", UserviewUtil.resolveEffectiveRule(rules, keys("B", "A")).get("hidden"));
-        Assert.assertEquals("true", UserviewUtil.resolveEffectiveRule(rules, keys("A")).get("hidden"));
-        Assert.assertNull(UserviewUtil.resolveEffectiveRule(rules, keys("A", "X")));
+        Assertions.assertEquals("", UserviewUtil.resolveEffectiveRule(rules, keys("A", "B")).get("hidden"));
+        Assertions.assertEquals("", UserviewUtil.resolveEffectiveRule(rules, keys("B", "A")).get("hidden"));
+        Assertions.assertEquals("true", UserviewUtil.resolveEffectiveRule(rules, keys("A")).get("hidden"));
+        Assertions.assertNull(UserviewUtil.resolveEffectiveRule(rules, keys("A", "X")));
     }
 
     @Test
     public void testElementIsReachableUnderEveryRuleThatDoesNotDenyIt() throws Exception {
         JSONObject rules = json("{'D':{'permissionHidden':'','permissionDeny':'true'},'H':{'permissionHidden':'true','permissionDeny':''},'A':{}}");
 
-        Assert.assertEquals(keys("H", "A", "X"), UserviewUtil.getReachableKeys(rules, keys("D", "H", "A", "X")));
-        Assert.assertEquals(keys(), UserviewUtil.getReachableKeys(rules, keys("D")));
+        Assertions.assertEquals(keys("H", "A", "X"), UserviewUtil.getReachableKeys(rules, keys("D", "H", "A", "X")));
+        Assertions.assertEquals(keys(), UserviewUtil.getReachableKeys(rules, keys("D")));
     }
 
     @Test
@@ -175,10 +175,10 @@ public class UserviewUtilPermissionTest {
                     + "'N':{'hide':'','permissionDeny':'','permission':{'className':''}},"
                     + "'D':{'hide':'','permissionDeny':'true'},'A':{'hide':'','permissionDeny':''}}");
 
-            Assert.assertEquals(keys("Y", "N", "A", "X"), UserviewUtil.getReachableKeys(rules, keys("P", "F", "Y", "N", "D", "A", "X"), new HashMap(), null));
-            Assert.assertEquals(keys("A"), UserviewUtil.getReachableKeys(rules, keys("A", "P"), new HashMap(), null));
-            Assert.assertEquals(keys("A"), UserviewUtil.getReachableKeys(rules, keys("P", "A"), new HashMap(), null));
-            Assert.assertEquals(keys(), UserviewUtil.getReachableKeys(rules, keys("P", "F", "D"), new HashMap(), null));
+            Assertions.assertEquals(keys("Y", "N", "A", "X"), UserviewUtil.getReachableKeys(rules, keys("P", "F", "Y", "N", "D", "A", "X"), new HashMap(), null));
+            Assertions.assertEquals(keys("A"), UserviewUtil.getReachableKeys(rules, keys("A", "P"), new HashMap(), null));
+            Assertions.assertEquals(keys("A"), UserviewUtil.getReachableKeys(rules, keys("P", "A"), new HashMap(), null));
+            Assertions.assertEquals(keys(), UserviewUtil.getReachableKeys(rules, keys("P", "F", "D"), new HashMap(), null));
         }
     }
 
@@ -190,8 +190,8 @@ public class UserviewUtilPermissionTest {
 
             for (Set<String> order : Arrays.asList(keys("P", "H"), keys("H", "P"))) {
                 Set<String> reachableKeys = UserviewUtil.getReachableKeys(rules, order, new HashMap(), null);
-                Assert.assertEquals(keys("H"), reachableKeys);
-                Assert.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, reachableKeys));
+                Assertions.assertEquals(keys("H"), reachableKeys);
+                Assertions.assertSame(rules.getJSONObject("H"), UserviewUtil.resolveEffectiveRule(rules, reachableKeys));
             }
         }
     }
@@ -200,8 +200,8 @@ public class UserviewUtilPermissionTest {
     public void testPageComponentIsVisibleUnderEveryRuleThatDoesNotHideIt() {
         Map<String, Object> rules = pageComponentRules("A", true, "B", false);
 
-        Assert.assertEquals(keys("B", "X"), UserviewUtil.getVisibleKeys(rules, keys("A", "B", "X")));
-        Assert.assertEquals(keys("A", "B"), UserviewUtil.getVisibleKeys(null, keys("A", "B")));
+        Assertions.assertEquals(keys("B", "X"), UserviewUtil.getVisibleKeys(rules, keys("A", "B", "X")));
+        Assertions.assertEquals(keys("A", "B"), UserviewUtil.getVisibleKeys(null, keys("A", "B")));
     }
 
     @Test
@@ -210,7 +210,7 @@ public class UserviewUtilPermissionTest {
             stubPermissionPlugins(appUtil);
             JSONArray rules = new JSONArray("[{'permission_key':'F','permission':{'className':'fail'}},{'permission_key':'A','permission':{'className':'allow'}},{'permission_key':'D','permission':{'className':'deny'}},{'permission_key':'B','permission':{'className':'allow'}}]".replace('\'', '"'));
 
-            Assert.assertEquals(keys("A", "B"), UserviewUtil.getSatisfiedPermissionKeys(rules, new HashMap(), null));
+            Assertions.assertEquals(keys("A", "B"), UserviewUtil.getSatisfiedPermissionKeys(rules, new HashMap(), null));
         }
     }
 
@@ -221,10 +221,10 @@ public class UserviewUtilPermissionTest {
             JSONArray denied = new JSONArray("[{'permission_key':'D','permission':{'className':'deny'}}]".replace('\'', '"'));
             JSONArray failed = new JSONArray("[{'permission_key':'D','permission':{'className':'deny'}},{'permission_key':'F','permission':{'className':'fail'}}]".replace('\'', '"'));
 
-            Assert.assertEquals(keys(), UserviewUtil.getSatisfiedPermissionKeys(denied, new HashMap(), null));
+            Assertions.assertEquals(keys(), UserviewUtil.getSatisfiedPermissionKeys(denied, new HashMap(), null));
             try {
                 UserviewUtil.getSatisfiedPermissionKeys(failed, new HashMap(), null);
-                Assert.fail("A failed rule must deny the userview when no rule is satisfied");
+                Assertions.fail("A failed rule must deny the userview when no rule is satisfied");
             } catch (IllegalStateException e) {
                 // expected
             }
@@ -238,11 +238,11 @@ public class UserviewUtilPermissionTest {
             JSONArray rules = new JSONArray("[{'permission_key':'D','permission':{'className':'deny'}},{'permission_key':'A','permission':{'className':'allow'}},{'permission_key':'C','permission':{'className':'count'}}]".replace('\'', '"'));
 
             CountingPermission.EVALUATIONS.set(0);
-            Assert.assertTrue(UserviewUtil.isPermissionRuleSatisfied(rules, new HashMap(), null));
-            Assert.assertEquals(0, CountingPermission.EVALUATIONS.get());
+            Assertions.assertTrue(UserviewUtil.isPermissionRuleSatisfied(rules, new HashMap(), null));
+            Assertions.assertEquals(0, CountingPermission.EVALUATIONS.get());
 
-            Assert.assertEquals(keys("A", "C"), UserviewUtil.getSatisfiedPermissionKeys(rules, new HashMap(), null));
-            Assert.assertEquals(1, CountingPermission.EVALUATIONS.get());
+            Assertions.assertEquals(keys("A", "C"), UserviewUtil.getSatisfiedPermissionKeys(rules, new HashMap(), null));
+            Assertions.assertEquals(1, CountingPermission.EVALUATIONS.get());
         }
     }
 
@@ -254,11 +254,11 @@ public class UserviewUtilPermissionTest {
             JSONArray denied = new JSONArray("[{'permission_key':'D','permission':{'className':'deny'}}]".replace('\'', '"'));
             JSONArray failed = new JSONArray("[{'permission_key':'D','permission':{'className':'deny'}},{'permission_key':'F','permission':{'className':'fail'}}]".replace('\'', '"'));
 
-            Assert.assertTrue(UserviewUtil.isPermissionRuleSatisfied(failedThenAllowed, new HashMap(), null));
-            Assert.assertFalse(UserviewUtil.isPermissionRuleSatisfied(denied, new HashMap(), null));
+            Assertions.assertTrue(UserviewUtil.isPermissionRuleSatisfied(failedThenAllowed, new HashMap(), null));
+            Assertions.assertFalse(UserviewUtil.isPermissionRuleSatisfied(denied, new HashMap(), null));
             try {
                 UserviewUtil.isPermissionRuleSatisfied(failed, new HashMap(), null);
-                Assert.fail("A failed rule must deny the userview when no rule is satisfied");
+                Assertions.fail("A failed rule must deny the userview when no rule is satisfied");
             } catch (IllegalStateException e) {
                 // expected
             }

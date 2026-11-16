@@ -2,9 +2,9 @@ package org.joget.apps.workflow.security;
 
 import java.util.Collections;
 import org.joget.commons.util.HostManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -13,20 +13,20 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class SecurityHostFilterTest {
 
     private String virtualHostProperty;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         virtualHostProperty = System.getProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST);
         System.setProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST, "true");
         HostManager.setCurrentProfile(null);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         HostManager.setCurrentProfile(null);
         if (virtualHostProperty == null) {

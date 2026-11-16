@@ -1,8 +1,5 @@
 package org.joget.apps.app.web;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,9 +11,11 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 
 import org.joget.plugin.base.PluginWebFilter;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Regression tests for PluginWebFilterChain#getFilters(HttpServletRequest).
@@ -48,7 +47,7 @@ public class PluginWebFilterChainTest {
         filterChain.doFilter(request, response, terminalChain);
 
         assertEquals(Arrays.asList("webFilter", "shareFilter"), executionOrder);
-        assertTrue("request should still reach the terminal chain", terminalChain.invoked);
+        assertTrue(terminalChain.invoked, "request should still reach the terminal chain");
     }
 
     @Test

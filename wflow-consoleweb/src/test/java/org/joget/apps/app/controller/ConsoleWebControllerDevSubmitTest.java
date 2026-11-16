@@ -9,10 +9,10 @@ import org.joget.apps.app.service.AppService;
 import org.joget.apps.workflow.security.EnhancedWorkflowUserManager;
 import org.joget.workflow.model.service.WorkflowUserManager;
 import org.json.JSONObject;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -35,7 +35,7 @@ public class ConsoleWebControllerDevSubmitTest {
     protected AppDefinition appDef;
     protected Properties stored;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         appDef = new AppDefinition();
         appDef.setAppId("crm");
@@ -58,7 +58,7 @@ public class ConsoleWebControllerDevSubmitTest {
         appDevUtil.when(() -> AppDevUtil.getAppDevProperties(any())).thenReturn(stored);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         appDevUtil.close();
     }
@@ -91,7 +91,7 @@ public class ConsoleWebControllerDevSubmitTest {
     protected Properties submit(JSONObject json) throws Exception {
         StringWriter writer = new StringWriter();
         controller.consoleDevSubmit(writer, null, "crm", "1", json.toString());
-        Assert.assertTrue(writer.toString(), writer.toString().contains("\"success\":true"));
+        Assertions.assertTrue(writer.toString().contains("\"success\":true"), writer.toString());
 
         ArgumentCaptor<Properties> saved = ArgumentCaptor.forClass(Properties.class);
         appDevUtil.verify(() -> AppDevUtil.setAppDevProperties(Mockito.eq(appDef), saved.capture()));
@@ -104,9 +104,9 @@ public class ConsoleWebControllerDevSubmitTest {
 
         Properties saved = submitAllGranted();
 
-        Assert.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
-        Assert.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
-        Assert.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
+        Assertions.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
+        Assertions.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
+        Assertions.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
     }
 
     @Test
@@ -116,9 +116,9 @@ public class ConsoleWebControllerDevSubmitTest {
         Properties saved = submitAllGranted();
 
         // left out, so the stored restriction is kept by the merging save
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
     }
 
     @Test
@@ -128,9 +128,9 @@ public class ConsoleWebControllerDevSubmitTest {
 
         Properties saved = submitAllGranted();
 
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
-        Assert.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
+        Assertions.assertEquals("true", saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
     }
 
     @Test
@@ -140,9 +140,9 @@ public class ConsoleWebControllerDevSubmitTest {
 
         Properties saved = submitAllGranted();
 
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
-        Assert.assertNull(saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_APP_CREATOR));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_EXPORT_FORM_DATA_DELEGATED_DESIGNER));
+        Assertions.assertNull(saved.getProperty(AppDevUtil.PROPERTY_ALLOW_APP_CREATOR_MANAGE_EXPORT_PERMISSIONS));
     }
 
     @Test
@@ -151,9 +151,9 @@ public class ConsoleWebControllerDevSubmitTest {
 
         Properties saved = submitDelegatedDesigners();
 
-        Assert.assertEquals("cat;dave", saved.getProperty(WorkflowUserManager.ROLE_ADMIN));
-        Assert.assertEquals("everyone", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
-        Assert.assertEquals("org1", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
+        Assertions.assertEquals("cat;dave", saved.getProperty(WorkflowUserManager.ROLE_ADMIN));
+        Assertions.assertEquals("everyone", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
+        Assertions.assertEquals("org1", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
     }
 
     @Test
@@ -163,9 +163,9 @@ public class ConsoleWebControllerDevSubmitTest {
 
         Properties saved = submitDelegatedDesigners();
 
-        Assert.assertEquals("cat;dave", saved.getProperty(WorkflowUserManager.ROLE_ADMIN));
-        Assert.assertEquals("everyone", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
-        Assert.assertEquals("org1", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
+        Assertions.assertEquals("cat;dave", saved.getProperty(WorkflowUserManager.ROLE_ADMIN));
+        Assertions.assertEquals("everyone", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
+        Assertions.assertEquals("org1", saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
     }
 
     @Test
@@ -175,8 +175,8 @@ public class ConsoleWebControllerDevSubmitTest {
         Properties saved = submitDelegatedDesigners();
 
         // left out, so the stored users, groups and organization are kept by the merging save
-        Assert.assertNull(saved.getProperty(WorkflowUserManager.ROLE_ADMIN));
-        Assert.assertNull(saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
-        Assert.assertNull(saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
+        Assertions.assertNull(saved.getProperty(WorkflowUserManager.ROLE_ADMIN));
+        Assertions.assertNull(saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP));
+        Assertions.assertNull(saved.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
     }
 }

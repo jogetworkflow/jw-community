@@ -3,12 +3,12 @@ package org.joget.apps.form.service;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import org.joget.apps.form.dao.XMLUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The PDF generation parses the XHTML produced by toXHTML with the hardened document
@@ -38,7 +38,7 @@ public class FormPdfUtilXhtmlTest {
     @Test
     public void toXhtmlEmitsNoNamedEntity() {
         String xhtml = FormPdfUtil.toXHTML(DOCTYPE + "<html><body><div>a&nbsp;b &amp; c " + NBSP + " d</div></body></html>");
-        assertFalse("a named entity would need a DTD to be declared", xhtml.contains("&nbsp;"));
+        assertFalse(xhtml.contains("&nbsp;"), "a named entity would need a DTD to be declared");
     }
 
     @Test
@@ -56,7 +56,7 @@ public class FormPdfUtilXhtmlTest {
     public void escapeModeDoesNotReachStyleContent() {
         String xhtml = FormPdfUtil.toXHTML(DOCTYPE + "<html><head><style type=\"text/css\">"
                 + "div:before{content:'a&nbsp;b';}</style></head><body><div>x</div></body></html>");
-        assertTrue("jsoup no longer writes style content verbatim", xhtml.contains("a&nbsp;b"));
+        assertTrue(xhtml.contains("a&nbsp;b"), "jsoup no longer writes style content verbatim");
     }
 
     @Test

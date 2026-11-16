@@ -10,7 +10,7 @@
        http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop-4.1.xsd
        http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx-4.1.xsd
        http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context-4.1.xsd
-       http://www.springframework.org/schema/security http://www.springframework.org/schema/security/spring-security-6.5.xsd">
+       http://www.springframework.org/schema/security https://www.springframework.org/schema/security/spring-security.xsd">
 
     <import resource="classpath:appsApplicationContext.xml" />
     <import resource="classpath:wfsharkApplicationContext.xml" />
@@ -19,8 +19,46 @@
         <security:authentication-provider ref="authenticationProvider" />
     </security:authentication-manager>
 
+    <!--
+        Ant-style request matchers for patterns that Spring Security 7 cannot express.
+
+        Spring Security 7 removed MatcherType.ant, so request-matcher="ant" no longer parses.
+        The attribute is now omitted entirely, which selects the default PathPattern matcher:
+        "path" cannot be named explicitly because the Spring Security 7.2 schema
+        (spring-security.xsd) still enumerates only [mvc, ant, regex, ciRegex] and would fail
+        schema validation.
+
+        PathPattern rejects "**" anywhere except the start or end of a pattern. The patterns
+        below all carry "**" in the middle, so they keep Ant semantics via an
+        AntPathMatcher-backed RequestMatcher, referenced with request-matcher-ref.
+    -->
+    <bean id="antMatcherFormEmbed" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/app/**/form/embed"/>
+    </bean>
+    <bean id="antMatcherDatalistEmbed" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/app/**/datalist/embed"/>
+    </bean>
+    <bean id="antMatcherFormOptions" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/json/app/**/form/options"/>
+    </bean>
+    <bean id="antMatcherAppResources" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/app/**/resources/**"/>
+    </bean>
+    <bean id="antMatcherFormDownload" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/client/app/**/form/download/**"/>
+    </bean>
+    <bean id="antMatcherFormDownloadVersioned" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/client/app/**/**/form/download/**"/>
+    </bean>
+    <bean id="antMatcherPluginService" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/json/plugin/**/service"/>
+    </bean>
+    <bean id="antMatcherAppPluginService" class="org.joget.commons.spring.security.AntRequestMatcher">
+        <constructor-arg value="/web/json/app/**/plugin/**/service"/>
+    </bean>
+
     <!-- Protected paths -->
-    <security:http pattern="/**" request-matcher="ant" use-authorization-manager="true" once-per-request="true" use-expressions="true" disable-url-rewriting="true" auto-config="false" entry-point-ref="authenticationProcessingFilterEntryPoint" servlet-api-provision="false">
+    <security:http pattern="/**" use-authorization-manager="true" once-per-request="true" use-expressions="true" disable-url-rewriting="true" auto-config="false" entry-point-ref="authenticationProcessingFilterEntryPoint" servlet-api-provision="false">
         <security:access-denied-handler error-page="/web/unauthorized"/>
         <security:csrf disabled="true"/>
         <security:headers defaults-disabled="true">
@@ -43,13 +81,13 @@
         <security:intercept-url pattern="/web/embed/ulogin/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/userview/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/embed/userview/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
-        <security:intercept-url pattern="/web/app/**/form/embed" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
-        <security:intercept-url pattern="/web/app/**/datalist/embed" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
+        <security:intercept-url request-matcher-ref="antMatcherFormEmbed" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
+        <security:intercept-url request-matcher-ref="antMatcherDatalistEmbed" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/mapp/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/web/mobile/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         
         <!-- Open JSON APIs: permissions controlled within assignment ownership, userview permission and process whitelist -->
-        <security:intercept-url pattern="/web/json/app/**/form/options" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
+        <security:intercept-url request-matcher-ref="antMatcherFormOptions" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/web/json/directory/user/sso" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/web/json/directory/user/csrfToken" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/web/json/workflow/currentUsername" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
@@ -65,11 +103,11 @@
         <security:intercept-url pattern="/web/rss/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         
         <!-- App Resource: permissions controlled by setting -->
-        <security:intercept-url pattern="/web/app/**/resources/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
+        <security:intercept-url request-matcher-ref="antMatcherAppResources" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
                 
         <!-- Task assignment and form download paths: permissions controlled by assignment  -->
-        <security:intercept-url pattern="/web/client/app/**/form/download/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
-        <security:intercept-url pattern="/web/client/app/**/**/form/download/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
+        <security:intercept-url request-matcher-ref="antMatcherFormDownload" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
+        <security:intercept-url request-matcher-ref="antMatcherFormDownloadVersioned" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/client/app/assignment/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/client/app/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         
@@ -77,8 +115,8 @@
         <security:intercept-url pattern="/api/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
                 
         <!-- Plugin web service paths: permissions controlled by plugin -->
-        <security:intercept-url pattern="/web/json/plugin/**/service" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
-        <security:intercept-url pattern="/web/json/app/**/plugin/**/service" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
+        <security:intercept-url request-matcher-ref="antMatcherPluginService" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
+        <security:intercept-url request-matcher-ref="antMatcherAppPluginService" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/web/json/plugin/list**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/web/socket/plugin/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>
         <security:intercept-url pattern="/plugin/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')"/>

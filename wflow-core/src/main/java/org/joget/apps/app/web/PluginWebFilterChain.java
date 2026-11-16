@@ -26,7 +26,7 @@ import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.security.web.firewall.StrictHttpFirewall;
 import org.springframework.security.web.util.ThrowableAnalyzer;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.filter.GenericFilterBean;
 
@@ -190,14 +190,32 @@ public class PluginWebFilterChain extends GenericFilterBean {
      */
     private static final class UrlPatternFiltersHolder {
         private Map<String, PluginWebFilter> filters = new LinkedHashMap<>();
-        private AntPathRequestMatcher matcher;
-                
+        private final String urlPattern;
+        private final boolean matchAll;
+        private final AntPathMatcher pathMatcher;
+
         public UrlPatternFiltersHolder(String urlPattern) {
-            this.matcher = new AntPathRequestMatcher(urlPattern);
+            this.urlPattern = urlPattern;
+            // "/**" and "**" are treated as a universal match (as Spring Security's
+            // removed AntPathRequestMatcher did)
+            this.matchAll = "/**".equals(urlPattern) || "**".equals(urlPattern);
+            this.pathMatcher = new AntPathMatcher();
+            // mirror the defaults Spring Security's AntPathRequestMatcher used
+            this.pathMatcher.setTrimTokens(false);
+            this.pathMatcher.setCaseSensitive(true);
         }
-        
+
         public boolean isMatch(HttpServletRequest request) {
-            return this.matcher.matches(request);
+            if (this.matchAll) {
+                return true;
+            }
+            // match against servletPath + pathInfo, as AntPathRequestMatcher did
+            String url = request.getServletPath();
+            String pathInfo = request.getPathInfo();
+            if (pathInfo != null) {
+                url = (url != null && !url.isEmpty()) ? url + pathInfo : pathInfo;
+            }
+            return this.pathMatcher.match(this.urlPattern, url);
         }
         
         public void add(PluginWebFilter filter) {

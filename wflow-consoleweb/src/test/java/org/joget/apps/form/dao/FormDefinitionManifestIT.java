@@ -8,17 +8,16 @@ import java.util.Date;
 import javax.sql.DataSource;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.app.dao.FormDefinitionDao;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Executes the #2085 manifest projection against a REAL database.
@@ -42,7 +41,7 @@ import static org.junit.Assert.assertTrue;
  * the native projection returns against what is provably IN the table, so the write path must not
  * share code with the read path under test.</p>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class FormDefinitionManifestIT {
 
@@ -59,7 +58,7 @@ public class FormDefinitionManifestIT {
         return (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         try (Connection c = dataSource().getConnection()) {
             clean(c);
@@ -91,7 +90,7 @@ public class FormDefinitionManifestIT {
         }
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         try (Connection c = dataSource().getConnection()) {
             clean(c);
@@ -117,34 +116,32 @@ public class FormDefinitionManifestIT {
         Collection<Object[]> rows = formDefinitionDao().getFormDefinitionManifestByTableName(TABLE);
 
         assertNotNull(rows);
-        assertEquals("one row per definition mapped to the table", 2, rows.size());
+        assertEquals(2, rows.size(), "one row per definition mapped to the table");
         boolean sawV1 = false, sawV2 = false;
         for (Object[] row : rows) {
-            assertEquals("column 0 must be appId", APP_ID, row[0]);
+            assertEquals(APP_ID, row[0], "column 0 must be appId");
 
             // Position 1 is appVersion. Asserting through asLong is the point: on Oracle and SQL
             // Server the driver hands back a BigDecimal, so a direct (Long) cast throws
             // ClassCastException — which loadDefinitionManifest catches, silently disabling the
             // incremental rebuild on exactly the databases hardest to test.
             Long version = FormColumnResolver.asLong(row[1]);
-            assertNotNull("appVersion must coerce to a Long, was " + describe(row[1]), version);
-            assertTrue("appVersion must be 1 or 2, was " + version,
-                    version == 1L || version == 2L);
+            assertNotNull(version, "appVersion must coerce to a Long, was " + describe(row[1]));
+            assertTrue(version == 1L || version == 2L, "appVersion must be 1 or 2, was " + version);
 
-            assertEquals("column 2 must be formId", "f" + version, row[2]);
+            assertEquals("f" + version, row[2], "column 2 must be formId");
 
             // Position 3 is dateModified. PostgreSQL's "timestamp with time zone" resolves to
             // OffsetDateTime under Hibernate 6; returning null for it would make every definition
             // look changed on every build, turning this feature into a pessimisation.
             Date modified = FormColumnResolver.asDate(row[3]);
-            assertNotNull("dateModified must coerce to a Date, was " + describe(row[3]), modified);
-            assertEquals("dateModified must survive the round trip to the second",
-                    MODIFIED / 1000L, modified.getTime() / 1000L);
+            assertNotNull(modified, "dateModified must coerce to a Date, was " + describe(row[3]));
+            assertEquals(MODIFIED / 1000L, modified.getTime() / 1000L, "dateModified must survive the round trip to the second");
 
             sawV1 |= version == 1L;
             sawV2 |= version == 2L;
         }
-        assertTrue("both app versions must appear", sawV1 && sawV2);
+        assertTrue(sawV1 && sawV2, "both app versions must appear");
     }
 
     /**
@@ -159,8 +156,7 @@ public class FormDefinitionManifestIT {
         Collection<org.joget.apps.app.model.FormDefinition> payload =
                 formDefinitionDao().loadFormDefinitionByTableName(TABLE);
 
-        assertEquals("the two queries must select the same row set",
-                manifest.size(), payload.size());
+        assertEquals(manifest.size(), payload.size(), "the two queries must select the same row set");
         for (org.joget.apps.app.model.FormDefinition def : payload) {
             String key = FormColumnResolver.manifestKeyFor(def);
             boolean found = false;
@@ -174,7 +170,7 @@ public class FormDefinitionManifestIT {
             // This is the assertion that would have caught the getId()/getAppId() defect: the key
             // read off the lazy AppDefinition proxy has to match the key built from the raw
             // columns, and only a real Hibernate proxy can prove it.
-            assertTrue("no manifest row corresponds to loaded definition key " + key, found);
+            assertTrue(found, "no manifest row corresponds to loaded definition key " + key);
         }
     }
 
@@ -192,16 +188,15 @@ public class FormDefinitionManifestIT {
 
         for (org.joget.apps.app.model.FormDefinition def : payload) {
             Date fromPayload = def.getDateModified();
-            assertNotNull("the entity must carry a dateModified", fromPayload);
+            assertNotNull(fromPayload, "the entity must carry a dateModified");
             Date fromManifest = null;
             for (Object[] row : manifest) {
                 if (def.getId().equals(row[2])) {
                     fromManifest = FormColumnResolver.asDate(row[3]);
                 }
             }
-            assertNotNull("no manifest row for " + def.getId(), fromManifest);
-            assertEquals("manifest and payload must agree exactly, or nothing is ever confirmed",
-                    fromPayload.getTime(), fromManifest.getTime());
+            assertNotNull(fromManifest, "no manifest row for " + def.getId());
+            assertEquals(fromPayload.getTime(), fromManifest.getTime(), "manifest and payload must agree exactly, or nothing is ever confirmed");
         }
     }
 

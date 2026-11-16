@@ -17,14 +17,14 @@ import org.joget.commons.util.SetupManager;
 import org.joget.directory.model.User;
 import org.joget.workflow.model.service.WorkflowUserManager;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationContext;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -38,7 +38,7 @@ public class AppDevUtilGitTest {
     private File tempDir;
     private Git git;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         tempDir = createTempDir("appdevutil-git-test");
         git = Git.init().setDirectory(tempDir).call();
@@ -49,7 +49,7 @@ public class AppDevUtilGitTest {
         git.commit().setAuthor("test", "test@test.com").setMessage("initial commit").call();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (git != null) {
             git.close();
@@ -198,7 +198,7 @@ public class AppDevUtilGitTest {
                 break;
             }
         }
-        assertTrue("File should be staged after gitAdd", found);
+        assertTrue(found, "File should be staged after gitAdd");
     }
 
     // ---- gitRemove ----
@@ -218,7 +218,7 @@ public class AppDevUtilGitTest {
                 break;
             }
         }
-        assertTrue("File should be staged for removal", removed);
+        assertTrue(removed, "File should be staged for removal");
     }
 
     // ---- gitDiff ----
@@ -229,7 +229,7 @@ public class AppDevUtilGitTest {
         FileUtils.writeStringToFile(new File(tempDir, "README.md"), "changed content", "UTF-8");
 
         List<String> paths = AppDevUtil.gitDiff(git, null);
-        assertTrue("Should detect changed README.md", paths.contains("README.md"));
+        assertTrue(paths.contains("README.md"), "Should detect changed README.md");
     }
 
     @Test
@@ -245,14 +245,14 @@ public class AppDevUtilGitTest {
         FileUtils.writeStringToFile(new File(tempDir, "README.md"), "changed", "UTF-8");
 
         List<String> jsonOnly = AppDevUtil.gitDiff(git, new String[]{"json"});
-        assertTrue("Should include .json file", jsonOnly.contains("data.json"));
-        assertFalse("Should exclude .md file", jsonOnly.contains("README.md"));
+        assertTrue(jsonOnly.contains("data.json"), "Should include .json file");
+        assertFalse(jsonOnly.contains("README.md"), "Should exclude .md file");
     }
 
     @Test
     public void testGitDiff_noChanges_returnsEmpty() throws Exception {
         List<String> paths = AppDevUtil.gitDiff(git, null);
-        assertTrue("No changes should yield empty list", paths.isEmpty());
+        assertTrue(paths.isEmpty(), "No changes should yield empty list");
     }
 
     // ---- gitFileDiff ----
@@ -281,7 +281,7 @@ public class AppDevUtilGitTest {
         new File(tempDir, "README.md").delete();
 
         List<String> deleted = AppDevUtil.gitDeletedDiff(git, null);
-        assertTrue("Should detect deleted README.md", deleted.contains("README.md"));
+        assertTrue(deleted.contains("README.md"), "Should detect deleted README.md");
     }
 
     @Test
@@ -297,14 +297,14 @@ public class AppDevUtilGitTest {
         jsonFile.delete();
 
         List<String> deletedJson = AppDevUtil.gitDeletedDiff(git, new String[]{"json"});
-        assertTrue("Should include deleted .json", deletedJson.contains("data.json"));
-        assertFalse("Should exclude deleted .md", deletedJson.contains("README.md"));
+        assertTrue(deletedJson.contains("data.json"), "Should include deleted .json");
+        assertFalse(deletedJson.contains("README.md"), "Should exclude deleted .md");
     }
 
     @Test
     public void testGitDeletedDiff_noDeletes_returnsEmpty() throws Exception {
         List<String> deleted = AppDevUtil.gitDeletedDiff(git, null);
-        assertTrue("No deletions should yield empty list", deleted.isEmpty());
+        assertTrue(deleted.isEmpty(), "No deletions should yield empty list");
     }
 
     // ---- gitLog ----
@@ -346,11 +346,11 @@ public class AppDevUtilGitTest {
         AppDevUtil.fileMergeOurs(tempDir, "test.json");
 
         String result = FileUtils.readFileToString(conflictFile, "UTF-8");
-        assertTrue("Should contain our content", result.contains("our content"));
-        assertFalse("Should not contain their content", result.contains("their content"));
-        assertFalse("Should not contain conflict markers", result.contains("<<<<<<<"));
-        assertFalse("Should not contain conflict markers", result.contains(">>>>>>>"));
-        assertFalse("Should not contain separator", result.contains("======="));
+        assertTrue(result.contains("our content"), "Should contain our content");
+        assertFalse(result.contains("their content"), "Should not contain their content");
+        assertFalse(result.contains("<<<<<<<"), "Should not contain conflict markers");
+        assertFalse(result.contains(">>>>>>>"), "Should not contain conflict markers");
+        assertFalse(result.contains("======="), "Should not contain separator");
     }
 
     @Test
@@ -401,10 +401,8 @@ public class AppDevUtilGitTest {
         AppDevUtil.fileMergeOurs(tempDir, "appDefinition.xml");
 
         String result = FileUtils.readFileToString(conflictFile, "UTF-8");
-        assertTrue("Should keep theirs for packageDefinitionList placeholder",
-                result.contains("<packageDefinitionList><item>real data</item></packageDefinitionList>"));
-        assertFalse("Should not keep empty packageDefinitionList",
-                result.contains("<packageDefinitionList/>"));
+        assertTrue(result.contains("<packageDefinitionList><item>real data</item></packageDefinitionList>"), "Should keep theirs for packageDefinitionList placeholder");
+        assertFalse(result.contains("<packageDefinitionList/>"), "Should not keep empty packageDefinitionList");
     }
 
     @Test
@@ -471,8 +469,8 @@ public class AppDevUtilGitTest {
 
             AppDevUtil.cleanGitTempDirectories(baseDir.getAbsolutePath());
 
-            assertTrue("Permanent dir should remain", permanentDir.exists());
-            assertFalse("Stale temp dir should be deleted", tempGitDir.exists());
+            assertTrue(permanentDir.exists(), "Permanent dir should remain");
+            assertFalse(tempGitDir.exists(), "Stale temp dir should be deleted");
         } finally {
             FileUtils.deleteDirectory(baseDir);
         }
@@ -492,7 +490,7 @@ public class AppDevUtilGitTest {
 
             AppDevUtil.cleanGitTempDirectories(baseDir.getAbsolutePath());
 
-            assertTrue("Recent temp dir should NOT be deleted", recentTempDir.exists());
+            assertTrue(recentTempDir.exists(), "Recent temp dir should NOT be deleted");
         } finally {
             FileUtils.deleteDirectory(baseDir);
         }
@@ -523,16 +521,16 @@ public class AppDevUtilGitTest {
         String result = AppDevUtil.formatJson(compact);
         assertNotNull(result);
         // Pretty-printed JSON should contain newlines and indentation
-        assertTrue("Should contain newlines", result.contains("\n"));
-        assertTrue("Should contain key", result.contains("\"name\""));
-        assertTrue("Should contain value", result.contains("\"test\""));
+        assertTrue(result.contains("\n"), "Should contain newlines");
+        assertTrue(result.contains("\"name\""), "Should contain key");
+        assertTrue(result.contains("\"test\""), "Should contain value");
     }
 
     @Test
     public void testFormatJson_invalidJson_returnsOriginal() {
         String invalid = "not valid json {{{";
         String result = AppDevUtil.formatJson(invalid);
-        assertEquals("Invalid JSON should be returned as-is", invalid, result);
+        assertEquals(invalid, result, "Invalid JSON should be returned as-is");
     }
 
     @Test
@@ -564,8 +562,8 @@ public class AppDevUtilGitTest {
 
         // Should show up in diff
         List<String> diff = AppDevUtil.gitDiff(git, new String[]{"json"});
-        assertTrue("Modified json should appear in diff", diff.contains("form.json"));
-        assertTrue("gitFileDiff should detect change", AppDevUtil.gitFileDiff(git, "form.json"));
+        assertTrue(diff.contains("form.json"), "Modified json should appear in diff");
+        assertTrue(AppDevUtil.gitFileDiff(git, "form.json"), "gitFileDiff should detect change");
 
         // Stage and commit the update
         AppDevUtil.gitAdd(git, "form.json");
@@ -573,7 +571,7 @@ public class AppDevUtilGitTest {
 
         // Diff should now be empty
         List<String> diffAfter = AppDevUtil.gitDiff(git, null);
-        assertTrue("No changes after commit", diffAfter.isEmpty());
+        assertTrue(diffAfter.isEmpty(), "No changes after commit");
 
         // Verify commit log has our commits
         Iterable<RevCommit> log = git.log().setMaxCount(3).call();
@@ -581,7 +579,7 @@ public class AppDevUtilGitTest {
         for (@SuppressWarnings("unused") RevCommit ignored : log) {
             count++;
         }
-        assertEquals("Should have 3 commits (initial + add + update)", 3, count);
+        assertEquals(3, count, "Should have 3 commits (initial + add + update)");
     }
 
     // ---- gitPullLocal ----
@@ -620,7 +618,7 @@ public class AppDevUtilGitTest {
         // gitPullLocal catches all exceptions internally, so verify by checking the file
         AppDevUtil.gitPullLocal(appDef, workGit, workDir);
 
-        assertTrue("data.json should be pulled from local remote", new File(workDir, "data.json").exists());
+        assertTrue(new File(workDir, "data.json").exists(), "data.json should be pulled from local remote");
         String content = FileUtils.readFileToString(new File(workDir, "data.json"), "UTF-8");
         assertEquals("{\"v\":1}", content);
 
@@ -698,7 +696,7 @@ public class AppDevUtilGitTest {
         }
 
         // Verify pulled file arrived
-        assertTrue("pulled.json should exist after pull", new File(workDir, "pulled.json").exists());
+        assertTrue(new File(workDir, "pulled.json").exists(), "pulled.json should exist after pull");
 
         // Verify commit was created with the staged file
         Iterable<RevCommit> log = workGit.log().setMaxCount(1).call();
@@ -731,30 +729,29 @@ public class AppDevUtilGitTest {
 
             Map<String, GitCommitHelper> result = AppDevUtil.fileInitCommit(appDef, "init commit");
 
-            assertNotNull("Should return a non-null commit map", result);
-            assertTrue("Map should contain entry for app id", result.containsKey("myapp"));
+            assertNotNull(result, "Should return a non-null commit map");
+            assertTrue(result.containsKey("myapp"), "Map should contain entry for app id");
 
             GitCommitHelper helper = result.get("myapp");
-            assertNotNull("GitCommitHelper should not be null", helper);
+            assertNotNull(helper, "GitCommitHelper should not be null");
             
             AppDevUtil.initGitCommitHelper(helper);
             
-            assertNotNull("Local git should be set", helper.getLocalGit());
-            assertNotNull("Working git should be set", helper.getGit());
-            assertNotNull("Working dir should be set", helper.getWorkingDir());
-            assertEquals("Commit message should be set", "init commit" + ". \n", helper.getCommitMessage());
+            assertNotNull(helper.getLocalGit(), "Local git should be set");
+            assertNotNull(helper.getGit(), "Working git should be set");
+            assertNotNull(helper.getWorkingDir(), "Working dir should be set");
+            assertEquals("init commit" + ". \n", helper.getCommitMessage(), "Commit message should be set");
 
             // Verify local repo was created at expected path: appDevBase/app_src/myapp/myapp_1
             File expectedLocalDir = new File(appDevBase, "app_src" + File.separator + "myapp" + File.separator + "myapp_1");
-            assertTrue("Local repo directory should exist", expectedLocalDir.exists());
-            assertTrue("Local repo should have .git", new File(expectedLocalDir, ".git").exists());
+            assertTrue(expectedLocalDir.exists(), "Local repo directory should exist");
+            assertTrue(new File(expectedLocalDir, ".git").exists(), "Local repo should have .git");
 
             // Verify working dir was created under appDevBase/app_src/myapp/
             File workingDir = helper.getWorkingDir();
-            assertTrue("Working dir should exist", workingDir.exists());
-            assertTrue("Working dir should have .git", new File(workingDir, ".git").exists());
-            assertTrue("Working dir should be under app_src/myapp/",
-                    workingDir.getAbsolutePath().contains("myapp"));
+            assertTrue(workingDir.exists(), "Working dir should exist");
+            assertTrue(new File(workingDir, ".git").exists(), "Working dir should have .git");
+            assertTrue(workingDir.getAbsolutePath().contains("myapp"), "Working dir should be under app_src/myapp/");
 
             // Clean up git handles
             helper.getLocalGit().close();
@@ -799,7 +796,7 @@ public class AppDevUtilGitTest {
             // The working dir should have the file fetched from local repo
             File workingDir = helper.getWorkingDir();
             File fetchedFile = new File(workingDir, "form.json");
-            assertTrue("Working dir should have form.json fetched from local repo", fetchedFile.exists());
+            assertTrue(fetchedFile.exists(), "Working dir should have form.json fetched from local repo");
             assertEquals("{\"id\":\"f1\"}", FileUtils.readFileToString(fetchedFile, "UTF-8"));
 
             helper.getLocalGit().close();
@@ -865,11 +862,10 @@ public class AppDevUtilGitTest {
             File workingDir = helper.getWorkingDir();
 
             // All files from all 4 commits should be present in the working dir
-            assertTrue("form.json should exist", new File(workingDir, "form.json").exists());
-            assertTrue("list.json should exist", new File(workingDir, "list.json").exists());
-            assertTrue("appDefinition.xml should exist", new File(workingDir, "appDefinition.xml").exists());
-            assertTrue("processes/package.xpdl should exist",
-                    new File(workingDir, "processes" + File.separator + "package.xpdl").exists());
+            assertTrue(new File(workingDir, "form.json").exists(), "form.json should exist");
+            assertTrue(new File(workingDir, "list.json").exists(), "list.json should exist");
+            assertTrue(new File(workingDir, "appDefinition.xml").exists(), "appDefinition.xml should exist");
+            assertTrue(new File(workingDir, "processes" + File.separator + "package.xpdl").exists(), "processes/package.xpdl should exist");
 
             // Files should have the latest content (form.json was updated in commit 3)
             assertEquals("{\"id\":\"form1\",\"updated\":true}",
@@ -887,7 +883,7 @@ public class AppDevUtilGitTest {
             for (@SuppressWarnings("unused") RevCommit ignored : workGit.log().call()) {
                 commitCount++;
             }
-            assertEquals("Shallow fetch should result in only 1 commit in working dir", 1, commitCount);
+            assertEquals(1, commitCount, "Shallow fetch should result in only 1 commit in working dir");
 
             helper.getLocalGit().close();
             helper.getGit().close();
@@ -940,13 +936,13 @@ public class AppDevUtilGitTest {
             Git localGit = helper.getLocalGit();
 
             // Verify shallow fetch: working dir has all files but only 1 commit
-            assertTrue("form.json should be fetched", new File(workingDir, "form.json").exists());
-            assertTrue("list.json should be fetched", new File(workingDir, "list.json").exists());
+            assertTrue(new File(workingDir, "form.json").exists(), "form.json should be fetched");
+            assertTrue(new File(workingDir, "list.json").exists(), "list.json should be fetched");
             int initialCommitCount = 0;
             for (@SuppressWarnings("unused") RevCommit ignored : workGit.log().call()) {
                 initialCommitCount++;
             }
-            assertEquals("Working dir should have 1 commit (shallow)", 1, initialCommitCount);
+            assertEquals(1, initialCommitCount, "Working dir should have 1 commit (shallow)");
 
             // Step 2: Add a new file in working dir and commit (commit D)
             FileUtils.writeStringToFile(new File(workingDir, "userview.json"), "{\"id\":\"uv1\"}", "UTF-8");
@@ -976,21 +972,16 @@ public class AppDevUtilGitTest {
             for (@SuppressWarnings("unused") RevCommit ignored : workGit.log().call()) {
                 workingDirCommitCount++;
             }
-            assertEquals("Working dir should have 4 commits (shallow B + D + fetched E + merge), not full history",
-                    4, workingDirCommitCount);
+            assertEquals(4, workingDirCommitCount, "Working dir should have 4 commits (shallow B + D + fetched E + merge), not full history");
 
             // Step 7: Verify local repo has ALL files merged
             // gitPushLocal checks out myapp_1 on local repo at the end
             AppDevUtil.gitCheckout(localGit, "myapp_1");
 
-            assertTrue("Local repo should have form.json (original)",
-                    new File(localRepoDir, "form.json").exists());
-            assertTrue("Local repo should have list.json (original)",
-                    new File(localRepoDir, "list.json").exists());
-            assertTrue("Local repo should have userview.json (pushed from working dir)",
-                    new File(localRepoDir, "userview.json").exists());
-            assertTrue("Local repo should have datalist.json (committed directly to local)",
-                    new File(localRepoDir, "datalist.json").exists());
+            assertTrue(new File(localRepoDir, "form.json").exists(), "Local repo should have form.json (original)");
+            assertTrue(new File(localRepoDir, "list.json").exists(), "Local repo should have list.json (original)");
+            assertTrue(new File(localRepoDir, "userview.json").exists(), "Local repo should have userview.json (pushed from working dir)");
+            assertTrue(new File(localRepoDir, "datalist.json").exists(), "Local repo should have datalist.json (committed directly to local)");
 
             // Verify content correctness
             assertEquals("{\"id\":\"form1\"}", FileUtils.readFileToString(new File(localRepoDir, "form.json"), "UTF-8"));
@@ -1050,14 +1041,13 @@ public class AppDevUtilGitTest {
 
             // All files should be present in the working dir
             for (int i = 0; i < 20; i++) {
-                assertTrue("file" + i + ".json should exist", new File(workingDir, "file" + i + ".json").exists());
+                assertTrue(new File(workingDir, "file" + i + ".json").exists(), "file" + i + ".json should exist");
             }
 
             // Working dir .git should be smaller than local repo .git due to shallow fetch (depth=1)
             long workingDirGitSize = FileUtils.sizeOfDirectory(new File(workingDir, ".git"));
-            assertTrue("Working dir .git (" + workingDirGitSize + " bytes) should be smaller than local repo .git ("
-                            + localRepoGitSize + " bytes) due to shallow fetch",
-                    workingDirGitSize < localRepoGitSize);
+            assertTrue(workingDirGitSize < localRepoGitSize, "Working dir .git (" + workingDirGitSize + " bytes) should be smaller than local repo .git ("
+                            + localRepoGitSize + " bytes) due to shallow fetch");
 
             helper.getLocalGit().close();
             helper.getGit().close();
@@ -1100,10 +1090,9 @@ public class AppDevUtilGitTest {
 
             Date result = AppDevUtil.dirLastModified(appDef);
 
-            assertNotNull("Should return a date", result);
+            assertNotNull(result, "Should return a date");
             // The method truncates milliseconds, so compare at second granularity
-            assertEquals("Should match latest tracked file's modification time (seconds)",
-                    expectedMillis / 1000, result.getTime() / 1000);
+            assertEquals(expectedMillis / 1000, result.getTime() / 1000, "Should match latest tracked file's modification time (seconds)");
         } finally {
             FileUtils.deleteDirectory(dirForScan);
         }
@@ -1132,7 +1121,7 @@ public class AppDevUtilGitTest {
 
             Date result = AppDevUtil.dirLastModified(appDef);
 
-            assertNull("Should return null when no tracked files exist", result);
+            assertNull(result, "Should return null when no tracked files exist");
         } finally {
             FileUtils.deleteDirectory(dirForScan);
         }
@@ -1157,7 +1146,7 @@ public class AppDevUtilGitTest {
 
             Date result = AppDevUtil.dirLastModified(appDef);
 
-            assertNull("Empty directory should return null", result);
+            assertNull(result, "Empty directory should return null");
         } finally {
             FileUtils.deleteDirectory(emptyDir);
         }
@@ -1180,7 +1169,7 @@ public class AppDevUtilGitTest {
 
             Date result = AppDevUtil.dirLastModified(appDef);
 
-            assertNull("Null directory should return null", result);
+            assertNull(result, "Null directory should return null");
         } finally {
             // nothing to clean
         }

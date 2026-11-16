@@ -4,17 +4,19 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import javax.cache.Cache;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Property;
 import org.hibernate.SessionFactory;
@@ -35,8 +37,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
-import static org.junit.Assert.assertNotEquals;
-import org.junit.BeforeClass;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import org.junit.jupiter.api.BeforeAll;
 import static org.mockito.Mockito.*;
 
 
@@ -49,7 +51,7 @@ public class FormDataDaoImplTest {
     private static Method getIndexNameMethod;
     private static int maxIndexNameLength;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         MockitoAnnotations.openMocks(this);
         dao = spy(new FormDataDaoImpl());
@@ -61,10 +63,10 @@ public class FormDataDaoImplTest {
         String input = "SELECT e.customProperties.class, e.customProperties.null, e.customProperties.true, e.customProperties.false FROM app_fd_test e";
         String result = dao.processQuery(input);
 
-        assertTrue("Should add t__ prefix to reserved keyword 'class'", result.contains("e.customProperties.t__class"));
-        assertTrue("Should add t__ prefix to reserved keyword 'null'", result.contains("e.customProperties.t__null"));
-        assertTrue("Should add t__ prefix to reserved keyword 'true'", result.contains("e.customProperties.t__true"));
-        assertTrue("Should add t__ prefix to reserved keyword 'false'", result.contains("e.customProperties.t__false "));
+        assertTrue(result.contains("e.customProperties.t__class"), "Should add t__ prefix to reserved keyword 'class'");
+        assertTrue(result.contains("e.customProperties.t__null"), "Should add t__ prefix to reserved keyword 'null'");
+        assertTrue(result.contains("e.customProperties.t__true"), "Should add t__ prefix to reserved keyword 'true'");
+        assertTrue(result.contains("e.customProperties.t__false "), "Should add t__ prefix to reserved keyword 'false'");
     }
 
     @Test
@@ -73,10 +75,10 @@ public class FormDataDaoImplTest {
         String input = "SELECT e.customProperties.CLASS, e.customProperties.NULL, e.customProperties.TRUE, e.customProperties.FALSE FROM app_fd_test e";
         String result = dao.processQuery(input);
 
-        assertTrue("Should add t__ prefix to reserved keyword 'CLASS'", result.contains("e.customProperties.t__CLASS"));
-        assertTrue("Should add t__ prefix to reserved keyword 'NULL'", result.contains("e.customProperties.t__NULL"));
-        assertTrue("Should add t__ prefix to reserved keyword 'TRUE'", result.contains("e.customProperties.t__TRUE"));
-        assertTrue("Should add t__ prefix to reserved keyword 'FALSE'", result.contains("e.customProperties.t__FALSE"));
+        assertTrue(result.contains("e.customProperties.t__CLASS"), "Should add t__ prefix to reserved keyword 'CLASS'");
+        assertTrue(result.contains("e.customProperties.t__NULL"), "Should add t__ prefix to reserved keyword 'NULL'");
+        assertTrue(result.contains("e.customProperties.t__TRUE"), "Should add t__ prefix to reserved keyword 'TRUE'");
+        assertTrue(result.contains("e.customProperties.t__FALSE"), "Should add t__ prefix to reserved keyword 'FALSE'");
     }
 
     @Test
@@ -85,8 +87,7 @@ public class FormDataDaoImplTest {
         String input = "SELECT e.customProperties.123field FROM app_fd_test e";
         String result = dao.processQuery(input);
 
-        assertEquals("Should add t__ prefix to digit-prefixed field",
-                "SELECT e.customProperties.t__123field FROM app_fd_test e", result);
+        assertEquals("SELECT e.customProperties.t__123field FROM app_fd_test e", result, "Should add t__ prefix to digit-prefixed field");
     }
 
     @Test
@@ -195,7 +196,10 @@ public class FormDataDaoImplTest {
     }
 
     private PersistentClass createMockPersistentClass(String... fieldNames) {
-        PersistentClass mockPC = mock(PersistentClass.class);
+        // PersistentClass is a sealed abstract class in Hibernate 7 and cannot be mocked directly.
+        // Mock its concrete (final) permitted subclass RootClass instead - the inline mock maker
+        // handles final classes, and getProperty(...) is inherited from PersistentClass.
+        PersistentClass mockPC = mock(RootClass.class);
         Property mockCustomProp = mock(Property.class);
         Component mockComponent = mock(Component.class);
 
@@ -290,8 +294,8 @@ public class FormDataDaoImplTest {
         SessionFactory result = dao.findSessionFactory("t2085", "app_fd_t2085", null, FormDataDaoImpl.ACTION_TYPE_LOAD);
 
         verify(staleSf).close();
-        assertEquals("an unresolvable PersistentClass must force the cached SessionFactory to be "
-                + "rebuilt rather than silently reused unverified", rebuiltSf, result);
+        assertEquals(rebuiltSf, result, "an unresolvable PersistentClass must force the cached SessionFactory to be "
+                + "rebuilt rather than silently reused unverified");
     }
 
     /** The ordinary "brand-new entity" first load: no cached sf yet, no mapping file yet either — must not be treated as the unverifiable-stale case above. */
@@ -370,7 +374,8 @@ public class FormDataDaoImplTest {
      * pause exactly between the {@code exists()} check and {@code addFile()}, so the test can delete
      * the file in that exact window on every run.</p>
      */
-    @Test(timeout = 15000)
+    @Test
+    @Timeout(value = 15, unit = TimeUnit.SECONDS)
     public void findSessionFactory_fallsBackToRebuild_whenMappingFileDeletedBetweenExistsCheckAndRead() throws Exception {
         final java.io.File dir = java.nio.file.Files.createTempDirectory("form-dao-race-2085").toFile();
         final String entityName = "app_fd_racetest2085";
@@ -422,7 +427,7 @@ public class FormDataDaoImplTest {
                 // own try/catch is meant to cover, deterministically instead of by luck.
                 reachedCreateMetadataSources.countDown();
                 try {
-                    assertTrue("test never deleted the file", fileDeleted.await(10, TimeUnit.SECONDS));
+                    assertTrue(fileDeleted.await(10, TimeUnit.SECONDS), "test never deleted the file");
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -452,11 +457,11 @@ public class FormDataDaoImplTest {
         worker.setDaemon(true);
         worker.start();
 
-        assertTrue("worker never reached createMetadataSources()",
-                reachedCreateMetadataSources.await(10, TimeUnit.SECONDS));
+        assertTrue(reachedCreateMetadataSources.await(10, TimeUnit.SECONDS),
+                "worker never reached createMetadataSources()");
         // The exact race: delete the file AFTER exists() returned true but BEFORE addFile() (which
         // createMetadataSources() is currently blocking ahead of) actually opens it.
-        assertTrue("setup: file must have existed to delete", mappingFile.delete());
+        assertTrue(mappingFile.delete(), "setup: file must have existed to delete");
         fileDeleted.countDown();
         worker.join(10000);
 
@@ -466,8 +471,8 @@ public class FormDataDaoImplTest {
                     + "rebuilding, exactly like the already-handled missing-file-from-the-start case",
                     failure.get());
         }
-        assertEquals("must fall back to the guarded rebuild once the disk read is unresolvable",
-                rebuiltSf, result.get());
+        assertEquals(rebuiltSf, result.get(),
+                "must fall back to the guarded rebuild once the disk read is unresolvable");
         verify(staleSf).close();
     }
 
@@ -483,7 +488,8 @@ public class FormDataDaoImplTest {
      * complete (deleting the file) only once the holder releases it - proven with a latch rather
      * than a raw sleep-and-hope, so the assertion is evidence-based.</p>
      */
-    @Test(timeout = 15000)
+    @Test
+    @Timeout(value = 15, unit = TimeUnit.SECONDS)
     public void clearFormTableCache_waitsForInFlightMappingRebuild_beforeDeletingTheMappingFile() throws Exception {
         final java.io.File dir = java.nio.file.Files.createTempDirectory("form-dao-race-2085b").toFile();
         final String unprefixed = "racetest2085b";
@@ -536,7 +542,7 @@ public class FormDataDaoImplTest {
         });
         holder.setDaemon(true);
         holder.start();
-        assertTrue("holder never acquired the MAP: lock", holderHasLock.await(10, TimeUnit.SECONDS));
+        assertTrue(holderHasLock.await(10, TimeUnit.SECONDS), "holder never acquired the MAP: lock");
 
         Thread worker = new Thread(() -> {
             try {
@@ -553,19 +559,20 @@ public class FormDataDaoImplTest {
         // While the holder still has the lock, clearFormTableCache must NOT have finished (in
         // particular, must not yet have deleted the file) - a bounded, evidence-based check, not a
         // raw sleep-and-hope.
-        assertFalse("clearFormTableCache must wait for the in-flight rebuild's lock, not delete "
-                + "underneath it", workerDone.await(300, TimeUnit.MILLISECONDS));
-        assertTrue("file must still exist while the rebuild holder has the lock", mappingFile.exists());
+        assertFalse(workerDone.await(300, TimeUnit.MILLISECONDS),
+                "clearFormTableCache must wait for the in-flight rebuild's lock, not delete "
+                + "underneath it");
+        assertTrue(mappingFile.exists(), "file must still exist while the rebuild holder has the lock");
 
         releaseHolder.countDown();
-        assertTrue("clearFormTableCache never completed after the lock was released",
-                workerDone.await(10, TimeUnit.SECONDS));
+        assertTrue(workerDone.await(10, TimeUnit.SECONDS),
+                "clearFormTableCache never completed after the lock was released");
 
         if (failure.get() != null) {
             throw new AssertionError("clearFormTableCache threw", failure.get());
         }
-        assertFalse("file must be deleted once clearFormTableCache finally acquires the lock",
-                mappingFile.exists());
+        assertFalse(mappingFile.exists(),
+                "file must be deleted once clearFormTableCache finally acquires the lock");
     }
 
     /**
@@ -621,13 +628,14 @@ public class FormDataDaoImplTest {
             dao.createJoinSessionFactory(new String[]{presentEntity, missingEntity});
             fail("must throw when a joined entity's mapping file cannot be read");
         } catch (HibernateException e) {
-            assertFalse("must not leak the raw internal Hibernate exception type through the DAO's "
-                    + "own abstraction boundary", e instanceof org.hibernate.boot.MappingException);
-            assertTrue("message must name the affected entity: " + e.getMessage(),
-                    e.getMessage().contains(missingEntity));
-            assertTrue("message must say this is retriable, matching this file's own established "
-                    + "wording for other known-transient races: " + e.getMessage(),
-                    e.getMessage().contains("Retry the request"));
+            assertFalse(e instanceof org.hibernate.boot.MappingException,
+                    "must not leak the raw internal Hibernate exception type through the DAO's "
+                    + "own abstraction boundary");
+            assertTrue(e.getMessage().contains(missingEntity),
+                    "message must name the affected entity: " + e.getMessage());
+            assertTrue(e.getMessage().contains("Retry the request"),
+                    "message must say this is retriable, matching this file's own established "
+                    + "wording for other known-transient races: " + e.getMessage());
         }
     }
 
@@ -666,7 +674,7 @@ public class FormDataDaoImplTest {
                 "id", "dateCreated", "dateModified", "createdBy", "createdByName",
                 "modifiedBy", "modifiedByName", "title"));
 
-        assertEquals("only the non-predefined column may survive: " + result, 1, result.size());
+        assertEquals(1, result.size(), "only the non-predefined column may survive: " + result);
         assertTrue(result.contains("title"));
     }
 
@@ -674,7 +682,7 @@ public class FormDataDaoImplTest {
     public void getFormRowColumnNames_rejectsNamesThatCannotBeColumns() {
         Collection<String> result = dao.getFormRowColumnNames(rowSet("ok_name-1", "bad name", "bad;name", ""));
 
-        assertEquals("only the pattern-valid name may survive: " + result, 1, result.size());
+        assertEquals(1, result.size(), "only the pattern-valid name may survive: " + result);
         assertTrue(result.contains("ok_name-1"));
     }
 
@@ -682,7 +690,7 @@ public class FormDataDaoImplTest {
     public void getFormRowColumnNames_collapsesCaseOnlyDuplicates() {
         Collection<String> result = dao.getFormRowColumnNames(rowSet("Title", "title"));
 
-        assertEquals("a case-only duplicate must not produce two columns: " + result, 1, result.size());
+        assertEquals(1, result.size(), "a case-only duplicate must not produce two columns: " + result);
     }
 
     /** A {@code c_}-prefixed key is the stored spelling of a column already present unprefixed. */
@@ -690,7 +698,7 @@ public class FormDataDaoImplTest {
     public void getFormRowColumnNames_skipsThePrefixedShadowOfAPresentColumn() {
         Collection<String> result = dao.getFormRowColumnNames(rowSet("title", "c_title"));
 
-        assertEquals("the c_ shadow must not become a second column: " + result, 1, result.size());
+        assertEquals(1, result.size(), "the c_ shadow must not become a second column: " + result);
         assertTrue(result.contains("title"));
     }
 
@@ -705,7 +713,7 @@ public class FormDataDaoImplTest {
     }
     
 
-    @BeforeClass
+    @BeforeAll
     public static void setUpClass() throws Exception {
         getIndexNameMethod = FormDataDaoImpl.class.getDeclaredMethod("getIndexName", String.class, String.class);
         getIndexNameMethod.setAccessible(true);
@@ -827,11 +835,11 @@ public class FormDataDaoImplTest {
             Field field = FormDataDaoImpl.class.getDeclaredField(fieldName);
             field.setAccessible(true);
             Object wired = field.get(dao);
-            assertTrue(fieldName + " must be wrapped in net.sf.ehcache.Cache so "
-                            + "MultiTenantPluginAspect's guards can see it",
-                    wired instanceof net.sf.ehcache.Cache);
-            assertTrue(fieldName + " must be registered read-sensitive with ManagedCacheRegistry",
-                    org.joget.commons.util.ManagedCacheRegistry.isReadSensitive(wired));
+            assertTrue(wired instanceof net.sf.ehcache.Cache,
+                    fieldName + " must be wrapped in net.sf.ehcache.Cache so "
+                            + "MultiTenantPluginAspect's guards can see it");
+            assertTrue(org.joget.commons.util.ManagedCacheRegistry.isReadSensitive(wired),
+                    fieldName + " must be registered read-sensitive with ManagedCacheRegistry");
         }
     }
 

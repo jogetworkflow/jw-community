@@ -88,8 +88,7 @@ public class LocalLocaleResolver extends SessionLocaleResolver implements Locale
                     }
             };
     }
-        
-    @Override
+
     protected TimeZone determineDefaultTimeZone(HttpServletRequest request) {
         TimeZone timezone = null;
         TimeZone cachedTimeZone = null;
@@ -181,9 +180,8 @@ public class LocalLocaleResolver extends SessionLocaleResolver implements Locale
 
         return timezone;
     }
-            
-    @Override
-    protected Locale determineDefaultLocale(HttpServletRequest request){
+
+    protected Locale determineDefaultLocale(HttpServletRequest request) {
         Locale locale = null;
         Locale cachedLocale = null;
         if (request != null) {
@@ -273,7 +271,7 @@ public class LocalLocaleResolver extends SessionLocaleResolver implements Locale
 
         return locale;
     }
-    
+
     @Override
     public Locale resolveLocale(HttpServletRequest request) {
         Locale locale = null;

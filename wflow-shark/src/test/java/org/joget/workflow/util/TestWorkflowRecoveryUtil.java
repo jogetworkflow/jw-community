@@ -6,9 +6,9 @@ import org.joget.commons.util.HostManager;
 import org.joget.commons.util.ServerUtil;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.shark.model.dao.SharkWorkflowAssignmentDaoImpl;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Covers the recovery identity and timing knobs, which is where a misconfiguration turns into either a
@@ -24,7 +24,7 @@ import org.junit.Test;
  */
 public class TestWorkflowRecoveryUtil {
 
-    @After
+    @AfterEach
     public void tearDown() {
         WorkflowActivityHeartbeatManager.shutdown();
         WorkflowActivityHeartbeatManager.resetAfterShutdown();
@@ -48,10 +48,10 @@ public class TestWorkflowRecoveryUtil {
         WorkflowRecoveryUtil.recordCompletedScan("scanTrackA", t0 + 1000);
         WorkflowRecoveryUtil.recordCompletedScan("scanTrackA", t0 + 10);
 
-        Assert.assertTrue(WorkflowRecoveryUtil.hasCompletedScanSince("scanTrackA", t0 + 1000));
-        Assert.assertFalse(WorkflowRecoveryUtil.hasCompletedScanSince("scanTrackA", t0 + 1001));
-        Assert.assertFalse("profiles must not share completion state",
-                WorkflowRecoveryUtil.hasCompletedScanSince("scanTrackB", t0));
+        Assertions.assertTrue(WorkflowRecoveryUtil.hasCompletedScanSince("scanTrackA", t0 + 1000));
+        Assertions.assertFalse(WorkflowRecoveryUtil.hasCompletedScanSince("scanTrackA", t0 + 1001));
+        Assertions.assertFalse(WorkflowRecoveryUtil.hasCompletedScanSince("scanTrackB", t0),
+                "profiles must not share completion state");
     }
 
     /**
@@ -61,8 +61,8 @@ public class TestWorkflowRecoveryUtil {
      */
     @Test
     public void testDefaultRecoveryTiming() {
-        Assert.assertEquals(900000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
-        Assert.assertEquals(60000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
+        Assertions.assertEquals(900000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
+        Assertions.assertEquals(60000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
     }
 
     /** A configured pair well inside the clamp is taken as given. */
@@ -71,8 +71,8 @@ public class TestWorkflowRecoveryUtil {
         System.setProperty(WorkflowRecoveryUtil.STALE_TIMEOUT_SYSTEM_PROPERTY, "300");
         System.setProperty(WorkflowRecoveryUtil.HEARTBEAT_INTERVAL_SYSTEM_PROPERTY, "30");
 
-        Assert.assertEquals(300000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
-        Assert.assertEquals(30000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
+        Assertions.assertEquals(300000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
+        Assertions.assertEquals(30000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
     }
 
     /**
@@ -85,8 +85,8 @@ public class TestWorkflowRecoveryUtil {
         System.setProperty(WorkflowRecoveryUtil.STALE_TIMEOUT_SYSTEM_PROPERTY, "120");
         System.setProperty(WorkflowRecoveryUtil.HEARTBEAT_INTERVAL_SYSTEM_PROPERTY, "120");
 
-        Assert.assertEquals(120000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
-        Assert.assertEquals(40000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
+        Assertions.assertEquals(120000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
+        Assertions.assertEquals(40000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
     }
 
     /**
@@ -98,8 +98,8 @@ public class TestWorkflowRecoveryUtil {
         System.setProperty(WorkflowRecoveryUtil.STALE_TIMEOUT_SYSTEM_PROPERTY, "120");
         System.setProperty(WorkflowRecoveryUtil.HEARTBEAT_INTERVAL_SYSTEM_PROPERTY, "300");
 
-        Assert.assertEquals(120000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
-        Assert.assertEquals(40000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
+        Assertions.assertEquals(120000L, WorkflowRecoveryUtil.getStaleTimeoutMillis());
+        Assertions.assertEquals(40000L, WorkflowRecoveryUtil.getHeartbeatIntervalMillis());
     }
 
     /**
@@ -114,9 +114,9 @@ public class TestWorkflowRecoveryUtil {
             System.setProperty(WorkflowRecoveryUtil.HEARTBEAT_INTERVAL_SYSTEM_PROPERTY, staleTimeout);
 
             long interval = WorkflowRecoveryUtil.getHeartbeatIntervalMillis();
-            Assert.assertTrue("heartbeat interval " + interval + "ms leaves too little margin inside a "
-                    + staleTimeout + "s stale window",
-                    interval * WorkflowRecoveryUtil.HEARTBEATS_PER_STALE_TIMEOUT <= WorkflowRecoveryUtil.getStaleTimeoutMillis());
+            Assertions.assertTrue(interval * WorkflowRecoveryUtil.HEARTBEATS_PER_STALE_TIMEOUT <= WorkflowRecoveryUtil.getStaleTimeoutMillis(),
+                    "heartbeat interval " + interval + "ms leaves too little margin inside a "
+                    + staleTimeout + "s stale window");
         }
     }
 
@@ -126,10 +126,10 @@ public class TestWorkflowRecoveryUtil {
      */
     @Test
     public void testDefaultRecoveryIntervalFollowsStaleTimeout() {
-        Assert.assertEquals(900000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(900000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
 
         System.setProperty(WorkflowRecoveryUtil.STALE_TIMEOUT_SYSTEM_PROPERTY, "300");
-        Assert.assertEquals(300000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(300000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
     }
 
     /**
@@ -141,7 +141,7 @@ public class TestWorkflowRecoveryUtil {
         System.setProperty(WorkflowRecoveryUtil.STALE_TIMEOUT_SYSTEM_PROPERTY, "900");
         System.setProperty(WorkflowRecoveryUtil.RECOVERY_INTERVAL_SYSTEM_PROPERTY, "120");
 
-        Assert.assertEquals(120000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(120000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
     }
 
     /** A very short interval is floored, so a stray configuration cannot turn recovery into a hot loop. */
@@ -149,7 +149,7 @@ public class TestWorkflowRecoveryUtil {
     public void testRecoveryIntervalIsClampedToMinimum() {
         System.setProperty(WorkflowRecoveryUtil.RECOVERY_INTERVAL_SYSTEM_PROPERTY, "5");
 
-        Assert.assertEquals(WorkflowRecoveryUtil.MIN_RECOVERY_INTERVAL_SECONDS * 1000, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(WorkflowRecoveryUtil.MIN_RECOVERY_INTERVAL_SECONDS * 1000, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
     }
 
     /**
@@ -160,7 +160,7 @@ public class TestWorkflowRecoveryUtil {
     public void testUnparseableRecoveryIntervalFallsBackToDefault() {
         System.setProperty(WorkflowRecoveryUtil.RECOVERY_INTERVAL_SYSTEM_PROPERTY, "not-a-number");
 
-        Assert.assertEquals(900000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(900000L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
     }
 
     /**
@@ -170,10 +170,10 @@ public class TestWorkflowRecoveryUtil {
     @Test
     public void testPeriodicRecoveryCanBeSwitchedOff() {
         System.setProperty(WorkflowRecoveryUtil.RECOVERY_INTERVAL_SYSTEM_PROPERTY, "0");
-        Assert.assertEquals(0L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(0L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
 
         System.setProperty(WorkflowRecoveryUtil.RECOVERY_INTERVAL_SYSTEM_PROPERTY, "-1");
-        Assert.assertEquals(0L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
+        Assertions.assertEquals(0L, WorkflowRecoveryUtil.getRecoveryIntervalMillis());
     }
 
     /** A configured node name remains visible, but every JVM incarnation gets a fencing suffix. */
@@ -184,10 +184,10 @@ public class TestWorkflowRecoveryUtil {
 
         String first = WorkflowRecoveryUtil.buildOwnerId();
         String second = WorkflowRecoveryUtil.buildOwnerId();
-        Assert.assertTrue(first.startsWith("node-a-"));
-        Assert.assertTrue(second.startsWith("node-a-"));
-        Assert.assertNotEquals("two live JVM incarnations must not share a configured owner id",
-                first, second);
+        Assertions.assertTrue(first.startsWith("node-a-"));
+        Assertions.assertTrue(second.startsWith("node-a-"));
+        Assertions.assertNotEquals(first,
+                second, "two live JVM incarnations must not share a configured owner id");
     }
 
     /**
@@ -200,11 +200,11 @@ public class TestWorkflowRecoveryUtil {
     public void testBuildOwnerIdIsNeverBlankWithoutServerName() {
         System.clearProperty(ServerUtil.SYSTEM_PROPERTY_NODE_NAME);
         resetServerNameCache();
-        Assert.assertEquals("", ServerUtil.getServerName());
+        Assertions.assertEquals("", ServerUtil.getServerName());
 
         String ownerId = WorkflowRecoveryUtil.buildOwnerId();
-        Assert.assertNotNull(ownerId);
-        Assert.assertFalse("owner id must not be blank when wflow.name is unset", ownerId.trim().isEmpty());
+        Assertions.assertNotNull(ownerId);
+        Assertions.assertFalse(ownerId.trim().isEmpty(), "owner id must not be blank when wflow.name is unset");
     }
 
     /**
@@ -217,8 +217,8 @@ public class TestWorkflowRecoveryUtil {
         System.clearProperty(ServerUtil.SYSTEM_PROPERTY_NODE_NAME);
         resetServerNameCache();
 
-        Assert.assertNotEquals("two unnamed nodes must not share a recovery owner id",
-                WorkflowRecoveryUtil.buildOwnerId(), WorkflowRecoveryUtil.buildOwnerId());
+        Assertions.assertNotEquals(WorkflowRecoveryUtil.buildOwnerId(),
+                WorkflowRecoveryUtil.buildOwnerId(), "two unnamed nodes must not share a recovery owner id");
     }
 
     /**
@@ -227,10 +227,10 @@ public class TestWorkflowRecoveryUtil {
      */
     @Test
     public void testGetOwnerIdIsStableWithinThisJvm() {
-        Assert.assertEquals(WorkflowRecoveryUtil.getOwnerId(), WorkflowRecoveryUtil.getOwnerId());
-        Assert.assertFalse(WorkflowRecoveryUtil.getOwnerId().trim().isEmpty());
-        Assert.assertTrue("owner id must fit the database column",
-                WorkflowRecoveryUtil.getOwnerId().length() <= 255);
+        Assertions.assertEquals(WorkflowRecoveryUtil.getOwnerId(), WorkflowRecoveryUtil.getOwnerId());
+        Assertions.assertFalse(WorkflowRecoveryUtil.getOwnerId().trim().isEmpty());
+        Assertions.assertTrue(WorkflowRecoveryUtil.getOwnerId().length() <= 255,
+                "owner id must fit the database column");
     }
 
     /**
@@ -240,7 +240,7 @@ public class TestWorkflowRecoveryUtil {
      */
     @Test
     public void testLegacyGetStuckToolsMethodRemainsAvailable() throws Exception {
-        Assert.assertNotNull(WorkflowAssignmentDao.class.getMethod("getStuckTools"));
+        Assertions.assertNotNull(WorkflowAssignmentDao.class.getMethod("getStuckTools"));
     }
 
     /**
@@ -257,7 +257,7 @@ public class TestWorkflowRecoveryUtil {
         WorkflowActivityHeartbeatManager.Registration registration = WorkflowActivityHeartbeatManager.register(
                 new SharkWorkflowAssignmentDaoImpl(), activityId, "owner", 60000);
         Map<?, ?> tickers = getHeartbeatTickers();
-        Assert.assertTrue(tickers.containsKey(profile));
+        Assertions.assertTrue(tickers.containsKey(profile));
 
         WorkflowActivityHeartbeatManager.unregister(registration);
         long timeout = System.currentTimeMillis() + 3000;
@@ -265,7 +265,7 @@ public class TestWorkflowRecoveryUtil {
             Thread.sleep(50);
         }
 
-        Assert.assertFalse("Ticker should stop and be evicted after its last activity unregisters", tickers.containsKey(profile));
+        Assertions.assertFalse(tickers.containsKey(profile), "Ticker should stop and be evicted after its last activity unregisters");
     }
 
     /**
@@ -282,17 +282,17 @@ public class TestWorkflowRecoveryUtil {
         WorkflowActivityHeartbeatManager.register(new SharkWorkflowAssignmentDaoImpl(), activityId, "owner", 60000);
         Map<?, ?> tickers = getHeartbeatTickers();
         Object ticker = tickers.get(profile);
-        Assert.assertNotNull(ticker);
+        Assertions.assertNotNull(ticker);
 
         Thread tickerThread = (Thread) getField(ticker, "thread");
         Map<?, ?> entries = (Map<?, ?>) getField(ticker, "entries");
-        Assert.assertTrue(entries.containsKey(activityId));
+        Assertions.assertTrue(entries.containsKey(activityId));
 
         WorkflowActivityHeartbeatManager.shutdown();
 
-        Assert.assertFalse("Shutdown should evict every profile ticker", tickers.containsKey(profile));
-        Assert.assertTrue("Shutdown should release retained DAO/activity entries", entries.isEmpty());
-        Assert.assertFalse("Shutdown should interrupt and join the ticker thread", tickerThread.isAlive());
+        Assertions.assertFalse(tickers.containsKey(profile), "Shutdown should evict every profile ticker");
+        Assertions.assertTrue(entries.isEmpty(), "Shutdown should release retained DAO/activity entries");
+        Assertions.assertFalse(tickerThread.isAlive(), "Shutdown should interrupt and join the ticker thread");
     }
 
     /**
@@ -307,7 +307,7 @@ public class TestWorkflowRecoveryUtil {
 
         WorkflowActivityHeartbeatManager.register(new SharkWorkflowAssignmentDaoImpl(), "activity-" + System.nanoTime(), "owner", 60000);
 
-        Assert.assertFalse("no ticker may be created after shutdown", getHeartbeatTickers().containsKey(profile));
+        Assertions.assertFalse(getHeartbeatTickers().containsKey(profile), "no ticker may be created after shutdown");
     }
 
     /**
@@ -341,10 +341,10 @@ public class TestWorkflowRecoveryUtil {
         while (heartbeats.get() <= afterInterrupt && System.currentTimeMillis() < timeout) {
             Thread.sleep(50);
         }
-        Assert.assertTrue("the ticker must still be running", tickerThread.isAlive());
-        Assert.assertTrue("the activity must still be heartbeated after the interrupt",
-                heartbeats.get() > afterInterrupt);
-        Assert.assertSame(ticker, getHeartbeatTickers().get(profile));
+        Assertions.assertTrue(tickerThread.isAlive(), "the ticker must still be running");
+        Assertions.assertTrue(heartbeats.get() > afterInterrupt,
+                "the activity must still be heartbeated after the interrupt");
+        Assertions.assertSame(ticker, getHeartbeatTickers().get(profile));
 
         WorkflowActivityHeartbeatManager.unregister(registration);
     }
@@ -368,11 +368,11 @@ public class TestWorkflowRecoveryUtil {
 
         WorkflowActivityHeartbeatManager.unregister(null);
         WorkflowActivityHeartbeatManager.unregister(first);
-        Assert.assertTrue("an earlier registration's handle must not stop the current heartbeat",
-                entries.containsKey(activityId));
+        Assertions.assertTrue(entries.containsKey(activityId),
+                "an earlier registration's handle must not stop the current heartbeat");
 
         WorkflowActivityHeartbeatManager.unregister(second);
-        Assert.assertFalse(entries.containsKey(activityId));
+        Assertions.assertFalse(entries.containsKey(activityId));
     }
 
     /**
@@ -385,27 +385,27 @@ public class TestWorkflowRecoveryUtil {
 
         try {
             WorkflowRecoveryUtil.tryStartRecovery("recoveryStateVictim");
-            Assert.fail("another profile's scan reservation must not be taken");
+            Assertions.fail("another profile's scan reservation must not be taken");
         } catch (IllegalArgumentException expected) {
             // refused
         }
         try {
             WorkflowRecoveryUtil.finishRecovery("recoveryStateVictim");
-            Assert.fail("another profile's scan reservation must not be released");
+            Assertions.fail("another profile's scan reservation must not be released");
         } catch (IllegalArgumentException expected) {
             // refused
         }
         try {
             WorkflowRecoveryUtil.recordCompletedScan("recoveryStateVictim", System.nanoTime());
-            Assert.fail("a completed scan must not be recorded for another profile");
+            Assertions.fail("a completed scan must not be recorded for another profile");
         } catch (IllegalArgumentException expected) {
             // refused
         }
-        Assert.assertFalse(WorkflowRecoveryUtil.hasCompletedScanSince("recoveryStateVictim", 0));
+        Assertions.assertFalse(WorkflowRecoveryUtil.hasCompletedScanSince("recoveryStateVictim", 0));
 
         HostManager.setCurrentProfile("recoveryStateVictim");
-        Assert.assertTrue("the refused calls must have left the profile's reservation free",
-                WorkflowRecoveryUtil.tryStartRecovery("recoveryStateVictim"));
+        Assertions.assertTrue(WorkflowRecoveryUtil.tryStartRecovery("recoveryStateVictim"),
+                "the refused calls must have left the profile's reservation free");
         WorkflowRecoveryUtil.finishRecovery("recoveryStateVictim");
     }
 

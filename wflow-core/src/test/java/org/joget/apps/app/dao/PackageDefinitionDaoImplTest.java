@@ -13,16 +13,16 @@ import org.joget.apps.app.model.PackageActivityPlugin;
 import org.joget.apps.app.model.PackageDefinition;
 import org.joget.apps.app.model.PackageParticipant;
 import org.joget.apps.app.service.AppUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.core.Ordered;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
@@ -145,9 +145,7 @@ public class PackageDefinitionDaoImplTest {
 
             java.util.List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
             assertEquals(2, synchronizations.size());
-            assertEquals("The later-registered cache eviction must be ordered before migration startup",
-                    PackageDefinitionDaoImpl.PACKAGE_CACHE_EVICTION_SYNCHRONIZATION_ORDER,
-                    synchronizations.get(0).getOrder());
+            assertEquals(PackageDefinitionDaoImpl.PACKAGE_CACHE_EVICTION_SYNCHRONIZATION_ORDER, synchronizations.get(0).getOrder(), "The later-registered cache eviction must be ordered before migration startup");
             assertEquals(Ordered.LOWEST_PRECEDENCE, synchronizations.get(1).getOrder());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -186,7 +184,7 @@ public class PackageDefinitionDaoImplTest {
             }
 
             verify(appDefCache, times(2)).removeAll(appDef);
-            assertTrue("A rolled-back transaction's in-memory changes must not be trusted; the next read must reload from the database", AppUtil.isAppDefinitionReset());
+            assertTrue(AppUtil.isAppDefinitionReset(), "A rolled-back transaction's in-memory changes must not be trusted; the next read must reload from the database");
         } finally {
             AppUtil.setCurrentAppDefinition(null);
         }
@@ -213,7 +211,7 @@ public class PackageDefinitionDaoImplTest {
         new PackageDefinitionDaoImpl().replaceAppPackageDefinition(appDef, newPackageDef);
 
         assertSame(newPackageDef, appDef.getPackageDefinition());
-        assertEquals("Stale package entry should be removed before caching can repopulate", 1, appDef.getPackageDefinitionList().size());
+        assertEquals(1, appDef.getPackageDefinitionList().size(), "Stale package entry should be removed before caching can repopulate");
         assertEquals(Long.valueOf(12), appDef.getPackageDefinition().getVersion());
     }
 
@@ -279,8 +277,8 @@ public class PackageDefinitionDaoImplTest {
 
         Object[] meta = dao.getPackageMetadata("t8086", 3L);
 
-        assertEquals("Package version should come from the scalar row", 7L, meta[0]);
-        assertSame("dateModified should come from the scalar row", dateModified, meta[1]);
+        assertEquals(7L, meta[0], "Package version should come from the scalar row");
+        assertSame(dateModified, meta[1], "dateModified should come from the scalar row");
         verify(query).setParameter(1, "t8086");
         verify(query).setParameter(2, 3L);
         verify(query).setMaxResults(1);
@@ -302,7 +300,7 @@ public class PackageDefinitionDaoImplTest {
         when(query.setMaxResults(anyInt())).thenReturn(query);
         when(query.list()).thenReturn(new ArrayList<Object>());
 
-        assertNull("A missing package definition must yield null, not an empty array", dao.getPackageMetadata("t8086", 3L));
+        assertNull(dao.getPackageMetadata("t8086", 3L), "A missing package definition must yield null, not an empty array");
     }
 
     @Test

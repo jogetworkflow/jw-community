@@ -14,8 +14,8 @@ import org.joget.apps.form.dao.FormDataDao;
 import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
 import org.joget.apps.form.service.FileUtil;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -74,7 +74,7 @@ public class AppServiceImplExportFormDataTest {
         appService.formDataDao = mock(FormDataDao.class);
         when(appService.formDataDao.find(eq("crm_account"), eq("crm_account"), any(), any(), any(), any(), any(), any())).thenReturn(rows);
 
-        Assert.assertEquals(Arrays.asList("data/crm_account.json"), exportedEntries(appService, "crm_account", "hr_salary"));
+        Assertions.assertEquals(Arrays.asList("data/crm_account.json"), exportedEntries(appService, "crm_account", "hr_salary"));
         verify(appService.formDataDao, never()).find(eq("hr_salary"), eq("hr_salary"), any(), any(), any(), any(), any(), any());
     }
 
@@ -84,7 +84,7 @@ public class AppServiceImplExportFormDataTest {
         doReturn(null).when(appService).getAppDefinition("crm", "1");
         appService.formDataDao = mock(FormDataDao.class);
 
-        Assert.assertTrue(exportedEntries(appService, "crm_account").isEmpty());
+        Assertions.assertTrue(exportedEntries(appService, "crm_account").isEmpty());
         verify(appService.formDataDao, never()).find(any(String.class), any(String.class), any(), any(), any(), any(), any(), any());
     }
 }

@@ -8,8 +8,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 public class VisibilityMessageLocalizationTest {
 
@@ -66,13 +66,11 @@ public class VisibilityMessageLocalizationTest {
                 String englishValue = english.getProperty(key);
                 String localizedValue = localized.getProperty(key);
 
-                Assert.assertNotNull("Missing English message " + key, englishValue);
-                Assert.assertNotNull("Missing " + key + " in " + resource, localizedValue);
-                Assert.assertFalse("Blank " + key + " in " + resource, localizedValue.trim().isEmpty());
-                Assert.assertNotEquals("Untranslated " + key + " in " + resource,
-                        englishValue, localizedValue);
-                Assert.assertEquals("Placeholder mismatch for " + key + " in " + resource,
-                        findPlaceholders(englishValue), findPlaceholders(localizedValue));
+                Assertions.assertNotNull(englishValue, "Missing English message " + key);
+                Assertions.assertNotNull(localizedValue, "Missing " + key + " in " + resource);
+                Assertions.assertFalse(localizedValue.trim().isEmpty(), "Blank " + key + " in " + resource);
+                Assertions.assertNotEquals(englishValue, localizedValue, "Untranslated " + key + " in " + resource);
+                Assertions.assertEquals(findPlaceholders(englishValue), findPlaceholders(localizedValue), "Placeholder mismatch for " + key + " in " + resource);
             }
         }
     }
@@ -87,20 +85,18 @@ public class VisibilityMessageLocalizationTest {
                 String englishValue = english.getProperty(key);
                 String localizedValue = localized.getProperty(key);
 
-                Assert.assertNotNull("Missing English message " + key, englishValue);
-                Assert.assertNotNull("Missing " + key + " in " + resource, localizedValue);
-                Assert.assertFalse("Blank " + key + " in " + resource, localizedValue.trim().isEmpty());
-                Assert.assertNotEquals("Untranslated " + key + " in " + resource,
-                        englishValue, localizedValue);
-                Assert.assertEquals("Placeholder mismatch for " + key + " in " + resource,
-                        findPlaceholders(englishValue), findPlaceholders(localizedValue));
+                Assertions.assertNotNull(englishValue, "Missing English message " + key);
+                Assertions.assertNotNull(localizedValue, "Missing " + key + " in " + resource);
+                Assertions.assertFalse(localizedValue.trim().isEmpty(), "Blank " + key + " in " + resource);
+                Assertions.assertNotEquals(englishValue, localizedValue, "Untranslated " + key + " in " + resource);
+                Assertions.assertEquals(findPlaceholders(englishValue), findPlaceholders(localizedValue), "Placeholder mismatch for " + key + " in " + resource);
             }
         }
     }
 
     private Properties loadProperties(String resource) throws Exception {
         InputStream input = getClass().getResourceAsStream(resource);
-        Assert.assertNotNull("Missing resource " + resource, input);
+        Assertions.assertNotNull(input, "Missing resource " + resource);
         try {
             Properties properties = new Properties();
             properties.load(input);

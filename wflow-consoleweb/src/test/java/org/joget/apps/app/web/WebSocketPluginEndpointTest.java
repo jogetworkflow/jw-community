@@ -19,24 +19,24 @@ import java.util.concurrent.atomic.AtomicReference;
 import jakarta.websocket.Session;
 import org.joget.commons.util.HostManager;
 import org.joget.plugin.base.PluginWebSocket;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class WebSocketPluginEndpointTest {
 
     private Session session;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         HostManager.setCurrentProfile(null);
         session = stubSession();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         HostManager.setCurrentProfile(null);
     }
@@ -160,7 +160,7 @@ public class WebSocketPluginEndpointTest {
                     future.get(10, TimeUnit.SECONDS);
                 }
 
-                assertEquals("iteration " + i, 1, plugin.closeCount.get());
+                assertEquals(1, plugin.closeCount.get(), "iteration " + i);
             }
         } finally {
             executor.shutdownNow();

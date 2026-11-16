@@ -3,11 +3,10 @@ package org.joget.apps.app.service;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.PluginThread;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
@@ -20,7 +19,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Exercises the file-based lock protocol in isolation from AppServiceImpl. The
@@ -35,12 +34,12 @@ public class ProcessUpdateLockManagerTest {
     private Path baseDirectory;
     private String processMigrationPath;
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    public Path temporaryFolder;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
-        baseDirectory = temporaryFolder.newFolder("wflow").toPath();
+        baseDirectory = Files.createDirectories(temporaryFolder.resolve("wflow"));
         lockManager = new ProcessUpdateLockManager(baseDirectory);
 
         appDef = new AppDefinition();
@@ -70,8 +69,8 @@ public class ProcessUpdateLockManagerTest {
 
         boolean reclaimed = lockManager.lockProcessUpdate(appDef);
 
-        assertTrue("A stale lock (no heartbeat, past expiry) should be reclaimable", reclaimed);
-        assertTrue("Lock file should exist after being reclaimed", Files.exists(lockPath));
+        assertTrue(reclaimed, "A stale lock (no heartbeat, past expiry) should be reclaimable");
+        assertTrue(Files.exists(lockPath), "Lock file should exist after being reclaimed");
     }
 
     /**
@@ -80,11 +79,11 @@ public class ProcessUpdateLockManagerTest {
      */
     @Test
     public void testFreshLock_isNotReclaimed() throws Exception {
-        assertTrue("First caller should acquire the lock", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "First caller should acquire the lock");
 
         boolean secondAttempt = lockManager.lockProcessUpdate(appDef);
 
-        assertFalse("A freshly held lock must not be reclaimed by another caller", secondAttempt);
+        assertFalse(secondAttempt, "A freshly held lock must not be reclaimed by another caller");
     }
 
     /**
@@ -100,8 +99,8 @@ public class ProcessUpdateLockManagerTest {
 
         boolean hasUpdate = lockManager.hasProcessUpdate(appDef);
 
-        assertFalse("A stale lock should be treated as no update in progress", hasUpdate);
-        assertFalse("hasProcessUpdate should clear the stale lock file", Files.exists(lockPath));
+        assertFalse(hasUpdate, "A stale lock should be treated as no update in progress");
+        assertFalse(Files.exists(lockPath), "hasProcessUpdate should clear the stale lock file");
     }
 
     /**
@@ -110,25 +109,25 @@ public class ProcessUpdateLockManagerTest {
      */
     @Test
     public void testTouchProcessUpdateLock_preventsStaleReclaim() throws Exception {
-        assertTrue("Lock should be acquired by this node first", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "Lock should be acquired by this node first");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         backdateLock(lockPath, 3);
 
         lockManager.touchProcessUpdateLock(appDef);
 
-        assertTrue("A freshly-touched lock should still be considered active", lockManager.hasProcessUpdate(appDef));
+        assertTrue(lockManager.hasProcessUpdate(appDef), "A freshly-touched lock should still be considered active");
     }
 
     @Test
     public void testHasProcessUpdate_doesNotClearStaleLockStillOwnedByThisManager() throws Exception {
-        assertTrue("Lock should be acquired by this node first", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "Lock should be acquired by this node first");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         backdateLock(lockPath, 3);
 
-        assertTrue("A status check must not clear a stale-looking generation still owned locally", lockManager.hasProcessUpdate(appDef));
-        assertTrue("The locally owned main lock must remain in place", Files.exists(lockPath));
+        assertTrue(lockManager.hasProcessUpdate(appDef), "A status check must not clear a stale-looking generation still owned locally");
+        assertTrue(Files.exists(lockPath), "The locally owned main lock must remain in place");
 
         lockManager.tryReleaseProcessUpdate(appDef);
         awaitLockFileDeleted(lockPath);
@@ -148,7 +147,7 @@ public class ProcessUpdateLockManagerTest {
         // This lockManager instance never called lockProcessUpdate, so it holds no owner token.
         lockManager.touchProcessUpdateLock(appDef);
 
-        assertFalse("An untouched, unowned stale lock must still be reclaimable/self-heal as stale", lockManager.hasProcessUpdate(appDef));
+        assertFalse(lockManager.hasProcessUpdate(appDef), "An untouched, unowned stale lock must still be reclaimable/self-heal as stale");
     }
 
     /**
@@ -162,22 +161,22 @@ public class ProcessUpdateLockManagerTest {
         ProcessUpdateLockManager nodeA = lockManager;
         ProcessUpdateLockManager nodeB = new ProcessUpdateLockManager(baseDirectory);
 
-        assertTrue("Node A acquires the lock first", nodeA.lockProcessUpdate(appDef));
+        assertTrue(nodeA.lockProcessUpdate(appDef), "Node A acquires the lock first");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         backdateLock(lockPath, 3);
 
-        assertTrue("Node B reclaims the abandoned lock", nodeB.lockProcessUpdate(appDef));
+        assertTrue(nodeB.lockProcessUpdate(appDef), "Node B reclaims the abandoned lock");
 
         // Node A, unaware it lost the lock, tries to heartbeat and then release it.
         nodeA.touchProcessUpdateLock(appDef);
-        assertTrue("Node B's reclaimed lock must still be reported as active after node A's stale touch", nodeB.hasProcessUpdate(appDef));
+        assertTrue(nodeB.hasProcessUpdate(appDef), "Node B's reclaimed lock must still be reported as active after node A's stale touch");
 
         nodeA.tryReleaseProcessUpdate(appDef);
-        assertTrue("Node A's release must not delete node B's reclaimed lock", Files.exists(lockPath));
+        assertTrue(Files.exists(lockPath), "Node A's release must not delete node B's reclaimed lock");
 
         nodeB.tryReleaseProcessUpdate(appDef);
-        assertFalse("Node B, the true owner, can still release the lock it reclaimed", Files.exists(lockPath));
+        assertFalse(Files.exists(lockPath), "Node B, the true owner, can still release the lock it reclaimed");
     }
 
     /**
@@ -212,8 +211,8 @@ public class ProcessUpdateLockManagerTest {
         }
         pool.shutdown();
 
-        assertEquals("Exactly one contender may reclaim a given stale lock generation", 1, winners);
-        assertTrue("The lock file must exist after the race resolves", Files.exists(lockPath));
+        assertEquals(1, winners, "Exactly one contender may reclaim a given stale lock generation");
+        assertTrue(Files.exists(lockPath), "The lock file must exist after the race resolves");
     }
 
     /**
@@ -234,8 +233,8 @@ public class ProcessUpdateLockManagerTest {
                 FileLock ignored = channel.lock()) {
             boolean hasUpdate = lockManager.hasProcessUpdate(appDef);
 
-            assertTrue("Cleanup could not be confirmed (mutex held elsewhere); must report busy rather than a false all-clear", hasUpdate);
-            assertTrue("The lock file must be left alone since it could not be safely cleared", Files.exists(lockPath));
+            assertTrue(hasUpdate, "Cleanup could not be confirmed (mutex held elsewhere); must report busy rather than a false all-clear");
+            assertTrue(Files.exists(lockPath), "The lock file must be left alone since it could not be safely cleared");
         }
     }
 
@@ -251,8 +250,7 @@ public class ProcessUpdateLockManagerTest {
         Path ticketPath = Paths.get(processMigrationPath + "testApp_1.lock.reclaiming");
         try (FileChannel channel = FileChannel.open(ticketPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 FileLock ignored = channel.lock()) {
-            assertFalse("A read with no lock file present must report no update without contending on the mutex",
-                    lockManager.hasProcessUpdate(appDef));
+            assertFalse(lockManager.hasProcessUpdate(appDef), "A read with no lock file present must report no update without contending on the mutex");
         }
     }
 
@@ -262,7 +260,7 @@ public class ProcessUpdateLockManagerTest {
      */
     @Test
     public void testTryReleaseProcessUpdate_retriesAfterMutexContention() throws Exception {
-        assertTrue("Lock should be acquired", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "Lock should be acquired");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         Path ticketPath = Paths.get(processMigrationPath + "testApp_1.lock.reclaiming");
@@ -291,8 +289,8 @@ public class ProcessUpdateLockManagerTest {
         lockManager.tryReleaseProcessUpdate(appDef);
         mutexReleaser.join(TimeUnit.SECONDS.toMillis(5));
 
-        assertFalse("Mutex release helper must finish", mutexReleaser.isAlive());
-        assertFalse("A synchronous retry should delete the lock after contention clears", Files.exists(lockPath));
+        assertFalse(mutexReleaser.isAlive(), "Mutex release helper must finish");
+        assertFalse(Files.exists(lockPath), "A synchronous retry should delete the lock after contention clears");
     }
 
     /**
@@ -306,19 +304,19 @@ public class ProcessUpdateLockManagerTest {
         // A privileged test runner (e.g. root in a CI container) or a filesystem that ignores
         // POSIX permission bits would let the delete below succeed anyway, turning this into a
         // false failure unrelated to the behavior under test — skip rather than fail there.
-        Assume.assumeTrue("This runner does not enforce directory write permissions (e.g. running "
+        Assumptions.assumeTrue(directoryWritePermissionIsEnforced(),
+                "This runner does not enforce directory write permissions (e.g. running "
                 + "as root, or a filesystem ignoring POSIX permission bits); the transient delete "
-                + "failure below cannot be simulated by revoking permissions here.",
-                directoryWritePermissionIsEnforced());
+                + "failure below cannot be simulated by revoking permissions here.");
 
-        assertTrue("Lock should be acquired", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "Lock should be acquired");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         // Deletion needs write access to the containing directory; revoke it so the first release
         // attempts fail while the lock token itself stays readable (read only needs directory read
         // access, which is unaffected).
         final File dir = new File(processMigrationPath);
-        assertTrue("Test setup: must be able to revoke write permission on the lock directory", dir.setWritable(false));
+        assertTrue(dir.setWritable(false), "Test setup: must be able to revoke write permission on the lock directory");
 
         HostManager.setCurrentProfile("test-profile");
         Thread permissionRestorer;
@@ -348,8 +346,8 @@ public class ProcessUpdateLockManagerTest {
             dir.setWritable(true);
         }
 
-        assertFalse("The permission-restore helper must finish", permissionRestorer.isAlive());
-        assertFalse("The retry loop should delete the lock once the transient failure clears", Files.exists(lockPath));
+        assertFalse(permissionRestorer.isAlive(), "The permission-restore helper must finish");
+        assertFalse(Files.exists(lockPath), "The retry loop should delete the lock once the transient failure clears");
     }
 
     /**
@@ -361,27 +359,27 @@ public class ProcessUpdateLockManagerTest {
      */
     @Test
     public void testExhaustedRelease_hasProcessUpdateSelfHealsSameNode() throws Exception {
-        Assume.assumeTrue("This runner does not enforce directory write permissions; the persistent "
-                + "delete failure below cannot be simulated by revoking permissions here.",
-                directoryWritePermissionIsEnforced());
+        Assumptions.assumeTrue(directoryWritePermissionIsEnforced(),
+                "This runner does not enforce directory write permissions; the persistent "
+                + "delete failure below cannot be simulated by revoking permissions here.");
 
-        assertTrue("Lock should be acquired", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "Lock should be acquired");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         File dir = new File(processMigrationPath);
-        assertTrue("Test setup: must be able to revoke write permission on the lock directory", dir.setWritable(false));
+        assertTrue(dir.setWritable(false), "Test setup: must be able to revoke write permission on the lock directory");
         try {
             // All release attempts fail to unlink the file while the directory is unwritable.
             lockManager.tryReleaseProcessUpdate(appDef);
-            assertTrue("The lock file must remain since every deletion attempt failed", Files.exists(lockPath));
+            assertTrue(Files.exists(lockPath), "The lock file must remain since every deletion attempt failed");
         } finally {
             dir.setWritable(true);
         }
 
         // The lock is fresh (not stale) yet its owning operation has ended; recovery must not wait
         // for the expiry window nor be blocked by this node's leftover ownership record.
-        assertFalse("A finished-but-unreleased lock must not report an in-progress update", lockManager.hasProcessUpdate(appDef));
-        assertFalse("The finished-but-unreleased lock file must be cleared", Files.exists(lockPath));
+        assertFalse(lockManager.hasProcessUpdate(appDef), "A finished-but-unreleased lock must not report an in-progress update");
+        assertFalse(Files.exists(lockPath), "The finished-but-unreleased lock file must be cleared");
     }
 
     /**
@@ -391,25 +389,24 @@ public class ProcessUpdateLockManagerTest {
      */
     @Test
     public void testExhaustedRelease_sameNodeCanReclaim() throws Exception {
-        Assume.assumeTrue("This runner does not enforce directory write permissions; the persistent "
-                + "delete failure below cannot be simulated by revoking permissions here.",
-                directoryWritePermissionIsEnforced());
+        Assumptions.assumeTrue(directoryWritePermissionIsEnforced(),
+                "This runner does not enforce directory write permissions; the persistent "
+                + "delete failure below cannot be simulated by revoking permissions here.");
 
-        assertTrue("Lock should be acquired", lockManager.lockProcessUpdate(appDef));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "Lock should be acquired");
 
         Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
         File dir = new File(processMigrationPath);
-        assertTrue("Test setup: must be able to revoke write permission on the lock directory", dir.setWritable(false));
+        assertTrue(dir.setWritable(false), "Test setup: must be able to revoke write permission on the lock directory");
         try {
             lockManager.tryReleaseProcessUpdate(appDef);
-            assertTrue("The lock file must remain since every deletion attempt failed", Files.exists(lockPath));
+            assertTrue(Files.exists(lockPath), "The lock file must remain since every deletion attempt failed");
         } finally {
             dir.setWritable(true);
         }
 
-        assertTrue("The same node must be able to claim again after a release that could not complete",
-                lockManager.lockProcessUpdate(appDef));
-        assertTrue("The freshly reclaimed lock file must exist", Files.exists(lockPath));
+        assertTrue(lockManager.lockProcessUpdate(appDef), "The same node must be able to claim again after a release that could not complete");
+        assertTrue(Files.exists(lockPath), "The freshly reclaimed lock file must exist");
 
         lockManager.tryReleaseProcessUpdate(appDef);
         awaitLockFileDeleted(lockPath);
@@ -453,6 +450,6 @@ public class ProcessUpdateLockManagerTest {
         while (Files.exists(lockPath) && System.nanoTime() < deadline) {
             Thread.sleep(25L);
         }
-        assertFalse("The asynchronously retried release must delete the lock", Files.exists(lockPath));
+        assertFalse(Files.exists(lockPath), "The asynchronously retried release must delete the lock");
     }
 }

@@ -5,14 +5,14 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FORM_OPTIONS_CACHE_SCOPE/USERVIEW_MENU_CACHE_SCOPE exist because userviewMenuCache/
@@ -42,7 +42,7 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
 
     private static final List<File> FIXTURE_FILES_CREATED = new ArrayList<File>();
 
-    @BeforeClass
+    @BeforeAll
     public static void createFixtureProfiles() throws IOException {
         // "tenantA" has no colliding sibling, used by the plain recognize-my-own-key/reject-a-
         // different-tenant's-key cases below. "acme"/"acme:" is the specific colliding pair the
@@ -60,7 +60,7 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
         createFixtureProfileFile("custShort2317_eu");
     }
 
-    @AfterClass
+    @AfterAll
     public static void removeFixtureProfiles() {
         // Only ever deletes a file this class itself created (tracked, never inferred from name
         // alone) -- never touches a pre-existing real profile file this machine already had.
@@ -80,7 +80,7 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
 
     // Not safe for concurrent invocation (swaps a JVM-wide static field) -- assumes this class
     // (and any other test touching DynamicDataSourceManager's static state) runs single-threaded,
-    // the default JUnit4/surefire execution model this module uses; matches the same assumption
+    // the default JUnit/surefire execution model this module uses; matches the same assumption
     // every HostManager.setCurrentProfile(..)-based test in this class already makes. (Ported
     // from the 8.2 line's own copy of this test class.)
     private static void withAdminProfile(String adminProfileValue, ThrowingRunnable body) throws Exception {
@@ -127,13 +127,13 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
         void run() throws Exception;
     }
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ManagedCacheRegistry.invalidateProfileListCacheForTest();
         HostManager.setCurrentProfile(null);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         HostManager.setCurrentProfile(null);
     }
@@ -162,12 +162,12 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
             HostManager.setCurrentProfile(longer);
             try {
                 String ownKey = longer + "_1_someForm";
-                assertFalse("the longer profile's own naturally-built key must be DENIED when it "
+                assertFalse(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                                .isCurrentTenantKey(ownKey),
+                        "the longer profile's own naturally-built key must be DENIED when it "
                                 + "collides with a shorter real sibling, even an ordinary (non-admin) "
                                 + "one -- the key is ambiguous across the two profiles, so it becomes "
-                                + "an uncached miss rather than a cross-tenant-readable entry",
-                        ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                                .isCurrentTenantKey(ownKey));
+                                + "an uncached miss rather than a cross-tenant-readable entry");
             } finally {
                 HostManager.setCurrentProfile(null);
             }
@@ -175,11 +175,11 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
             HostManager.setCurrentProfile(shorter);
             try {
                 String longerProfilesKey = longer + "_1_someForm";
-                assertFalse("the shorter profile must ALSO be DENIED a key that collides with the "
+                assertFalse(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                                .isCurrentTenantKey(longerProfilesKey),
+                        "the shorter profile must ALSO be DENIED a key that collides with the "
                                 + "longer sibling's namespace -- both-direction denial for every "
-                                + "colliding pair, not just admin collisions",
-                        ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                                .isCurrentTenantKey(longerProfilesKey));
+                                + "colliding pair, not just admin collisions");
             } finally {
                 HostManager.setCurrentProfile(null);
             }
@@ -212,12 +212,12 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
             HostManager.setCurrentProfile(longerNonAdminExtendingShorterAdmin);
             try {
                 String ownKey = longerNonAdminExtendingShorterAdmin + "_1_someForm";
-                assertFalse("a non-admin tenant's own naturally-built key must be denied when it "
+                assertFalse(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                                .isCurrentTenantKey(ownKey),
+                        "a non-admin tenant's own naturally-built key must be denied when it "
                                 + "collides with the configured ADMIN profile's namespace, even "
                                 + "though an equivalent collision against an ordinary tenant is "
-                                + "now granted",
-                        ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                                .isCurrentTenantKey(ownKey));
+                                + "now granted");
             } finally {
                 HostManager.setCurrentProfile(null);
             }
@@ -227,10 +227,10 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
             HostManager.setCurrentProfile(shorterNonAdminExtendedByLongerAdmin);
             try {
                 String adminsKey = longerAdmin + "_1_someForm";
-                assertFalse("a non-admin tenant must not be able to claim a key belonging to a "
-                                + "LONGER real profile that is the configured ADMIN profile",
-                        ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                                .isCurrentTenantKey(adminsKey));
+                assertFalse(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                                .isCurrentTenantKey(adminsKey),
+                        "a non-admin tenant must not be able to claim a key belonging to a "
+                                + "LONGER real profile that is the configured ADMIN profile");
             } finally {
                 HostManager.setCurrentProfile(null);
             }
@@ -239,9 +239,9 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
             HostManager.setCurrentProfile(shorterAdmin);
             try {
                 String adminOwnKey = shorterAdmin + "_1_someForm";
-                assertTrue("the admin profile's own naturally-built key must remain granted",
-                        ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                                .isCurrentTenantKey(adminOwnKey));
+                assertTrue(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                                .isCurrentTenantKey(adminOwnKey),
+                        "the admin profile's own naturally-built key must remain granted");
             } finally {
                 HostManager.setCurrentProfile(null);
             }
@@ -269,12 +269,12 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
             HostManager.setCurrentProfile(longerNonAdminExtendingShorterAdmin);
             try {
                 String ownKey = longerNonAdminExtendingShorterAdmin + "_1_someForm";
-                assertFalse("a SPACE-separated (no comma) multi-admin list must still be parsed "
+                assertFalse(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                                .isCurrentTenantKey(ownKey),
+                        "a SPACE-separated (no comma) multi-admin list must still be parsed "
                                 + "correctly -- a non-admin tenant colliding with an admin profile "
                                 + "listed only via a space separator must still be denied, not "
-                                + "silently granted",
-                        ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                                .isCurrentTenantKey(ownKey));
+                                + "silently granted");
             } finally {
                 HostManager.setCurrentProfile(null);
             }
@@ -291,9 +291,9 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
         HostManager.setCurrentProfile("tenantA");
         try {
             String ownKey = "tenantA_myApp_1_someForm";
-            assertTrue("a profile with no colliding real sibling must be granted its own key",
-                    ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
-                            .isCurrentTenantKey(ownKey));
+            assertTrue(ManagedCacheRegistry.UNDERSCORE_PREFIX_LONGEST_REAL_PROFILE_MATCH_SCOPE
+                            .isCurrentTenantKey(ownKey),
+                    "a profile with no colliding real sibling must be granted its own key");
         } finally {
             HostManager.setCurrentProfile(null);
         }
@@ -353,13 +353,12 @@ public class TestManagedCacheRegistryPlatformCacheScopes {
         // profileScope(..)'s collision check relies on -- see ManagedCacheRegistry
         // .crossCheckProfileList()) can never see it. Skip on filesystems that can't represent
         // this fixture instead of failing on an environment gap unrelated to the logic under test.
-        Assume.assumeTrue("\"acme:\" fixture profile is not listable on this filesystem (likely "
-                + "NTFS colon/ADS reinterpretation) -- skipping collision regression check",
-                DynamicDataSourceManager.getProfileList().contains("acme:"));
+        Assumptions.assumeTrue(DynamicDataSourceManager.getProfileList().contains("acme:"),
+                "\"acme:\" fixture profile is not listable on this filesystem (likely "
+                + "NTFS colon/ADS reinterpretation) -- skipping collision regression check");
         HostManager.setCurrentProfile("acme");
         String victimsRealKey = "FORMOPTIONS::acme:::org.joget.plugin.enterprise.JdbcFormBinder::{}";
-        assertFalse("caller \"acme\" must not be able to claim \"acme:\"'s own real key",
-                ManagedCacheRegistry.FORM_OPTIONS_CACHE_SCOPE.isCurrentTenantKey(victimsRealKey));
+        assertFalse(ManagedCacheRegistry.FORM_OPTIONS_CACHE_SCOPE.isCurrentTenantKey(victimsRealKey), "caller \"acme\" must not be able to claim \"acme:\"'s own real key");
     }
 
     @Test

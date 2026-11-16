@@ -8,13 +8,13 @@ import java.net.InetSocketAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Guards the XPDL merge after the XML parsers were hardened against external entity
@@ -37,7 +37,7 @@ public class GeneratorUtilXxeTest {
     private HttpServer server;
     private final AtomicInteger fetches = new AtomicInteger();
 
-    @Before
+    @BeforeEach
     public void startServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getByName(LOOPBACK), 0), 0);
         server.createContext("/", exchange -> {
@@ -51,7 +51,7 @@ public class GeneratorUtilXxeTest {
         server.start();
     }
 
-    @After
+    @AfterEach
     public void stopServer() {
         server.stop(0);
     }
@@ -102,7 +102,7 @@ public class GeneratorUtilXxeTest {
                 + "<WorkflowProcess Id=\"p1\"><ProcessHeader/></WorkflowProcess>";
 
         assertMergeRefused(processXml);
-        assertEquals("External DTD was fetched", 0, fetches.get());
+        assertEquals(0, fetches.get(), "External DTD was fetched");
         assertServerReachable("/external.dtd");
     }
 
@@ -118,7 +118,7 @@ public class GeneratorUtilXxeTest {
                 + "<WorkflowProcess Id=\"p1\"><ProcessHeader>&xxe;</ProcessHeader></WorkflowProcess>";
 
         assertMergeRefused(processXml);
-        assertEquals("External entity was fetched", 0, fetches.get());
+        assertEquals(0, fetches.get(), "External entity was fetched");
         assertServerReachable("/entity.txt");
     }
 }

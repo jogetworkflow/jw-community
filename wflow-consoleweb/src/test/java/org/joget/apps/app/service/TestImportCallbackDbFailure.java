@@ -14,12 +14,11 @@ import org.joget.apps.app.model.CustomBuilderCallback;
 import org.joget.apps.app.model.ImportAppException;
 import org.joget.apps.form.dao.FormDataDao;
 import org.joget.commons.util.ResourceBundleUtil;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.MockedStatic;
@@ -30,7 +29,7 @@ import static org.mockito.Mockito.withSettings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.transaction.TransactionManager;
@@ -53,7 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * definition reaches the database. App ids start with "zpn1t" and are deleted before and after
  * each test.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestImportCallbackDbFailure {
 
@@ -79,7 +78,7 @@ public class TestImportCallbackDbFailure {
     private MockedStatic<AppDevUtil> appDevUtil;
     private MockedStatic<ResourceBundleUtil> resourceBundleUtil;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         deleteRows();
         importer = woven(appService);
@@ -96,7 +95,7 @@ public class TestImportCallbackDbFailure {
         resourceBundleUtil = Mockito.mockStatic(ResourceBundleUtil.class, Mockito.CALLS_REAL_METHODS);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         try {
             for (MockedStatic<?> mockedStatic : Arrays.<MockedStatic<?>>asList(resourceBundleUtil, appDevUtil, customBuilderUtil)) {
@@ -183,7 +182,7 @@ public class TestImportCallbackDbFailure {
             Session session = sessionFactory.getCurrentSession();
             AppDefinition appDef = o.getAppDefinition();
             appDef.getBuilderDefinitionList().remove(o);
-            session.delete("BuilderDefinition", o);
+            session.remove(o);
             session.flush();
             o.setId(id + "-new");
             session.persist("BuilderDefinition", o);
@@ -229,9 +228,9 @@ public class TestImportCallbackDbFailure {
             thrown = e;
         }
         String rows = rows(appId);
-        assertTrue("ImportAppException expected, was " + thrown + "; rows after the import: " + rows, thrown instanceof ImportAppException);
+        assertTrue(thrown instanceof ImportAppException, "ImportAppException expected, was " + thrown + "; rows after the import: " + rows);
         resourceBundleUtil.verify(() -> ResourceBundleUtil.getMessage(eq("console.app.import.error.builderCallback"), any(Object[].class)));
-        assertEquals("rows of " + appId + " after the import", "app_app=0 app_builder=0", rows);
+        assertEquals("app_app=0 app_builder=0", rows, "rows of " + appId + " after the import");
     }
 
     /**
@@ -250,12 +249,12 @@ public class TestImportCallbackDbFailure {
         }
         String rows = rows(appId);
         if (marked) {
-            assertTrue("ImportAppException expected, was " + thrown + "; rows after the clone: " + rows, thrown instanceof ImportAppException);
+            assertTrue(thrown instanceof ImportAppException, "ImportAppException expected, was " + thrown + "; rows after the clone: " + rows);
         } else {
-            assertTrue("\"Error creating new app.\" expected, was " + thrown + " / " + errors + "; rows after the clone: " + rows,
-                    thrown == null && Arrays.asList("console.app.error.label.create").equals(new ArrayList<>(errors)));
+            assertTrue(thrown == null && Arrays.asList("console.app.error.label.create").equals(new ArrayList<>(errors)),
+                    "\"Error creating new app.\" expected, was " + thrown + " / " + errors + "; rows after the clone: " + rows);
         }
-        assertEquals("rows of " + appId + " after the clone", "app_app=0 app_builder=0", rows);
+        assertEquals("app_app=0 app_builder=0", rows, "rows of " + appId + " after the clone");
     }
 
     @Test
@@ -301,9 +300,9 @@ public class TestImportCallbackDbFailure {
         }
 
         // the new version is deleted and the failure reaches the caller; version 1 is kept
-        assertTrue("ImportAppException expected, was " + thrown, thrown instanceof ImportAppException);
+        assertTrue(thrown instanceof ImportAppException, "ImportAppException expected, was " + thrown);
         resourceBundleUtil.verify(() -> ResourceBundleUtil.getMessage(eq("console.app.import.error.builderCallback"), any(Object[].class)));
-        assertEquals("rows of zpn1tm after the failed new version", "app_app=1 app_builder=2", rows("zpn1tm"));
+        assertEquals("app_app=1 app_builder=2", rows("zpn1tm"), "rows of zpn1tm after the failed new version");
     }
 
     @Test
@@ -336,7 +335,7 @@ public class TestImportCallbackDbFailure {
     public void testCloneKeepsAnInPlaceEditOfACallback() {
         Collection<String> errors = importer.createAppDefinition(app("zpn1tj"), app("zpn1ts", "zp-ok", "zp-edit"), null);
 
-        assertTrue(errors.toString(), errors.isEmpty());
+        assertTrue(errors.isEmpty(), errors.toString());
         assertEquals("edited", builderName("zpn1tj", "zp-edit"));
     }
 
@@ -344,7 +343,7 @@ public class TestImportCallbackDbFailure {
     public void testCloneWithAPassingCallback() {
         Collection<String> errors = importer.createAppDefinition(app("zpn1tg"), app("zpn1ts", "zp-ok"), null);
 
-        assertTrue(errors.toString(), errors.isEmpty());
+        assertTrue(errors.isEmpty(), errors.toString());
         assertEquals("app_app=1 app_builder=1", rows("zpn1tg"));
     }
 

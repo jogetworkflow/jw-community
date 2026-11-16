@@ -12,15 +12,16 @@ import org.hibernate.SessionFactory;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.FormDefinition;
 import org.joget.apps.app.service.AppUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * A save inside an outer transaction (a form submission, an API call, an app import) updates the
@@ -32,7 +33,7 @@ import static org.junit.Assert.*;
  * for the read. This checks, from another connection, whether the row is locked after the save,
  * and that the load after the save finishes.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class TestSharedLoadAfterWriteInOneTransaction {
 
@@ -46,7 +47,7 @@ public class TestSharedLoadAfterWriteInOneTransaction {
         return (T) AppUtil.getApplicationContext().getBean(name);
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         clean();
         try (Connection c = ((DataSource) bean("setupDataSource")).getConnection();
@@ -70,7 +71,7 @@ public class TestSharedLoadAfterWriteInOneTransaction {
         appDef = loadApp();
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         clean();
     }
@@ -109,7 +110,8 @@ public class TestSharedLoadAfterWriteInOneTransaction {
         }
     }
 
-    @Test(timeout = 120000)
+    @Test
+    @Timeout(value = 120, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void loadAfterASaveInTheSameTransactionDoesNotWaitForTheSave() throws Exception {
         final FormDefinitionDao dao = bean("formDefinitionDao");
         final TransactionTemplate outer = bean("transactionTemplate");
@@ -146,12 +148,12 @@ public class TestSharedLoadAfterWriteInOneTransaction {
         System.out.println("[shared load after write] row after save from another connection: " + rowAfterSave.get()
                 + "; load after save: " + (request.isAlive() ? "STILL RUNNING after 60 s" : loadMs[0] + " ms")
                 + "; failure: " + failure.get());
-        assertFalse("the load after a save in the same transaction must not wait for the save's transaction", request.isAlive());
-        assertNull("the request must not fail: " + failure.get(), failure.get());
-        assertNotNull("the second form must load", loaded.get());
-        assertEquals("another connection must be able to read the app's row after the save", "readable", rowAfterSave.get());
+        assertFalse(request.isAlive(), "the load after a save in the same transaction must not wait for the save's transaction");
+        assertNull(failure.get(), "the request must not fail: " + failure.get());
+        assertNotNull(loaded.get(), "the second form must load");
+        assertEquals("readable", rowAfterSave.get(), "another connection must be able to read the app's row after the save");
         // the load after the save loaded a copy for sharing: without it this test proves nothing
-        assertNotNull("the second form must be shared after the load", ((AppDefCache) bean("appFluCache")).get(
-                org.joget.commons.util.DynamicDataSourceManager.getCurrentProfile() + "_" + APP_ID + "_1_FORM_formB", appDef));
+        assertNotNull(((AppDefCache) bean("appFluCache")).get(
+                org.joget.commons.util.DynamicDataSourceManager.getCurrentProfile() + "_" + APP_ID + "_1_FORM_formB", appDef), "the second form must be shared after the load");
     }
 }

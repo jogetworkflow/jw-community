@@ -7,14 +7,14 @@ import org.joget.apps.app.model.PackageDefinition;
 import org.joget.plugin.base.PluginManager;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationContext;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -59,7 +59,7 @@ public class AppUtilTest {
 
             String xpdl = AppUtil.getXpdlWithException(appDef);
 
-            assertTrue("Default XPDL template should be returned for a package-less app", xpdl != null && xpdl.contains("t8086new"));
+            assertTrue(xpdl != null && xpdl.contains("t8086new"), "Default XPDL template should be returned for a package-less app");
         }
     }
 

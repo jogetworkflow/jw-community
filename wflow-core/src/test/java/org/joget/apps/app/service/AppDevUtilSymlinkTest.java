@@ -21,14 +21,14 @@ import org.eclipse.jgit.util.FS_Win32;
 import org.eclipse.jgit.util.FS_Win32_Cygwin;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.FormDefinition;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The Git URI of an app is set by the app's admin (a tenant on Joget Cloud), and the
@@ -52,7 +52,7 @@ public class AppDevUtilSymlinkTest {
     /** Whether app_resources existed before this class ran. */
     private static boolean resourcesExisted;
 
-    @BeforeClass
+    @BeforeAll
     public static void setUpClass() throws Exception {
         // only takes effect if SetupManager is not initialised yet; each test uses its own app id either way
         if (System.getProperty("wflow.home") == null) {
@@ -66,7 +66,7 @@ public class AppDevUtilSymlinkTest {
         resourcesExisted = new File(AppResourceUtil.getBaseDirectory()).exists();
     }
 
-    @AfterClass
+    @AfterAll
     public static void tearDownClass() {
         // the app_resources folder the tests' cleanUp() empties, when this class made it
         File resources = new File(AppResourceUtil.getBaseDirectory());
@@ -76,7 +76,7 @@ public class AppDevUtilSymlinkTest {
         }
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         tmp = Files.createTempDirectory("appdev-symlink").toFile();
         secretFile = new File(tmp, "app_session.properties");
@@ -89,7 +89,7 @@ public class AppDevUtilSymlinkTest {
         cleanUp();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         cleanUp();
         FileUtils.deleteQuietly(tmp);
@@ -143,20 +143,20 @@ public class AppDevUtilSymlinkTest {
 
     /** Creates a symbolic link, or skips the test where this host cannot create one. */
     private static void createLink(Path link, Path target) throws IOException {
-        Assume.assumeTrue("symbolic links cannot be created here", LINKS_SUPPORTED);
+        Assumptions.assumeTrue(LINKS_SUPPORTED, "symbolic links cannot be created here");
         Files.createSymbolicLink(link, target);
     }
 
     private void assertNoSymlinkOnDisk(File dir) throws IOException {
         try (Stream<Path> paths = Files.walk(dir.toPath())) {
-            paths.forEach(p -> assertFalse("symbolic link created at " + p, Files.isSymbolicLink(p)));
+            paths.forEach(p -> assertFalse(Files.isSymbolicLink(p), "symbolic link created at " + p));
         }
     }
 
     private void assertNoSecretInForms() {
         for (Object o : AppDevUtil.fileFindAll(FormDefinition.class, appDef, true)) {
             String formJson = o != null ? ((FormDefinition) o).getJson() : null;
-            assertFalse("form list read a file outside the app", formJson != null && formJson.contains(SECRET));
+            assertFalse(formJson != null && formJson.contains(SECRET), "form list read a file outside the app");
         }
     }
 
@@ -189,9 +189,9 @@ public class AppDevUtilSymlinkTest {
         assertNoSymlinkOnDisk(projectDir);
 
         String json = AppDevUtil.fileReadToString(appDef, "forms/x.json", false);
-        assertFalse("app source read returned a file outside the app", json != null && json.contains(SECRET));
+        assertFalse(json != null && json.contains(SECRET), "app source read returned a file outside the app");
         String resource = AppDevUtil.fileReadToString(appDef, "resources/leak.txt", false);
-        assertFalse("app resource read returned a file outside the app", resource != null && resource.contains(SECRET));
+        assertFalse(resource != null && resource.contains(SECRET), "app resource read returned a file outside the app");
         assertNoSecretInForms();
     }
 
@@ -211,9 +211,9 @@ public class AppDevUtilSymlinkTest {
 
         String json = AppDevUtil.fileReadToString(appDef, "forms/x.json", true);
 
-        assertTrue("pull did not run", new File(projectDir, "forms/ok.json").isFile());
+        assertTrue(new File(projectDir, "forms/ok.json").isFile(), "pull did not run");
         assertNoSymlinkOnDisk(projectDir);
-        assertFalse("app source read returned a file outside the app", json != null && json.contains(SECRET));
+        assertFalse(json != null && json.contains(SECRET), "app source read returned a file outside the app");
     }
 
     @Test
@@ -222,7 +222,7 @@ public class AppDevUtilSymlinkTest {
         File target = new File(projectDir.getParentFile(), "clone");
         AppDevUtil.gitClone(remoteDir.toURI().toString(), "", "", target);
 
-        assertTrue("clone did not run", new File(target, "forms/ok.json").isFile());
+        assertTrue(new File(target, "forms/ok.json").isFile(), "clone did not run");
         assertNoSymlinkOnDisk(target);
         try (Git git = Git.open(target)) {
             assertEquals("false", symlinksConfig(git));
@@ -294,7 +294,7 @@ public class AppDevUtilSymlinkTest {
 
         AppDevUtil.gitInit(elsewhere).close();
 
-        assertTrue("a link outside app_src was replaced", Files.isSymbolicLink(link));
+        assertTrue(Files.isSymbolicLink(link), "a link outside app_src was replaced");
     }
 
     /**
@@ -312,7 +312,7 @@ public class AppDevUtilSymlinkTest {
 
         AppDevUtil.gitInit(elsewhere).close();
 
-        assertTrue("a link outside app_src was replaced", Files.isSymbolicLink(link));
+        assertTrue(Files.isSymbolicLink(link), "a link outside app_src was replaced");
     }
 
     @Test
@@ -330,8 +330,8 @@ public class AppDevUtilSymlinkTest {
         new File(projectDir, "resources").mkdirs();
         createLink(new File(projectDir, "resources/leak.txt").toPath(), secretFile.toPath());
 
-        assertNull("symbolic link followed", AppDevUtil.fileReadToString(appDef, "forms/x.json", false));
-        assertNull("symbolic link directory followed", AppDevUtil.fileReadToString(appDef, "lists/y.json", false));
+        assertNull(AppDevUtil.fileReadToString(appDef, "forms/x.json", false), "symbolic link followed");
+        assertNull(AppDevUtil.fileReadToString(appDef, "lists/y.json", false), "symbolic link directory followed");
         try {
             AppDevUtil.createObjectFromJsonFile(link.toFile(), FormDefinition.class, true, appDef);
             fail("createObjectFromJsonFile read through a symbolic link");
@@ -343,7 +343,7 @@ public class AppDevUtilSymlinkTest {
         // app resources are copied to the publicly served resource directory
         AppDevUtil.copyDirectory(appDef);
         File copied = new File(resourceDir(), "leak.txt");
-        assertFalse("symbolic link target copied to public app resources", copied.exists());
+        assertFalse(copied.exists(), "symbolic link target copied to public app resources");
     }
 
     /**
@@ -356,7 +356,7 @@ public class AppDevUtilSymlinkTest {
         projectDir.mkdirs();
         runWithLinksDenied(() -> AppDevUtil.gitInit(projectDir).close());
 
-        assertTrue("repository config not written", new File(projectDir, ".git/config").isFile());
+        assertTrue(new File(projectDir, ".git/config").isFile(), "repository config not written");
         try (Git git = Git.open(projectDir)) {
             assertEquals("false", symlinksConfig(git));
         }
@@ -368,7 +368,7 @@ public class AppDevUtilSymlinkTest {
         File target = new File(projectDir.getParentFile(), "clone");
         runWithLinksDenied(() -> AppDevUtil.gitClone(remoteDir.toURI().toString(), "", "", target));
 
-        assertTrue("clone did not run", new File(target, "forms/ok.json").isFile());
+        assertTrue(new File(target, "forms/ok.json").isFile(), "clone did not run");
         assertNoSymlinkOnDisk(target);
         try (Git git = Git.open(target)) {
             assertEquals("false", symlinksConfig(git));
@@ -389,7 +389,7 @@ public class AppDevUtilSymlinkTest {
         outsideDir.mkdirs();
         try (Git git = AppDevUtil.gitInit(projectDir)) {
             // checked on every file system; the checkout below needs a case-insensitive one
-            assertTrue("returned repository reports no link support", git.getRepository().getFS().supportsSymlinks());
+            assertTrue(git.getRepository().getFS().supportsSymlinks(), "returned repository reports no link support");
             new File(projectDir, "Forms/sub").mkdirs();
             FileUtils.writeStringToFile(new File(projectDir, "Forms/sub/x.json"), "{}", StandardCharsets.UTF_8);
             git.add().addFilepattern(".").call();
@@ -397,12 +397,12 @@ public class AppDevUtilSymlinkTest {
 
             FileUtils.deleteDirectory(new File(projectDir, "Forms"));
             createLink(new File(projectDir, "forms").toPath(), outsideDir.toPath());
-            Assume.assumeTrue("case-sensitive file system", new File(projectDir, "Forms").exists());
+            Assumptions.assumeTrue(new File(projectDir, "Forms").exists(), "case-sensitive file system");
             git.reset().setMode(ResetCommand.ResetType.HARD).call();
         }
 
-        assertFalse("checkout wrote through a linked ancestor directory", new File(outsideDir, "sub/x.json").exists());
-        assertTrue("checkout did not restore the file", new File(projectDir, "Forms/sub/x.json").isFile());
+        assertFalse(new File(outsideDir, "sub/x.json").exists(), "checkout wrote through a linked ancestor directory");
+        assertTrue(new File(projectDir, "Forms/sub/x.json").isFile(), "checkout did not restore the file");
     }
 
     /**
@@ -447,9 +447,9 @@ public class AppDevUtilSymlinkTest {
             git.reset().setMode(ResetCommand.ResetType.HARD).call();
         }
 
-        assertFalse("checkout wrote through a linked ancestor directory", new File(outsideDir, "sub/x.json").exists());
-        assertFalse("checkout kept the link", Files.isSymbolicLink(new File(projectDir, "forms").toPath()));
-        assertTrue("checkout did not restore the file", new File(projectDir, "forms/sub/x.json").isFile());
+        assertFalse(new File(outsideDir, "sub/x.json").exists(), "checkout wrote through a linked ancestor directory");
+        assertFalse(Files.isSymbolicLink(new File(projectDir, "forms").toPath()), "checkout kept the link");
+        assertTrue(new File(projectDir, "forms/sub/x.json").isFile(), "checkout did not restore the file");
     }
 
     /**
@@ -464,10 +464,10 @@ public class AppDevUtilSymlinkTest {
             platform.setUserHome(home);
             FS noLinks = AppDevUtil.withoutSymlinks(platform);
             String type = platform.getClass().getSimpleName();
-            assertTrue(type + " behaviour not kept", platform.getClass().isInstance(noLinks));
-            assertFalse(type + " still reports link support", noLinks.supportsSymlinks());
-            assertFalse(type + " copy reports link support", noLinks.newInstance().supportsSymlinks());
-            assertEquals(type + " user home not kept", home, noLinks.userHome());
+            assertTrue(platform.getClass().isInstance(noLinks), type + " behaviour not kept");
+            assertFalse(noLinks.supportsSymlinks(), type + " still reports link support");
+            assertFalse(noLinks.newInstance().supportsSymlinks(), type + " copy reports link support");
+            assertEquals(home, noLinks.userHome(), type + " user home not kept");
         }
     }
 
@@ -484,7 +484,7 @@ public class AppDevUtilSymlinkTest {
         // JGit detects link support once per JVM and caches it. Detected here with links still
         // allowed, as on a running server; detected under the denial below it would be cached as
         // unsupported and hide the probe.
-        Assume.assumeTrue("file system without symbolic links", FS.DETECTED.supportsSymlinks());
+        Assumptions.assumeTrue(FS.DETECTED.supportsSymlinks(), "file system without symbolic links");
         final Thread caller = Thread.currentThread();
         SecurityManager previous = System.getSecurityManager();
         SecurityManager denyLinks = new SecurityManager() {
@@ -503,7 +503,7 @@ public class AppDevUtilSymlinkTest {
         try {
             System.setSecurityManager(denyLinks);
         } catch (UnsupportedOperationException e) {
-            Assume.assumeNoException("security manager cannot be installed", e);
+            Assumptions.abort("security manager cannot be installed" + ": " + e);
         }
         try {
             action.run();
@@ -558,7 +558,7 @@ public class AppDevUtilSymlinkTest {
      */
     @Test
     public void testFailedSweepIsRetriedOnTheNextInit() throws Exception {
-        Assume.assumeFalse("POSIX permissions", System.getProperty("os.name").startsWith("Windows"));
+        Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"), "POSIX permissions");
         projectDir.mkdirs();
         Git.init().setDirectory(projectDir).call().close();
         File sub = new File(projectDir, "sub");
@@ -567,17 +567,17 @@ public class AppDevUtilSymlinkTest {
         createLink(new File(projectDir, "z.json").toPath(), secretFile.toPath());
         assertTrue(sub.setWritable(false));
         try {
-            Assume.assumeFalse("running as a user that may write anyway", Files.isWritable(sub.toPath()));
+            Assumptions.assumeFalse(Files.isWritable(sub.toPath()), "running as a user that may write anyway");
             AppDevUtil.gitInit(projectDir).close();
-            assertFalse("the link it could replace is replaced", Files.isSymbolicLink(new File(projectDir, "z.json").toPath()));
+            assertFalse(Files.isSymbolicLink(new File(projectDir, "z.json").toPath()), "the link it could replace is replaced");
             assertTrue(Files.isSymbolicLink(new File(sub, "a.json").toPath()));
-            assertFalse("an incomplete sweep must not be recorded", sweptMarker(projectDir));
+            assertFalse(sweptMarker(projectDir), "an incomplete sweep must not be recorded");
         } finally {
             sub.setWritable(true);
         }
         AppDevUtil.gitInit(projectDir).close();
         assertNoSymlinkOnDisk(projectDir);
-        assertTrue("a completed sweep is recorded", sweptMarker(projectDir));
+        assertTrue(sweptMarker(projectDir), "a completed sweep is recorded");
     }
 
     /**
@@ -618,7 +618,7 @@ public class AppDevUtilSymlinkTest {
             assertEquals(projectDir.getCanonicalFile(), git.getRepository().getWorkTree().getCanonicalFile());
         }
 
-        assertTrue("the work tree's .git link must stay a link", Files.isSymbolicLink(dotGit));
+        assertTrue(Files.isSymbolicLink(dotGit), "the work tree's .git link must stay a link");
         AppDevUtil.gitInit(projectDir).close();
     }
 
@@ -643,8 +643,8 @@ public class AppDevUtilSymlinkTest {
             AppDevUtil.gitDisableSymlinks(git, false);
         }
 
-        assertFalse("the app's link must be replaced", Files.isSymbolicLink(appLink));
-        assertTrue("the work tree's .git link must stay a link", Files.isSymbolicLink(dotGit));
+        assertFalse(Files.isSymbolicLink(appLink), "the app's link must be replaced");
+        assertTrue(Files.isSymbolicLink(dotGit), "the work tree's .git link must stay a link");
     }
 
     /**
@@ -671,15 +671,15 @@ public class AppDevUtilSymlinkTest {
         FileUtils.forceDelete(new File(projectDir, "forms/planted.json"));
 
         try (Git git = AppDevUtil.gitInit(projectDir)) {
-            assertEquals("gitInit must keep the folder it was given as the work tree",
-                    projectDir.getCanonicalFile(), git.getRepository().getWorkTree().getCanonicalFile());
+            assertEquals(projectDir.getCanonicalFile(),
+                    git.getRepository().getWorkTree().getCanonicalFile(), "gitInit must keep the folder it was given as the work tree");
             git.reset().setMode(ResetCommand.ResetType.HARD).call();
         }
 
-        assertTrue("the checkout must write into the app's own folder", new File(projectDir, "forms/planted.json").isFile());
+        assertTrue(new File(projectDir, "forms/planted.json").isFile(), "the checkout must write into the app's own folder");
         String[] written = victim.list();
-        assertTrue("the checkout wrote into the folder named by core.worktree: " + java.util.Arrays.toString(written),
-                written != null && written.length == 0);
+        assertTrue(written != null && written.length == 0,
+                "the checkout wrote into the folder named by core.worktree: " + java.util.Arrays.toString(written));
     }
 
     /**
@@ -709,13 +709,13 @@ public class AppDevUtilSymlinkTest {
         File forms = AppDevUtil.fileGetFileObject(appDef, "forms", false);
 
         assertNotNull(forms);
-        assertTrue("the forms folder must be the app's own: " + forms,
-                forms.getCanonicalPath().startsWith(projectDir.getCanonicalPath() + File.separator));
-        assertTrue("the read must check the app's branch out into the app's own folder",
-                new File(projectDir, "forms/planted.json").isFile());
+        assertTrue(forms.getCanonicalPath().startsWith(projectDir.getCanonicalPath() + File.separator),
+                "the forms folder must be the app's own: " + forms);
+        assertTrue(new File(projectDir, "forms/planted.json").isFile(),
+                "the read must check the app's branch out into the app's own folder");
         String[] written = victim.list();
-        assertTrue("a file read wrote into the folder named by core.worktree: " + java.util.Arrays.toString(written),
-                written != null && written.length == 0);
+        assertTrue(written != null && written.length == 0,
+                "a file read wrote into the folder named by core.worktree: " + java.util.Arrays.toString(written));
     }
 
     /**
@@ -724,7 +724,7 @@ public class AppDevUtilSymlinkTest {
      */
     @Test
     public void testRefusedAppFolderIsNoGitForReads() throws Exception {
-        Assume.assumeTrue("symbolic links cannot be created here", LINKS_SUPPORTED);
+        Assumptions.assumeTrue(LINKS_SUPPORTED, "symbolic links cannot be created here");
         String previous = System.getProperty("wflow.virtualhost");
         File outside = new File(tmp, "otherVolume");
         outside.mkdirs();
@@ -746,8 +746,8 @@ public class AppDevUtilSymlinkTest {
             assertTrue(AppDevUtil.getAppGitBranches(appDef).isEmpty());
             assertTrue(AppDevUtil.fileFindAll(FormDefinition.class, appDef, true).isEmpty());
             try (Stream<Path> made = Files.walk(outside.toPath())) {
-                assertFalse("no repository may be created through the link",
-                        made.anyMatch(p -> p.getFileName().toString().equals(".git")));
+                assertFalse(made.anyMatch(p -> p.getFileName().toString().equals(".git")),
+                        "no repository may be created through the link");
             }
         } finally {
             org.joget.commons.util.HostManager.resetProfile();
@@ -763,7 +763,7 @@ public class AppDevUtilSymlinkTest {
     /** With virtual hosts, a work tree whose .git links outside the profile's app_src is refused. */
     @Test
     public void testGitFolderLinkOutsideAppSrcIsRefusedWithVirtualHosts() throws Exception {
-        Assume.assumeTrue("symbolic links cannot be created here", LINKS_SUPPORTED);
+        Assumptions.assumeTrue(LINKS_SUPPORTED, "symbolic links cannot be created here");
         String previous = System.getProperty("wflow.virtualhost");
         File victim = new File(tmp, "otherProfileRepo");
         victim.mkdirs();

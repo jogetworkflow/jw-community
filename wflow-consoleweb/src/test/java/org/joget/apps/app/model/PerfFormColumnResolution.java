@@ -16,13 +16,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import javax.sql.DataSource;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.form.dao.FormDataDao;
-import org.junit.Assume;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 /**
  * Benchmark for what the #2085 fix put on the request critical path. NOT an assertion test —
@@ -49,7 +48,7 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
  * column resolution synchronous on the request thread, so the cost of resolving a table with many
  * forms is now request latency. COLD below is that cost.</p>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class PerfFormColumnResolution {
 
@@ -78,10 +77,9 @@ public class PerfFormColumnResolution {
     @Autowired
     private org.joget.apps.form.model.FormColumnCache formColumnCache;
 
-    @BeforeClass
+    @BeforeAll
     public static void optIn() {
-        Assume.assumeTrue("set -Dwflow.runPerf=true to run this benchmark",
-                Boolean.getBoolean("wflow.runPerf"));
+        Assumptions.assumeTrue(Boolean.getBoolean("wflow.runPerf"), "set -Dwflow.runPerf=true to run this benchmark");
     }
 
     @Test
@@ -288,7 +286,7 @@ public class PerfFormColumnResolution {
 
     @Test
     public void ab() throws Exception {
-        Assume.assumeTrue("select this method explicitly", Boolean.getBoolean("wflow.runAb"));
+        Assumptions.assumeTrue(Boolean.getBoolean("wflow.runAb"), "select this method explicitly");
         System.out.println();
         System.out.println("=== AB incremental=" + System.getProperty("wflow.formColumnIncrementalEnabled", "true(default)")
                 + " distinctJson=" + DISTINCT_JSON + " repeats=" + AB_REPEATS);
@@ -355,7 +353,7 @@ public class PerfFormColumnResolution {
 
     @Test
     public void attribution() throws Exception {
-        Assume.assumeTrue("select this method explicitly", Boolean.getBoolean("wflow.runAttr"));
+        Assumptions.assumeTrue(Boolean.getBoolean("wflow.runAttr"), "select this method explicitly");
 
         final DataSource ds = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
         final org.hibernate.SessionFactory sf =
@@ -564,7 +562,7 @@ public class PerfFormColumnResolution {
 
     @Test
     public void gate() throws Exception {
-        Assume.assumeTrue("select this method explicitly", Boolean.getBoolean("wflow.runGate"));
+        Assumptions.assumeTrue(Boolean.getBoolean("wflow.runGate"), "select this method explicitly");
 
         final DataSource ds = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
         final org.hibernate.SessionFactory sf =

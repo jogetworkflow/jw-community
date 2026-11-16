@@ -3,10 +3,10 @@ package org.joget.apps.form.dao;
 import java.lang.reflect.Method;
 import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /** A user field whose id differs only by case from a reserved row property must not clobber it. */
 public class FormDataDaoCaseCollisionReservedPropertyTest {
@@ -29,9 +29,9 @@ public class FormDataDaoCaseCollisionReservedPropertyTest {
 
         invokeNormalize(rowSet);
 
-        assertNotNull("the real row id must survive so Hibernate can save the row", row.getId());
+        assertNotNull(row.getId(), "the real row id must survive so Hibernate can save the row");
         assertEquals("existing-uuid-1234", row.getId());
-        assertEquals("the user's own \"ID\" field must be untouched", "FIELD-ID-1", row.get("ID"));
+        assertEquals("FIELD-ID-1", row.get("ID"), "the user's own \"ID\" field must be untouched");
     }
 
     @Test
@@ -48,9 +48,8 @@ public class FormDataDaoCaseCollisionReservedPropertyTest {
 
         invokeNormalize(rowSet);
 
-        assertEquals("the real dateCreated must survive so the column isn't saved NULL",
-                realDateCreated, row.getDateCreated());
-        assertEquals("the user's own \"DateCreated\" field must be untouched", "DC-1", row.get("DateCreated"));
+        assertEquals(realDateCreated, row.getDateCreated(), "the real dateCreated must survive so the column isn't saved NULL");
+        assertEquals("DC-1", row.get("DateCreated"), "the user's own \"DateCreated\" field must be untouched");
     }
 
     /**

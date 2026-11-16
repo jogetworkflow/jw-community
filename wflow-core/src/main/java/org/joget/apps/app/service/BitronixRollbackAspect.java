@@ -11,7 +11,8 @@ public class BitronixRollbackAspect {
     private static final String CLASS_NAME = BitronixRollbackAspect.class.getName();
     private static final ThreadLocal<Throwable> ROLLBACK_CAUSE = new ThreadLocal<>();
 
-    @Around("execution(* org.springframework.transaction.interceptor.TransactionAspectSupport.completeTransactionAfterThrowing(..)) && args(txInfo, ex)")
+    // Spring 7 added an InvocationCallback between the TransactionInfo and the Throwable; `..` binds the last argument on both arities.
+    @Around("execution(* org.springframework.transaction.interceptor.TransactionAspectSupport.completeTransactionAfterThrowing(..)) && args(txInfo, .., ex)")
     public Object captureRollbackCause(ProceedingJoinPoint pjp, Object txInfo, Throwable ex) throws Throwable {
         Throwable previous = ROLLBACK_CAUSE.get();
         ROLLBACK_CAUSE.set(ex);

@@ -1,9 +1,9 @@
 package org.joget.workflow.model.service;
 
 import org.joget.directory.model.User;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * GitLab #2261: {@code WorkflowUserManager.captureUsernameForPluginThreadPropagation()} is what
@@ -18,7 +18,7 @@ public class TestWorkflowUserManagerThreadPropagation {
 
     private final WorkflowUserManager manager = new WorkflowUserManager();
 
-    @After
+    @AfterEach
     public void tearDown() {
         manager.clearCurrentThreadUser();
     }
@@ -29,19 +29,20 @@ public class TestWorkflowUserManagerThreadPropagation {
         user.setUsername("someTenantUser");
         manager.setCurrentThreadUser(user);
 
-        Assert.assertEquals("an ordinary (non-system) thread's username must be captured verbatim, "
-                + "safe to restore later on a different thread",
-                "someTenantUser", manager.captureUsernameForPluginThreadPropagation());
+        Assertions.assertEquals("someTenantUser",
+                manager.captureUsernameForPluginThreadPropagation(),
+                "an ordinary (non-system) thread's username must be captured verbatim, "
+                + "safe to restore later on a different thread");
     }
 
     @Test
     public void testDoesNotCaptureSystemScopedIdentity() {
         manager.setSystemThreadUser(true);
 
-        Assert.assertNull("a system-scoped thread's identity must NOT be captured for propagation "
+        Assertions.assertNull(manager.captureUsernameForPluginThreadPropagation(),
+                "a system-scoped thread's identity must NOT be captured for propagation "
                 + "at all -- getCurrentUsername() would otherwise return the literal sentinel "
                 + "string \"roleSystem\", which a spawned worker would wrongly treat as an "
-                + "ordinary, non-existent directory username instead of \"system\"",
-                manager.captureUsernameForPluginThreadPropagation());
+                + "ordinary, non-existent directory username instead of \"system\"");
     }
 }

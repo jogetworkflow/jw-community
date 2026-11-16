@@ -4,8 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.Scriptable;
 
@@ -14,33 +14,26 @@ public class VisibilityManagerJsTest {
     @Test
     public void testConditionEditorScriptUrlIsCacheBusted() throws Exception {
         String source = readVisibilityJs();
-        Assert.assertTrue("Visibility rule condition editor should use the runtime build number.",
-                source.contains("/service?version=' + CustomBuilder.buildNumber + '-visibility-summary-5"));
-        Assert.assertFalse("Static JavaScript must not ship an unprocessed build-number token.",
-                source.contains("@@build.number@@"));
+        Assertions.assertTrue(source.contains("/service?version=' + CustomBuilder.buildNumber + '-visibility-summary-5"), "Visibility rule condition editor should use the runtime build number.");
+        Assertions.assertFalse(source.contains("@@build.number@@"), "Static JavaScript must not ship an unprocessed build-number token.");
     }
 
     @Test
     public void testDynamicLabelsAndRuleTooltipsUseTextNodes() throws Exception {
         String source = readVisibilityJs();
-        Assert.assertTrue(source.contains("$('<span class=\"element-label\"></span>').text(label).appendTo($container)"));
-        Assert.assertTrue(source.contains("$('<span class=\"element-id\"></span>').text(props[\"id\"]).appendTo($container)"));
-        Assert.assertTrue(source.contains("$('<li></li>').attr('data-rule-key', rule.key).text(rule.name).appendTo($list)"));
-        Assert.assertFalse("Rule names must not be concatenated into tooltip HTML.",
-                source.contains("$list.append('<li data-rule-key=\"' + rule.key + '\">' + rule.name + '</li>')"));
+        Assertions.assertTrue(source.contains("$('<span class=\"element-label\"></span>').text(label).appendTo($container)"));
+        Assertions.assertTrue(source.contains("$('<span class=\"element-id\"></span>').text(props[\"id\"]).appendTo($container)"));
+        Assertions.assertTrue(source.contains("$('<li></li>').attr('data-rule-key', rule.key).text(rule.name).appendTo($list)"));
+        Assertions.assertFalse(source.contains("$list.append('<li data-rule-key=\"' + rule.key + '\">' + rule.name + '</li>')"), "Rule names must not be concatenated into tooltip HTML.");
     }
 
     @Test
     public void testPostMigrationApplyBypassesPendingMigrationExactlyOnce() throws Exception {
         String source = readVisibilityJs();
-        Assert.assertTrue("The delegated Apply handler should accept the one-shot migration bypass.",
-                source.contains("function(event, skipPendingMigration)"));
-        Assert.assertTrue("Pending migration should be skipped only when the explicit bypass is set.",
-                source.contains("if (!skipPendingMigration && self.pendingLegacy && self.pendingLegacy.length > 0)"));
-        Assert.assertTrue("The post-migration apply should explicitly request the bypass.",
-                source.contains("self.applyRuleToElementRow(elementData, desired, true)"));
-        Assert.assertTrue("The synthetic click should forward the bypass into the delegated handler.",
-                source.contains("$btn.trigger(\"click\", [skipPendingMigration === true])"));
+        Assertions.assertTrue(source.contains("function(event, skipPendingMigration)"), "The delegated Apply handler should accept the one-shot migration bypass.");
+        Assertions.assertTrue(source.contains("if (!skipPendingMigration && self.pendingLegacy && self.pendingLegacy.length > 0)"), "Pending migration should be skipped only when the explicit bypass is set.");
+        Assertions.assertTrue(source.contains("self.applyRuleToElementRow(elementData, desired, true)"), "The post-migration apply should explicitly request the bypass.");
+        Assertions.assertTrue(source.contains("$btn.trigger(\"click\", [skipPendingMigration === true])"), "The synthetic click should forward the bypass into the delegated handler.");
     }
 
     @Test

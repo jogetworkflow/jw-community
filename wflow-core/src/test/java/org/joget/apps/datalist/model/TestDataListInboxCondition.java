@@ -1,11 +1,11 @@
 package org.joget.apps.datalist.model;
 
 import java.util.Map;
-import junit.framework.Assert;
+import org.junit.jupiter.api.Assertions;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.datalist.lib.FormRowDataListBinder;
 import org.joget.workflow.model.service.WorkflowManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -76,34 +76,34 @@ public class TestDataListInboxCondition {
     public void testFormRowBinderOnlyListsOpenActivities() {
         DataListFilterQueryObject obj = buildInboxCondition(new FormRowDataListBinder(), WM_QUERY, new String[]{WM_VALUE});
 
-        Assert.assertEquals(WM_QUERY + " AND ass.ActivityState LIKE ? AND ass.ActivityState <> ?", obj.getQuery());
+        Assertions.assertEquals(WM_QUERY + " AND ass.ActivityState LIKE ? AND ass.ActivityState <> ?", obj.getQuery());
 
         //the parameters must be bound in the order of the placeholders
         String[] values = obj.getValues();
-        Assert.assertEquals(3, values.length);
-        Assert.assertEquals(WM_VALUE, values[0]);
-        Assert.assertEquals(DataListBinderDefault.INBOX_ACTIVITY_STATE, values[1]);
-        Assert.assertEquals("open.%", values[1]);
-        Assert.assertEquals(DataListBinderDefault.INBOX_EXCLUDED_ACTIVITY_STATE, values[2]);
-        Assert.assertEquals("open.not_running.suspended", values[2]);
+        Assertions.assertEquals(3, values.length);
+        Assertions.assertEquals(WM_VALUE, values[0]);
+        Assertions.assertEquals(DataListBinderDefault.INBOX_ACTIVITY_STATE, values[1]);
+        Assertions.assertEquals("open.%", values[1]);
+        Assertions.assertEquals(DataListBinderDefault.INBOX_EXCLUDED_ACTIVITY_STATE, values[2]);
+        Assertions.assertEquals("open.not_running.suspended", values[2]);
     }
 
     @Test
     public void testConditionWithoutValues() {
         DataListFilterQueryObject obj = buildInboxCondition(new FormRowDataListBinder(), " AND ass.IsValid IS TRUE", null);
 
-        Assert.assertEquals(" AND ass.IsValid IS TRUE AND ass.ActivityState LIKE ? AND ass.ActivityState <> ?", obj.getQuery());
-        Assert.assertEquals(2, obj.getValues().length);
-        Assert.assertEquals("open.%", obj.getValues()[0]);
-        Assert.assertEquals("open.not_running.suspended", obj.getValues()[1]);
+        Assertions.assertEquals(" AND ass.IsValid IS TRUE AND ass.ActivityState LIKE ? AND ass.ActivityState <> ?", obj.getQuery());
+        Assertions.assertEquals(2, obj.getValues().length);
+        Assertions.assertEquals("open.%", obj.getValues()[0]);
+        Assertions.assertEquals("open.not_running.suspended", obj.getValues()[1]);
     }
 
     @Test
     public void testBinderWithoutOverrideIsUnchanged() {
         DataListFilterQueryObject obj = buildInboxCondition(new PlainBinder(), WM_QUERY, new String[]{WM_VALUE});
 
-        Assert.assertEquals(WM_QUERY, obj.getQuery());
-        Assert.assertEquals(1, obj.getValues().length);
+        Assertions.assertEquals(WM_QUERY, obj.getQuery());
+        Assertions.assertEquals(1, obj.getValues().length);
     }
 
     @Test
@@ -111,12 +111,12 @@ public class TestDataListInboxCondition {
         //an empty condition is not used by the binders, so it must stay empty
         DataListFilterQueryObject obj = buildInboxCondition(new FormRowDataListBinder(), "", null);
 
-        Assert.assertEquals("", obj.getQuery());
-        Assert.assertNull(obj.getValues());
+        Assertions.assertEquals("", obj.getQuery());
+        Assertions.assertNull(obj.getValues());
     }
 
     @Test
     public void testNotInboxReturnsNull() {
-        Assert.assertNull(new FormRowDataListBinder().buildInboxCondition());
+        Assertions.assertNull(new FormRowDataListBinder().buildInboxCondition());
     }
 }

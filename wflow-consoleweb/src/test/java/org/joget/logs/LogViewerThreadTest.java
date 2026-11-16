@@ -2,6 +2,9 @@ package org.joget.logs;
 
 import jakarta.websocket.RemoteEndpoint;
 import jakarta.websocket.Session;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 import java.io.File;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -12,29 +15,24 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class LogViewerThreadTest {
 
     private static final long TAIL_DELAY_MS = 50L;
     private static final long WAIT_TIMEOUT_MS = 3000L;
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    File temporaryFolder;
 
     @Test
     public void sendsRollingLinesBeforeCurrentFileLines() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
         writeLines(rollingFile, "rolling-1", "rolling-2");
         writeLines(currentFile, "current-1");
 
@@ -53,8 +51,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void streamsNewlyAppendedCurrentFileLines() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
         writeLines(currentFile, "current-1");
 
         CapturingSession capturingSession = new CapturingSession();
@@ -74,8 +72,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void closeStopsTailingCurrentFile() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
         writeLines(currentFile, "current-1");
 
         CapturingSession capturingSession = new CapturingSession();
@@ -96,8 +94,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void streamsCurrentFileCreatedAfterViewerStarts() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = new File(temporaryFolder.getRoot(), "viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = new File(temporaryFolder, "viewer.log");
 
         CapturingSession capturingSession = new CapturingSession();
         LogViewerEndpoint endpoint = endpoint(capturingSession.session);
@@ -116,8 +114,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void sharesCurrentFileTailerAcrossViewersForSameLog() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
         writeLines(currentFile, "current-1");
 
         CapturingSession firstSession = new CapturingSession();
@@ -155,8 +153,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void buffersLiveLinesAppendedWhileCurrentFileIsBackfilled() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
         writeLines(currentFile, "current-1");
 
         CapturingSession firstSession = new CapturingSession();
@@ -206,8 +204,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void slowWebsocketDoesNotBlockOtherViewers() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
 
         CapturingSession slowSession = new CapturingSession(1200L);
         LogViewerThread slowLogViewer = new LogViewerThread("default", "app", endpoint(slowSession.session), "node", rollingFile, currentFile, TAIL_DELAY_MS);
@@ -238,8 +236,8 @@ public class LogViewerThreadTest {
 
     @Test
     public void burstLargerThanLegacyQueueDoesNotDisconnectViewer() throws Exception {
-        File rollingFile = temporaryFolder.newFile("viewer.log.rolling");
-        File currentFile = temporaryFolder.newFile("viewer.log");
+        File rollingFile = newFile("viewer.log.rolling");
+        File currentFile = newFile("viewer.log");
 
         CountDownLatch firstSendStarted = new CountDownLatch(1);
         CountDownLatch releaseSend = new CountDownLatch(1);
@@ -285,6 +283,12 @@ public class LogViewerThreadTest {
     private void close(LogViewerThread logViewer, Thread thread) throws Exception {
         logViewer.close();
         thread.join(WAIT_TIMEOUT_MS);
+    }
+
+    private File newFile(String name) throws Exception {
+        File file = new File(temporaryFolder, name);
+        assertTrue(file.createNewFile(), "could not create " + file);
+        return file;
     }
 
     private void writeLines(File file, String... lines) throws Exception {

@@ -14,14 +14,15 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Property;
 import org.joget.apps.form.model.FormRowSet;
 import org.joget.apps.form.service.FormUtil;
 import org.joget.commons.util.LogUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -68,11 +69,13 @@ public class FormSessionFactoryPcTtlRebuildPatchTest {
 
         for (int i = 0; i < CALLS; i++) {
             SessionFactory result = dao.findSessionFactory(TABLE, TABLE, null, FormDataDaoImpl.ACTION_TYPE_LOAD);
-            assertSame("an sf that is still correct must be returned unrebuilt", warmSf, result);
+            assertSame(warmSf, result, "an sf that is still correct must be returned unrebuilt");
         }
 
-        assertEquals("current (as-merged) code must not rebuild when nothing actually changed, "
-                + "even across repeated PersistentClass-cache misses", 0, rebuildCount.get());
+        assertEquals(0,
+                rebuildCount.get(),
+                "current (as-merged) code must not rebuild when nothing actually changed, "
+                + "even across repeated PersistentClass-cache misses");
     }
 
     @Test
@@ -85,11 +88,13 @@ public class FormSessionFactoryPcTtlRebuildPatchTest {
             dao.findSessionFactory(TABLE, TABLE, null, FormDataDaoImpl.ACTION_TYPE_LOAD);
         }
 
-        assertEquals("the proposed `pc == null && sf == null` patch forces a full SessionFactory "
+        assertEquals(CALLS,
+                rebuildCount.get(),
+                "the proposed `pc == null && sf == null` patch forces a full SessionFactory "
                 + "rebuild on EVERY PersistentClass-cache miss, even when nothing changed - i.e. for "
                 + "any table whose sf is warm when its pc entry hits its 120s TTL (the routine case "
                 + "for an actively-used table), this IS the 'rebuild every ~120s' cost the comment "
-                + "says it avoids, not just 'the one case actually proven unsafe'", CALLS, rebuildCount.get());
+                + "says it avoids, not just 'the one case actually proven unsafe'");
     }
 
     // ------------------------------------------------------------------ fixture
@@ -127,7 +132,9 @@ public class FormSessionFactoryPcTtlRebuildPatchTest {
 
     /** A minimal mock PersistentClass exposing only the customProperties column names used here. */
     private PersistentClass mapping(String... columns) {
-        PersistentClass pc = mock(PersistentClass.class);
+        // PersistentClass is a sealed abstract class in Hibernate 7 and cannot be mocked directly;
+        // mock its concrete permitted subclass RootClass, exactly as FormDataDaoImplTest does.
+        PersistentClass pc = mock(RootClass.class);
         java.util.List<Property> props = new java.util.ArrayList<Property>();
         for (String c : columns) {
             Property p = mock(Property.class);

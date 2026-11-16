@@ -11,23 +11,23 @@ import org.joget.apps.form.service.FormService;
 import org.joget.apps.form.service.FormUtil;
 import org.joget.directory.model.User;
 import org.joget.workflow.model.service.WorkflowUserManager;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
-public class TestFormPermission {
+class TestFormPermission {
     @Autowired
     private WorkflowUserManager workflowUserManager;
     @Autowired
     private FormService formService;
     
     @Test
-    public void testDefaultUserHasPermission() throws IOException {
+    void testDefaultUserHasPermission() throws IOException {
         //user: cat
         User user = new User();
         user.setUsername("cat");
@@ -40,107 +40,107 @@ public class TestFormPermission {
         
         //normal section - field 1 & 2
         Element section1 = FormUtil.findElement("section1", form, formData);
-        Assert.assertTrue(!isSectionHidden(section1, formData));
+        assertFalse(isSectionHidden(section1, formData));
         Element field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field1, formData));
+        assertTrue(isTextFieldEditable(field1, formData));
         Element field2 = FormUtil.findElement("field2", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field2, formData));
+        assertTrue(isSelectFieldEditable(field2, formData));
         
         //readonly section - field 3 & 4
         Element section2 = FormUtil.findElement("section2", form, formData);
-        Assert.assertTrue(!isSectionHidden(section2, formData));
+        assertFalse(isSectionHidden(section2, formData));
         Element field3 = FormUtil.findElement("field3", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field3, formData));
+        assertTrue(isTextFieldReadonly(field3, formData));
         Element field4 = FormUtil.findElement("field4", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field4, formData));
+        assertTrue(isSelectFieldReadonly(field4, formData));
         
         //readonly & label section - field 5 & 6
         Element section3 = FormUtil.findElement("section3", form, formData);
-        Assert.assertTrue(!isSectionHidden(section3, formData));
+        assertFalse(isSectionHidden(section3, formData));
         Element field5 = FormUtil.findElement("field5", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field5, formData));
+        assertTrue(isTextFieldReadonlyLabel(field5, formData));
         Element field6 = FormUtil.findElement("field6", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field6, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field6, formData));
         
         //permission readonly section - field 7 & 8 (cat has permission)
         Element section4 = FormUtil.findElement("section4", form, formData);
-        Assert.assertTrue(!isSectionHidden(section4, formData));
+        assertFalse(isSectionHidden(section4, formData));
         Element field7 = FormUtil.findElement("field7", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field7, formData));
+        assertTrue(isTextFieldEditable(field7, formData));
         Element field8 = FormUtil.findElement("field8", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field8, formData));
+        assertTrue(isSelectFieldEditable(field8, formData));
         
         //permission readonly & label section - field 9 & 10 (cat has permission)
         Element section5 = FormUtil.findElement("section5", form, formData);
-        Assert.assertTrue(!isSectionHidden(section5, formData));
+        assertFalse(isSectionHidden(section5, formData));
         Element field9 = FormUtil.findElement("field9", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field9, formData));
+        assertTrue(isTextFieldEditable(field9, formData));
         Element field10 = FormUtil.findElement("field10", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field10, formData));
+        assertTrue(isSelectFieldEditable(field10, formData));
         
         //permission hidden section - field 11 & 12 (cat has permission)
         Element section6 = FormUtil.findElement("section6", form, formData);
-        Assert.assertTrue(!isSectionHidden(section6, formData));
+        assertFalse(isSectionHidden(section6, formData));
         Element field11 = FormUtil.findElement("field11", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field11, formData));
+        assertTrue(isTextFieldEditable(field11, formData));
         Element field12 = FormUtil.findElement("field12", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field12, formData));
+        assertTrue(isSelectFieldEditable(field12, formData));
         
         //readonly fields - field 13 & 14
         Element section7 = FormUtil.findElement("section7", form, formData);
-        Assert.assertTrue(!isSectionHidden(section7, formData));
+        assertFalse(isSectionHidden(section7, formData));
         Element field13 = FormUtil.findElement("field13", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field13, formData));
+        assertTrue(isTextFieldReadonly(field13, formData));
         Element field14 = FormUtil.findElement("field14", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field14, formData));
+        assertTrue(isSelectFieldReadonly(field14, formData));
         
         //readonly & label fields - field 15 & 16
         Element section8 = FormUtil.findElement("section8", form, formData);
-        Assert.assertTrue(!isSectionHidden(section8, formData));
+        assertFalse(isSectionHidden(section8, formData));
         Element field15 = FormUtil.findElement("field15", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field15, formData));
+        assertTrue(isTextFieldReadonlyLabel(field15, formData));
         Element field16 = FormUtil.findElement("field16", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field16, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field16, formData));
         
         //hidden fields - field 17 & 18
         Element section9 = FormUtil.findElement("section9", form, formData);
-        Assert.assertTrue(!isSectionHidden(section9, formData));
+        assertFalse(isSectionHidden(section9, formData));
         Element field17 = FormUtil.findElement("field17", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field17, formData));
+        assertTrue(isTextFieldHidden(field17, formData));
         Element field18 = FormUtil.findElement("field18", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field18, formData));
+        assertTrue(isSelectFieldHidden(field18, formData));
         
         //normal section with store binder - field 19 & 20
         Element section10 = FormUtil.findElement("section10", form, formData);
-        Assert.assertTrue(!isSectionHidden(section10, formData));
+        assertFalse(isSectionHidden(section10, formData));
         Element field19 = FormUtil.findElement("field19", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field19, formData));
+        assertTrue(isTextFieldEditable(field19, formData));
         Element field20 = FormUtil.findElement("field20", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field20, formData));
+        assertTrue(isSelectFieldEditable(field20, formData));
         
         //readonly section with store binder - field 21 & 22
         Element section11 = FormUtil.findElement("section11", form, formData);
-        Assert.assertTrue(!isSectionHidden(section11, formData));
+        assertFalse(isSectionHidden(section11, formData));
         Element field21 = FormUtil.findElement("field21", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field21, formData));
+        assertTrue(isTextFieldReadonly(field21, formData));
         Element field22 = FormUtil.findElement("field22", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field22, formData));
+        assertTrue(isSelectFieldReadonly(field22, formData));
         
         //permission hidden section with store binder - field 23 & 24 (cat has permission)
         Element section12 = FormUtil.findElement("section12", form, formData);
-        Assert.assertTrue(!isSectionHidden(section12, formData));
+        assertFalse(isSectionHidden(section12, formData));
         Element field23 = FormUtil.findElement("field23", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field23, formData));
+        assertTrue(isTextFieldEditable(field23, formData));
         Element field24 = FormUtil.findElement("field24", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field24, formData));
+        assertTrue(isSelectFieldEditable(field24, formData));
         
         //permission readonly section with store binder - field 25 & 26 (cat has permission)
         Element section13 = FormUtil.findElement("section13", form, formData);
-        Assert.assertTrue(!isSectionHidden(section13, formData));
+        assertFalse(isSectionHidden(section13, formData));
         Element field25 = FormUtil.findElement("field25", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field25, formData));
+        assertTrue(isTextFieldEditable(field25, formData));
         Element field26 = FormUtil.findElement("field26", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field26, formData));
+        assertTrue(isSelectFieldEditable(field26, formData));
         
         //VALIDATION
         populateSubmittedData(formData, "");
@@ -149,56 +149,56 @@ public class TestFormPermission {
         Map<String, String> errors = formData.getFormErrors();
         
         //normal section - field 1 & 2
-        Assert.assertTrue(errors.containsKey("field1"));
-        Assert.assertTrue(errors.containsKey("field2"));
+        assertTrue(errors.containsKey("field1"));
+        assertTrue(errors.containsKey("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue(!errors.containsKey("field3"));
-        Assert.assertTrue(!errors.containsKey("field4"));
+        assertFalse(errors.containsKey("field3"));
+        assertFalse(errors.containsKey("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue(!errors.containsKey("field5"));
-        Assert.assertTrue(!errors.containsKey("field6"));
+        assertFalse(errors.containsKey("field5"));
+        assertFalse(errors.containsKey("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue(errors.containsKey("field7"));
-        Assert.assertTrue(errors.containsKey("field8"));
+        assertTrue(errors.containsKey("field7"));
+        assertTrue(errors.containsKey("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue(errors.containsKey("field9"));
-        Assert.assertTrue(errors.containsKey("field10"));
+        assertTrue(errors.containsKey("field9"));
+        assertTrue(errors.containsKey("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertTrue(errors.containsKey("field11"));
-        Assert.assertTrue(errors.containsKey("field12"));
+        assertTrue(errors.containsKey("field11"));
+        assertTrue(errors.containsKey("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue(!errors.containsKey("field13"));
-        Assert.assertTrue(!errors.containsKey("field14"));
+        assertFalse(errors.containsKey("field13"));
+        assertFalse(errors.containsKey("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue(!errors.containsKey("field15"));
-        Assert.assertTrue(!errors.containsKey("field16"));
+        assertFalse(errors.containsKey("field15"));
+        assertFalse(errors.containsKey("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertTrue(!errors.containsKey("field17"));
-        Assert.assertTrue(!errors.containsKey("field18"));
+        assertFalse(errors.containsKey("field17"));
+        assertFalse(errors.containsKey("field18"));
         
         //normal section with store binder - field 19 & 20
-        Assert.assertTrue(errors.containsKey("field19"));
-        Assert.assertTrue(errors.containsKey("field20"));
+        assertTrue(errors.containsKey("field19"));
+        assertTrue(errors.containsKey("field20"));
         
         //readonly section with store binder - field 21 & 22
-        Assert.assertTrue(!errors.containsKey("field21"));
-        Assert.assertTrue(!errors.containsKey("field22"));
+        assertFalse(errors.containsKey("field21"));
+        assertFalse(errors.containsKey("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (cat has permission)
-        Assert.assertTrue(errors.containsKey("field23"));
-        Assert.assertTrue(errors.containsKey("field24"));
+        assertTrue(errors.containsKey("field23"));
+        assertTrue(errors.containsKey("field24"));
         
         //permission readonly section with store binder - field 25 & 26 (cat has permission)
-        Assert.assertTrue(errors.containsKey("field25"));
-        Assert.assertTrue(errors.containsKey("field26"));
+        assertTrue(errors.containsKey("field25"));
+        assertTrue(errors.containsKey("field26"));
         
         //STORE
         populateSubmittedData(formData, "value1");
@@ -208,72 +208,72 @@ public class TestFormPermission {
         FormRow row = rows.get(0);
         
         //normal section - field 1 & 2
-        Assert.assertTrue("value1".equals(row.getProperty("field1")));
-        Assert.assertTrue("value1".equals(row.getProperty("field2")));
+        assertEquals("value1", row.getProperty("field1"));
+        assertEquals("value1", row.getProperty("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue("value".equals(row.getProperty("field3")));
-        Assert.assertTrue("value".equals(row.getProperty("field4")));
+        assertEquals("value", row.getProperty("field3"));
+        assertEquals("value", row.getProperty("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue("value".equals(row.getProperty("field5")));
-        Assert.assertTrue("value".equals(row.getProperty("field6")));
+        assertEquals("value", row.getProperty("field5"));
+        assertEquals("value", row.getProperty("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue("value1".equals(row.getProperty("field7")));
-        Assert.assertTrue("value1".equals(row.getProperty("field8")));
+        assertEquals("value1", row.getProperty("field7"));
+        assertEquals("value1", row.getProperty("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue("value1".equals(row.getProperty("field9")));
-        Assert.assertTrue("value1".equals(row.getProperty("field10")));
+        assertEquals("value1", row.getProperty("field9"));
+        assertEquals("value1", row.getProperty("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertTrue("value1".equals(row.getProperty("field11")));
-        Assert.assertTrue("value1".equals(row.getProperty("field12")));
+        assertEquals("value1", row.getProperty("field11"));
+        assertEquals("value1", row.getProperty("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue("value".equals(row.getProperty("field13")));
-        Assert.assertTrue("value".equals(row.getProperty("field14")));
+        assertEquals("value", row.getProperty("field13"));
+        assertEquals("value", row.getProperty("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue("value".equals(row.getProperty("field15")));
-        Assert.assertTrue("value".equals(row.getProperty("field16")));
+        assertEquals("value", row.getProperty("field15"));
+        assertEquals("value", row.getProperty("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertNull(row.getProperty("field17"));
-        Assert.assertNull(row.getProperty("field18"));
+        assertNull(row.getProperty("field17"));
+        assertNull(row.getProperty("field18"));
         
         //normal section with store binder - field 19 & 20
         rows = formData.getStoreBinderData(section10.getStoreBinder());
         row = rows.get(0);
-        Assert.assertTrue("true".equals(row.getProperty("isExecuted")));
-        Assert.assertTrue("value1".equals(row.getProperty("field19")));
-        Assert.assertTrue("value1".equals(row.getProperty("field20")));
+        assertEquals("true", row.getProperty("isExecuted"));
+        assertEquals("value1", row.getProperty("field19"));
+        assertEquals("value1", row.getProperty("field20"));
         
         //readonly section with store binder - field 21 & 22
         rows = formData.getStoreBinderData(section11.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field21")));
-        Assert.assertTrue("value".equals(row.getProperty("field22")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field21"));
+        assertEquals("value", row.getProperty("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (cat has permission)
         rows = formData.getStoreBinderData(section12.getStoreBinder());
         row = rows.get(0);
-        Assert.assertTrue("true".equals(row.getProperty("isExecuted")));
-        Assert.assertTrue("value1".equals(row.getProperty("field23")));
-        Assert.assertTrue("value1".equals(row.getProperty("field24")));
+        assertEquals("true", row.getProperty("isExecuted"));
+        assertEquals("value1", row.getProperty("field23"));
+        assertEquals("value1", row.getProperty("field24"));
         
         //permission readonly section with store binder - field 25 & 26 (cat has permission)
         rows = formData.getStoreBinderData(section13.getStoreBinder());
         row = rows.get(0);
-        Assert.assertTrue("true".equals(row.getProperty("isExecuted")));
-        Assert.assertTrue("value1".equals(row.getProperty("field25")));
-        Assert.assertTrue("value1".equals(row.getProperty("field26")));
+        assertEquals("true", row.getProperty("isExecuted"));
+        assertEquals("value1", row.getProperty("field25"));
+        assertEquals("value1", row.getProperty("field26"));
     }
     
     @Test
-    public void testDefaultUserNoPermission() throws IOException  {
+    void testDefaultUserNoPermission() throws IOException  {
         //user: admin
         User user = new User();
         user.setUsername("admin");
@@ -286,107 +286,107 @@ public class TestFormPermission {
         
         //normal section - field 1 & 2
         Element section1 = FormUtil.findElement("section1", form, formData);
-        Assert.assertTrue(!isSectionHidden(section1, formData));
+        assertFalse(isSectionHidden(section1, formData));
         Element field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field1, formData));
+        assertTrue(isTextFieldEditable(field1, formData));
         Element field2 = FormUtil.findElement("field2", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field2, formData));
+        assertTrue(isSelectFieldEditable(field2, formData));
         
         //readonly section - field 3 & 4
         Element section2 = FormUtil.findElement("section2", form, formData);
-        Assert.assertTrue(!isSectionHidden(section2, formData));
+        assertFalse(isSectionHidden(section2, formData));
         Element field3 = FormUtil.findElement("field3", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field3, formData));
+        assertTrue(isTextFieldReadonly(field3, formData));
         Element field4 = FormUtil.findElement("field4", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field4, formData));
+        assertTrue(isSelectFieldReadonly(field4, formData));
         
         //readonly & label section - field 5 & 6
         Element section3 = FormUtil.findElement("section3", form, formData);
-        Assert.assertTrue(!isSectionHidden(section3, formData));
+        assertFalse(isSectionHidden(section3, formData));
         Element field5 = FormUtil.findElement("field5", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field5, formData));
+        assertTrue(isTextFieldReadonlyLabel(field5, formData));
         Element field6 = FormUtil.findElement("field6", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field6, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field6, formData));
         
         //permission readonly section - field 7 & 8 (admin no permission)
         Element section4 = FormUtil.findElement("section4", form, formData);
-        Assert.assertTrue(!isSectionHidden(section4, formData));
+        assertFalse(isSectionHidden(section4, formData));
         Element field7 = FormUtil.findElement("field7", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field7, formData));
+        assertTrue(isTextFieldReadonly(field7, formData));
         Element field8 = FormUtil.findElement("field8", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field8, formData));
+        assertTrue(isSelectFieldReadonly(field8, formData));
         
         //permission readonly & label section - field 9 & 10 (admin no permission)
         Element section5 = FormUtil.findElement("section5", form, formData);
-        Assert.assertTrue(!isSectionHidden(section5, formData));
+        assertFalse(isSectionHidden(section5, formData));
         Element field9 = FormUtil.findElement("field9", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field9, formData));
+        assertTrue(isTextFieldReadonlyLabel(field9, formData));
         Element field10 = FormUtil.findElement("field10", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field10, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field10, formData));
         
         //permission hidden section - field 11 & 12 (admin no permission)
         Element section6 = FormUtil.findElement("section6", form, formData);
-        Assert.assertTrue(isSectionHidden(section6, formData));
+        assertTrue(isSectionHidden(section6, formData));
         Element field11 = FormUtil.findElement("field11", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field11, formData));
+        assertTrue(isTextFieldHidden(field11, formData));
         Element field12 = FormUtil.findElement("field12", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field12, formData));
+        assertTrue(isSelectFieldHidden(field12, formData));
         
         //readonly fields - field 13 & 14
         Element section7 = FormUtil.findElement("section7", form, formData);
-        Assert.assertTrue(!isSectionHidden(section7, formData));
+        assertFalse(isSectionHidden(section7, formData));
         Element field13 = FormUtil.findElement("field13", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field13, formData));
+        assertTrue(isTextFieldReadonly(field13, formData));
         Element field14 = FormUtil.findElement("field14", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field14, formData));
+        assertTrue(isSelectFieldReadonly(field14, formData));
         
         //readonly & label fields - field 15 & 16
         Element section8 = FormUtil.findElement("section8", form, formData);
-        Assert.assertTrue(!isSectionHidden(section8, formData));
+        assertFalse(isSectionHidden(section8, formData));
         Element field15 = FormUtil.findElement("field15", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field15, formData));
+        assertTrue(isTextFieldReadonlyLabel(field15, formData));
         Element field16 = FormUtil.findElement("field16", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field16, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field16, formData));
         
         //hidden fields - field 17 & 18
         Element section9 = FormUtil.findElement("section9", form, formData);
-        Assert.assertTrue(!isSectionHidden(section9, formData));
+        assertFalse(isSectionHidden(section9, formData));
         Element field17 = FormUtil.findElement("field17", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field17, formData));
+        assertTrue(isTextFieldHidden(field17, formData));
         Element field18 = FormUtil.findElement("field18", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field18, formData));
+        assertTrue(isSelectFieldHidden(field18, formData));
         
         //normal section with store binder - field 19 & 20
         Element section10 = FormUtil.findElement("section10", form, formData);
-        Assert.assertTrue(!isSectionHidden(section10, formData));
+        assertFalse(isSectionHidden(section10, formData));
         Element field19 = FormUtil.findElement("field19", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field19, formData));
+        assertTrue(isTextFieldEditable(field19, formData));
         Element field20 = FormUtil.findElement("field20", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field20, formData));
+        assertTrue(isSelectFieldEditable(field20, formData));
         
         //readonly section with store binder - field 21 & 22
         Element section11 = FormUtil.findElement("section11", form, formData);
-        Assert.assertTrue(!isSectionHidden(section11, formData));
+        assertFalse(isSectionHidden(section11, formData));
         Element field21 = FormUtil.findElement("field21", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field21, formData));
+        assertTrue(isTextFieldReadonly(field21, formData));
         Element field22 = FormUtil.findElement("field22", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field22, formData));
+        assertTrue(isSelectFieldReadonly(field22, formData));
         
         //permission hidden section with store binder - field 23 & 24 (admin no permission)
         Element section12 = FormUtil.findElement("section12", form, formData);
-        Assert.assertTrue(isSectionHidden(section12, formData));
+        assertTrue(isSectionHidden(section12, formData));
         Element field23 = FormUtil.findElement("field23", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field23, formData));
+        assertTrue(isTextFieldHidden(field23, formData));
         Element field24 = FormUtil.findElement("field24", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field24, formData));
+        assertTrue(isSelectFieldHidden(field24, formData));
         
         //permission readonly section with store binder - field 25 & 26 (admin no permission)
         Element section13 = FormUtil.findElement("section13", form, formData);
-        Assert.assertTrue(!isSectionHidden(section13, formData));
+        assertFalse(isSectionHidden(section13, formData));
         Element field25 = FormUtil.findElement("field25", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field25, formData));
+        assertTrue(isTextFieldReadonly(field25, formData));
         Element field26 = FormUtil.findElement("field26", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field26, formData));
+        assertTrue(isSelectFieldReadonly(field26, formData));
         
         //VALIDATION
         populateSubmittedData(formData, "");
@@ -395,56 +395,56 @@ public class TestFormPermission {
         Map<String, String> errors = formData.getFormErrors();
         
         //normal section - field 1 & 2
-        Assert.assertTrue(errors.containsKey("field1"));
-        Assert.assertTrue(errors.containsKey("field2"));
+        assertTrue(errors.containsKey("field1"));
+        assertTrue(errors.containsKey("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue(!errors.containsKey("field3"));
-        Assert.assertTrue(!errors.containsKey("field4"));
+        assertFalse(errors.containsKey("field3"));
+        assertFalse(errors.containsKey("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue(!errors.containsKey("field5"));
-        Assert.assertTrue(!errors.containsKey("field6"));
+        assertFalse(errors.containsKey("field5"));
+        assertFalse(errors.containsKey("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue(!errors.containsKey("field7"));
-        Assert.assertTrue(!errors.containsKey("field8"));
+        assertFalse(errors.containsKey("field7"));
+        assertFalse(errors.containsKey("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue(!errors.containsKey("field9"));
-        Assert.assertTrue(!errors.containsKey("field10"));
+        assertFalse(errors.containsKey("field9"));
+        assertFalse(errors.containsKey("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertTrue(!errors.containsKey("field11"));
-        Assert.assertTrue(!errors.containsKey("field12"));
+        assertFalse(errors.containsKey("field11"));
+        assertFalse(errors.containsKey("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue(!errors.containsKey("field13"));
-        Assert.assertTrue(!errors.containsKey("field14"));
+        assertFalse(errors.containsKey("field13"));
+        assertFalse(errors.containsKey("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue(!errors.containsKey("field15"));
-        Assert.assertTrue(!errors.containsKey("field16"));
+        assertFalse(errors.containsKey("field15"));
+        assertFalse(errors.containsKey("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertTrue(!errors.containsKey("field17"));
-        Assert.assertTrue(!errors.containsKey("field18"));
+        assertFalse(errors.containsKey("field17"));
+        assertFalse(errors.containsKey("field18"));
         
         //normal section with store binder - field 19 & 20
-        Assert.assertTrue(errors.containsKey("field19"));
-        Assert.assertTrue(errors.containsKey("field20"));
+        assertTrue(errors.containsKey("field19"));
+        assertTrue(errors.containsKey("field20"));
         
         //readonly section with store binder - field 21 & 22
-        Assert.assertTrue(!errors.containsKey("field21"));
-        Assert.assertTrue(!errors.containsKey("field22"));
+        assertFalse(errors.containsKey("field21"));
+        assertFalse(errors.containsKey("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (admin no permission)
-        Assert.assertTrue(!errors.containsKey("field23"));
-        Assert.assertTrue(!errors.containsKey("field24"));
+        assertFalse(errors.containsKey("field23"));
+        assertFalse(errors.containsKey("field24"));
         
         //permission readonly section with store binder - field 25 & 26 (admin no permission)
-        Assert.assertTrue(!errors.containsKey("field25"));
-        Assert.assertTrue(!errors.containsKey("field26"));
+        assertFalse(errors.containsKey("field25"));
+        assertFalse(errors.containsKey("field26"));
         
         
         //STORE
@@ -455,69 +455,69 @@ public class TestFormPermission {
         FormRow row = rows.get(0);
         
         //normal section - field 1 & 2
-        Assert.assertTrue("value1".equals(row.getProperty("field1")));
-        Assert.assertTrue("value1".equals(row.getProperty("field2")));
+        assertEquals("value1", row.getProperty("field1"));
+        assertEquals("value1", row.getProperty("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue("value".equals(row.getProperty("field3")));
-        Assert.assertTrue("value".equals(row.getProperty("field4")));
+        assertEquals("value", row.getProperty("field3"));
+        assertEquals("value", row.getProperty("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue("value".equals(row.getProperty("field5")));
-        Assert.assertTrue("value".equals(row.getProperty("field6")));
+        assertEquals("value", row.getProperty("field5"));
+        assertEquals("value", row.getProperty("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue("value".equals(row.getProperty("field7")));
-        Assert.assertTrue("value".equals(row.getProperty("field8")));
+        assertEquals("value", row.getProperty("field7"));
+        assertEquals("value", row.getProperty("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue("value".equals(row.getProperty("field9")));
-        Assert.assertTrue("value".equals(row.getProperty("field10")));
+        assertEquals("value", row.getProperty("field9"));
+        assertEquals("value", row.getProperty("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertNull(row.getProperty("field11"));
-        Assert.assertNull(row.getProperty("field12"));
+        assertNull(row.getProperty("field11"));
+        assertNull(row.getProperty("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue("value".equals(row.getProperty("field13")));
-        Assert.assertTrue("value".equals(row.getProperty("field14")));
+        assertEquals("value", row.getProperty("field13"));
+        assertEquals("value", row.getProperty("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue("value".equals(row.getProperty("field15")));
-        Assert.assertTrue("value".equals(row.getProperty("field16")));
+        assertEquals("value", row.getProperty("field15"));
+        assertEquals("value", row.getProperty("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertNull(row.getProperty("field17"));
-        Assert.assertNull(row.getProperty("field18"));
+        assertNull(row.getProperty("field17"));
+        assertNull(row.getProperty("field18"));
         
         //normal section with store binder - field 19 & 20
         rows = formData.getStoreBinderData(section10.getStoreBinder());
         row = rows.get(0);
-        Assert.assertTrue("true".equals(row.getProperty("isExecuted")));
-        Assert.assertTrue("value1".equals(row.getProperty("field19")));
-        Assert.assertTrue("value1".equals(row.getProperty("field20")));
+        assertEquals("true", row.getProperty("isExecuted"));
+        assertEquals("value1", row.getProperty("field19"));
+        assertEquals("value1", row.getProperty("field20"));
         
         //readonly section with store binder - field 21 & 22
         rows = formData.getStoreBinderData(section11.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field21")));
-        Assert.assertTrue("value".equals(row.getProperty("field22")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field21"));
+        assertEquals("value", row.getProperty("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (admin no permission)
         rows = formData.getStoreBinderData(section12.getStoreBinder());
-        Assert.assertTrue(rows.isEmpty());
+        assertTrue(rows.isEmpty());
         
         //permission readonly section with store binder - field 25 & 26 (admin no permission)
         rows = formData.getStoreBinderData(section13.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field25")));
-        Assert.assertTrue("value".equals(row.getProperty("field26")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field25"));
+        assertEquals("value", row.getProperty("field26"));
     }
     
     @Test
-    public void testPermissionRule1() throws IOException {
+    void testPermissionRule1() throws IOException {
         //user: clark
         User user = new User();
         user.setUsername("clark");
@@ -530,107 +530,107 @@ public class TestFormPermission {
         
         //normal section - field 1 & 2
         Element section1 = FormUtil.findElement("section1", form, formData);
-        Assert.assertTrue(!isSectionHidden(section1, formData));
+        assertFalse(isSectionHidden(section1, formData));
         Element field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field1, formData));
+        assertTrue(isTextFieldEditable(field1, formData));
         Element field2 = FormUtil.findElement("field2", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field2, formData));
+        assertTrue(isSelectFieldEditable(field2, formData));
         
         //readonly section - field 3 & 4
         Element section2 = FormUtil.findElement("section2", form, formData);
-        Assert.assertTrue(!isSectionHidden(section2, formData));
+        assertFalse(isSectionHidden(section2, formData));
         Element field3 = FormUtil.findElement("field3", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field3, formData));
+        assertTrue(isTextFieldReadonly(field3, formData));
         Element field4 = FormUtil.findElement("field4", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field4, formData));
+        assertTrue(isSelectFieldReadonly(field4, formData));
         
         //readonly & label section - field 5 & 6
         Element section3 = FormUtil.findElement("section3", form, formData);
-        Assert.assertTrue(!isSectionHidden(section3, formData));
+        assertFalse(isSectionHidden(section3, formData));
         Element field5 = FormUtil.findElement("field5", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field5, formData));
+        assertTrue(isTextFieldReadonlyLabel(field5, formData));
         Element field6 = FormUtil.findElement("field6", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field6, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field6, formData));
         
         //permission readonly section - field 7 & 8 (clark no permission)
         Element section4 = FormUtil.findElement("section4", form, formData);
-        Assert.assertTrue(!isSectionHidden(section4, formData));
+        assertFalse(isSectionHidden(section4, formData));
         Element field7 = FormUtil.findElement("field7", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field7, formData));
+        assertTrue(isTextFieldReadonly(field7, formData));
         Element field8 = FormUtil.findElement("field8", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field8, formData));
+        assertTrue(isSelectFieldReadonly(field8, formData));
         
         //permission readonly & label section - field 9 & 10 (clark no permission)
         Element section5 = FormUtil.findElement("section5", form, formData);
-        Assert.assertTrue(!isSectionHidden(section5, formData));
+        assertFalse(isSectionHidden(section5, formData));
         Element field9 = FormUtil.findElement("field9", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field9, formData));
+        assertTrue(isTextFieldReadonlyLabel(field9, formData));
         Element field10 = FormUtil.findElement("field10", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field10, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field10, formData));
         
         //permission hidden section - field 11 & 12 (clark no permission)
         Element section6 = FormUtil.findElement("section6", form, formData);
-        Assert.assertTrue(isSectionHidden(section6, formData));
+        assertTrue(isSectionHidden(section6, formData));
         Element field11 = FormUtil.findElement("field11", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field11, formData));
+        assertTrue(isTextFieldHidden(field11, formData));
         Element field12 = FormUtil.findElement("field12", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field12, formData));
+        assertTrue(isSelectFieldHidden(field12, formData));
         
         //readonly fields - field 13 & 14
         Element section7 = FormUtil.findElement("section7", form, formData);
-        Assert.assertTrue(!isSectionHidden(section7, formData));
+        assertFalse(isSectionHidden(section7, formData));
         Element field13 = FormUtil.findElement("field13", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field13, formData));
+        assertTrue(isTextFieldReadonly(field13, formData));
         Element field14 = FormUtil.findElement("field14", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field14, formData));
+        assertTrue(isSelectFieldReadonly(field14, formData));
         
         //readonly & label fields - field 15 & 16
         Element section8 = FormUtil.findElement("section8", form, formData);
-        Assert.assertTrue(!isSectionHidden(section8, formData));
+        assertFalse(isSectionHidden(section8, formData));
         Element field15 = FormUtil.findElement("field15", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field15, formData));
+        assertTrue(isTextFieldReadonlyLabel(field15, formData));
         Element field16 = FormUtil.findElement("field16", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field16, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field16, formData));
         
         //hidden fields - field 17 & 18
         Element section9 = FormUtil.findElement("section9", form, formData);
-        Assert.assertTrue(!isSectionHidden(section9, formData));
+        assertFalse(isSectionHidden(section9, formData));
         Element field17 = FormUtil.findElement("field17", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field17, formData));
+        assertTrue(isTextFieldHidden(field17, formData));
         Element field18 = FormUtil.findElement("field18", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field18, formData));
+        assertTrue(isSelectFieldHidden(field18, formData));
         
         //normal section with store binder - field 19 & 20
         Element section10 = FormUtil.findElement("section10", form, formData);
-        Assert.assertTrue(!isSectionHidden(section10, formData));
+        assertFalse(isSectionHidden(section10, formData));
         Element field19 = FormUtil.findElement("field19", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field19, formData));
+        assertTrue(isTextFieldEditable(field19, formData));
         Element field20 = FormUtil.findElement("field20", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field20, formData));
+        assertTrue(isSelectFieldEditable(field20, formData));
         
         //readonly section with store binder - field 21 & 22
         Element section11 = FormUtil.findElement("section11", form, formData);
-        Assert.assertTrue(!isSectionHidden(section11, formData));
+        assertFalse(isSectionHidden(section11, formData));
         Element field21 = FormUtil.findElement("field21", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field21, formData));
+        assertTrue(isTextFieldReadonly(field21, formData));
         Element field22 = FormUtil.findElement("field22", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field22, formData));
+        assertTrue(isSelectFieldReadonly(field22, formData));
         
         //permission hidden section with store binder - field 23 & 24 (clark no permission)
         Element section12 = FormUtil.findElement("section12", form, formData);
-        Assert.assertTrue(isSectionHidden(section12, formData));
+        assertTrue(isSectionHidden(section12, formData));
         Element field23 = FormUtil.findElement("field23", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field23, formData));
+        assertTrue(isTextFieldHidden(field23, formData));
         Element field24 = FormUtil.findElement("field24", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field24, formData));
+        assertTrue(isSelectFieldHidden(field24, formData));
         
         //permission readonly section with store binder - field 25 & 26 (clark no permission)
         Element section13 = FormUtil.findElement("section13", form, formData);
-        Assert.assertTrue(!isSectionHidden(section13, formData));
+        assertFalse(isSectionHidden(section13, formData));
         Element field25 = FormUtil.findElement("field25", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field25, formData));
+        assertTrue(isTextFieldReadonly(field25, formData));
         Element field26 = FormUtil.findElement("field26", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field26, formData));
+        assertTrue(isSelectFieldReadonly(field26, formData));
         
         //VALIDATION
         populateSubmittedData(formData, "");
@@ -639,56 +639,56 @@ public class TestFormPermission {
         Map<String, String> errors = formData.getFormErrors();
         
         //normal section - field 1 & 2
-        Assert.assertTrue(errors.containsKey("field1"));
-        Assert.assertTrue(errors.containsKey("field2"));
+        assertTrue(errors.containsKey("field1"));
+        assertTrue(errors.containsKey("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue(!errors.containsKey("field3"));
-        Assert.assertTrue(!errors.containsKey("field4"));
+        assertFalse(errors.containsKey("field3"));
+        assertFalse(errors.containsKey("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue(!errors.containsKey("field5"));
-        Assert.assertTrue(!errors.containsKey("field6"));
+        assertFalse(errors.containsKey("field5"));
+        assertFalse(errors.containsKey("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue(!errors.containsKey("field7"));
-        Assert.assertTrue(!errors.containsKey("field8"));
+        assertFalse(errors.containsKey("field7"));
+        assertFalse(errors.containsKey("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue(!errors.containsKey("field9"));
-        Assert.assertTrue(!errors.containsKey("field10"));
+        assertFalse(errors.containsKey("field9"));
+        assertFalse(errors.containsKey("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertTrue(!errors.containsKey("field11"));
-        Assert.assertTrue(!errors.containsKey("field12"));
+        assertFalse(errors.containsKey("field11"));
+        assertFalse(errors.containsKey("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue(!errors.containsKey("field13"));
-        Assert.assertTrue(!errors.containsKey("field14"));
+        assertFalse(errors.containsKey("field13"));
+        assertFalse(errors.containsKey("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue(!errors.containsKey("field15"));
-        Assert.assertTrue(!errors.containsKey("field16"));
+        assertFalse(errors.containsKey("field15"));
+        assertFalse(errors.containsKey("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertTrue(!errors.containsKey("field17"));
-        Assert.assertTrue(!errors.containsKey("field18"));
+        assertFalse(errors.containsKey("field17"));
+        assertFalse(errors.containsKey("field18"));
         
         //normal section with store binder - field 19 & 20
-        Assert.assertTrue(errors.containsKey("field19"));
-        Assert.assertTrue(errors.containsKey("field20"));
+        assertTrue(errors.containsKey("field19"));
+        assertTrue(errors.containsKey("field20"));
         
         //readonly section with store binder - field 21 & 22
-        Assert.assertTrue(!errors.containsKey("field21"));
-        Assert.assertTrue(!errors.containsKey("field22"));
+        assertFalse(errors.containsKey("field21"));
+        assertFalse(errors.containsKey("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (clark no permission)
-        Assert.assertTrue(!errors.containsKey("field23"));
-        Assert.assertTrue(!errors.containsKey("field24"));
+        assertFalse(errors.containsKey("field23"));
+        assertFalse(errors.containsKey("field24"));
         
         //permission readonly section with store binder - field 25 & 26 (clark no permission)
-        Assert.assertTrue(!errors.containsKey("field25"));
-        Assert.assertTrue(!errors.containsKey("field26"));
+        assertFalse(errors.containsKey("field25"));
+        assertFalse(errors.containsKey("field26"));
         
         //STORE
         populateSubmittedData(formData, "value1");
@@ -698,69 +698,69 @@ public class TestFormPermission {
         FormRow row = rows.get(0);
         
         //normal section - field 1 & 2
-        Assert.assertTrue("value1".equals(row.getProperty("field1")));
-        Assert.assertTrue("value1".equals(row.getProperty("field2")));
+        assertEquals("value1", row.getProperty("field1"));
+        assertEquals("value1", row.getProperty("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue("value".equals(row.getProperty("field3")));
-        Assert.assertTrue("value".equals(row.getProperty("field4")));
+        assertEquals("value", row.getProperty("field3"));
+        assertEquals("value", row.getProperty("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue("value".equals(row.getProperty("field5")));
-        Assert.assertTrue("value".equals(row.getProperty("field6")));
+        assertEquals("value", row.getProperty("field5"));
+        assertEquals("value", row.getProperty("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue("value".equals(row.getProperty("field7")));
-        Assert.assertTrue("value".equals(row.getProperty("field8")));
+        assertEquals("value", row.getProperty("field7"));
+        assertEquals("value", row.getProperty("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue("value".equals(row.getProperty("field9")));
-        Assert.assertTrue("value".equals(row.getProperty("field10")));
+        assertEquals("value", row.getProperty("field9"));
+        assertEquals("value", row.getProperty("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertNull(row.getProperty("field11"));
-        Assert.assertNull(row.getProperty("field12"));
+        assertNull(row.getProperty("field11"));
+        assertNull(row.getProperty("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue("value".equals(row.getProperty("field13")));
-        Assert.assertTrue("value".equals(row.getProperty("field14")));
+        assertEquals("value", row.getProperty("field13"));
+        assertEquals("value", row.getProperty("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue("value".equals(row.getProperty("field15")));
-        Assert.assertTrue("value".equals(row.getProperty("field16")));
+        assertEquals("value", row.getProperty("field15"));
+        assertEquals("value", row.getProperty("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertNull(row.getProperty("field17"));
-        Assert.assertNull(row.getProperty("field18"));
+        assertNull(row.getProperty("field17"));
+        assertNull(row.getProperty("field18"));
         
         //normal section with store binder - field 19 & 20
         rows = formData.getStoreBinderData(section10.getStoreBinder());
         row = rows.get(0);
-        Assert.assertTrue("true".equals(row.getProperty("isExecuted")));
-        Assert.assertTrue("value1".equals(row.getProperty("field19")));
-        Assert.assertTrue("value1".equals(row.getProperty("field20")));
+        assertEquals("true", row.getProperty("isExecuted"));
+        assertEquals("value1", row.getProperty("field19"));
+        assertEquals("value1", row.getProperty("field20"));
         
         //readonly section with store binder - field 21 & 22
         rows = formData.getStoreBinderData(section11.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field21")));
-        Assert.assertTrue("value".equals(row.getProperty("field22")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field21"));
+        assertEquals("value", row.getProperty("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (clark no permission)
         rows = formData.getStoreBinderData(section12.getStoreBinder());
-        Assert.assertTrue(rows.isEmpty());
+        assertTrue(rows.isEmpty());
         
         //permission readonly section with store binder - field 25 & 26 (clark no permission)
         rows = formData.getStoreBinderData(section13.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field25")));
-        Assert.assertTrue("value".equals(row.getProperty("field26")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field25"));
+        assertEquals("value", row.getProperty("field26"));
     }
     
     @Test
-    public void testPermissionRule2() throws IOException  {
+    void testPermissionRule2() throws IOException  {
         //user: david
         User user = new User();
         user.setUsername("david");
@@ -773,107 +773,107 @@ public class TestFormPermission {
         
         //normal section - field 1 & 2
         Element section1 = FormUtil.findElement("section1", form, formData);
-        Assert.assertTrue(!isSectionHidden(section1, formData));
+        assertFalse(isSectionHidden(section1, formData));
         Element field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field1, formData));
+        assertTrue(isTextFieldEditable(field1, formData));
         Element field2 = FormUtil.findElement("field2", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field2, formData));
+        assertTrue(isSelectFieldEditable(field2, formData));
         
         //readonly section - field 3 & 4
         Element section2 = FormUtil.findElement("section2", form, formData);
-        Assert.assertTrue(!isSectionHidden(section2, formData));
+        assertFalse(isSectionHidden(section2, formData));
         Element field3 = FormUtil.findElement("field3", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field3, formData));
+        assertTrue(isTextFieldReadonly(field3, formData));
         Element field4 = FormUtil.findElement("field4", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field4, formData));
+        assertTrue(isSelectFieldReadonly(field4, formData));
         
         //readonly & label section - field 5 & 6
         Element section3 = FormUtil.findElement("section3", form, formData);
-        Assert.assertTrue(!isSectionHidden(section3, formData));
+        assertFalse(isSectionHidden(section3, formData));
         Element field5 = FormUtil.findElement("field5", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field5, formData));
+        assertTrue(isTextFieldReadonlyLabel(field5, formData));
         Element field6 = FormUtil.findElement("field6", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field6, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field6, formData));
         
         //permission readonly section - field 7 & 8 (david has permission)
         Element section4 = FormUtil.findElement("section4", form, formData);
-        Assert.assertTrue(!isSectionHidden(section4, formData));
+        assertFalse(isSectionHidden(section4, formData));
         Element field7 = FormUtil.findElement("field7", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field7, formData));
+        assertTrue(isTextFieldReadonly(field7, formData));
         Element field8 = FormUtil.findElement("field8", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field8, formData));
+        assertTrue(isSelectFieldReadonly(field8, formData));
         
         //permission readonly & label section - field 9 & 10 (david has permission)
         Element section5 = FormUtil.findElement("section5", form, formData);
-        Assert.assertTrue(!isSectionHidden(section5, formData));
+        assertFalse(isSectionHidden(section5, formData));
         Element field9 = FormUtil.findElement("field9", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field9, formData));
+        assertTrue(isTextFieldReadonlyLabel(field9, formData));
         Element field10 = FormUtil.findElement("field10", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field10, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field10, formData));
         
         //permission hidden section - field 11 & 12 (david has permission)
         Element section6 = FormUtil.findElement("section6", form, formData);
-        Assert.assertTrue(isSectionHidden(section6, formData));
+        assertTrue(isSectionHidden(section6, formData));
         Element field11 = FormUtil.findElement("field11", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field11, formData));
+        assertTrue(isTextFieldHidden(field11, formData));
         Element field12 = FormUtil.findElement("field12", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field12, formData));
+        assertTrue(isSelectFieldHidden(field12, formData));
         
         //readonly fields - field 13 & 14
         Element section7 = FormUtil.findElement("section7", form, formData);
-        Assert.assertTrue(!isSectionHidden(section7, formData));
+        assertFalse(isSectionHidden(section7, formData));
         Element field13 = FormUtil.findElement("field13", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field13, formData));
+        assertTrue(isTextFieldReadonly(field13, formData));
         Element field14 = FormUtil.findElement("field14", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field14, formData));
+        assertTrue(isSelectFieldReadonly(field14, formData));
         
         //readonly & label fields - field 15 & 16
         Element section8 = FormUtil.findElement("section8", form, formData);
-        Assert.assertTrue(!isSectionHidden(section8, formData));
+        assertFalse(isSectionHidden(section8, formData));
         Element field15 = FormUtil.findElement("field15", form, formData);
-        Assert.assertTrue(isTextFieldReadonlyLabel(field15, formData));
+        assertTrue(isTextFieldReadonlyLabel(field15, formData));
         Element field16 = FormUtil.findElement("field16", form, formData);
-        Assert.assertTrue(isSelectFieldReadonlyLabel(field16, formData));
+        assertTrue(isSelectFieldReadonlyLabel(field16, formData));
         
         //hidden fields - field 17 & 18
         Element section9 = FormUtil.findElement("section9", form, formData);
-        Assert.assertTrue(!isSectionHidden(section9, formData));
+        assertFalse(isSectionHidden(section9, formData));
         Element field17 = FormUtil.findElement("field17", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field17, formData));
+        assertTrue(isTextFieldHidden(field17, formData));
         Element field18 = FormUtil.findElement("field18", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field18, formData));
+        assertTrue(isSelectFieldHidden(field18, formData));
         
         //normal section with store binder - field 19 & 20
         Element section10 = FormUtil.findElement("section10", form, formData);
-        Assert.assertTrue(!isSectionHidden(section10, formData));
+        assertFalse(isSectionHidden(section10, formData));
         Element field19 = FormUtil.findElement("field19", form, formData);
-        Assert.assertTrue(isTextFieldEditable(field19, formData));
+        assertTrue(isTextFieldEditable(field19, formData));
         Element field20 = FormUtil.findElement("field20", form, formData);
-        Assert.assertTrue(isSelectFieldEditable(field20, formData));
+        assertTrue(isSelectFieldEditable(field20, formData));
         
         //readonly section with store binder - field 21 & 22
         Element section11 = FormUtil.findElement("section11", form, formData);
-        Assert.assertTrue(!isSectionHidden(section11, formData));
+        assertFalse(isSectionHidden(section11, formData));
         Element field21 = FormUtil.findElement("field21", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field21, formData));
+        assertTrue(isTextFieldReadonly(field21, formData));
         Element field22 = FormUtil.findElement("field22", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field22, formData));
+        assertTrue(isSelectFieldReadonly(field22, formData));
         
         //permission hidden section with store binder - field 23 & 24 (david has permission)
         Element section12 = FormUtil.findElement("section12", form, formData);
-        Assert.assertTrue(isSectionHidden(section12, formData));
+        assertTrue(isSectionHidden(section12, formData));
         Element field23 = FormUtil.findElement("field23", form, formData);
-        Assert.assertTrue(isTextFieldHidden(field23, formData));
+        assertTrue(isTextFieldHidden(field23, formData));
         Element field24 = FormUtil.findElement("field24", form, formData);
-        Assert.assertTrue(isSelectFieldHidden(field24, formData));
+        assertTrue(isSelectFieldHidden(field24, formData));
         
         //permission readonly section with store binder - field 25 & 26 (david has permission)
         Element section13 = FormUtil.findElement("section13", form, formData);
-        Assert.assertTrue(!isSectionHidden(section13, formData));
+        assertFalse(isSectionHidden(section13, formData));
         Element field25 = FormUtil.findElement("field25", form, formData);
-        Assert.assertTrue(isTextFieldReadonly(field25, formData));
+        assertTrue(isTextFieldReadonly(field25, formData));
         Element field26 = FormUtil.findElement("field26", form, formData);
-        Assert.assertTrue(isSelectFieldReadonly(field26, formData));
+        assertTrue(isSelectFieldReadonly(field26, formData));
         
         //VALIDATION
         populateSubmittedData(formData, "");
@@ -882,56 +882,56 @@ public class TestFormPermission {
         Map<String, String> errors = formData.getFormErrors();
         
         //normal section - field 1 & 2
-        Assert.assertTrue(errors.containsKey("field1"));
-        Assert.assertTrue(errors.containsKey("field2"));
+        assertTrue(errors.containsKey("field1"));
+        assertTrue(errors.containsKey("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue(!errors.containsKey("field3"));
-        Assert.assertTrue(!errors.containsKey("field4"));
+        assertFalse(errors.containsKey("field3"));
+        assertFalse(errors.containsKey("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue(!errors.containsKey("field5"));
-        Assert.assertTrue(!errors.containsKey("field6"));
+        assertFalse(errors.containsKey("field5"));
+        assertFalse(errors.containsKey("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue(!errors.containsKey("field7"));
-        Assert.assertTrue(!errors.containsKey("field8"));
+        assertFalse(errors.containsKey("field7"));
+        assertFalse(errors.containsKey("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue(!errors.containsKey("field9"));
-        Assert.assertTrue(!errors.containsKey("field10"));
+        assertFalse(errors.containsKey("field9"));
+        assertFalse(errors.containsKey("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertTrue(!errors.containsKey("field11"));
-        Assert.assertTrue(!errors.containsKey("field12"));
+        assertFalse(errors.containsKey("field11"));
+        assertFalse(errors.containsKey("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue(!errors.containsKey("field13"));
-        Assert.assertTrue(!errors.containsKey("field14"));
+        assertFalse(errors.containsKey("field13"));
+        assertFalse(errors.containsKey("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue(!errors.containsKey("field15"));
-        Assert.assertTrue(!errors.containsKey("field16"));
+        assertFalse(errors.containsKey("field15"));
+        assertFalse(errors.containsKey("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertTrue(!errors.containsKey("field17"));
-        Assert.assertTrue(!errors.containsKey("field18"));
+        assertFalse(errors.containsKey("field17"));
+        assertFalse(errors.containsKey("field18"));
         
         //normal section with store binder - field 19 & 20
-        Assert.assertTrue(errors.containsKey("field19"));
-        Assert.assertTrue(errors.containsKey("field20"));
+        assertTrue(errors.containsKey("field19"));
+        assertTrue(errors.containsKey("field20"));
         
         //readonly section with store binder - field 21 & 22
-        Assert.assertTrue(!errors.containsKey("field21"));
-        Assert.assertTrue(!errors.containsKey("field22"));
+        assertFalse(errors.containsKey("field21"));
+        assertFalse(errors.containsKey("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (david has permission)
-        Assert.assertTrue(!errors.containsKey("field23"));
-        Assert.assertTrue(!errors.containsKey("field24"));
+        assertFalse(errors.containsKey("field23"));
+        assertFalse(errors.containsKey("field24"));
         
         //permission readonly section with store binder - field 25 & 26 (david has permission)
-        Assert.assertTrue(!errors.containsKey("field25"));
-        Assert.assertTrue(!errors.containsKey("field26"));
+        assertFalse(errors.containsKey("field25"));
+        assertFalse(errors.containsKey("field26"));
         
         
         //STORE
@@ -942,69 +942,69 @@ public class TestFormPermission {
         FormRow row = rows.get(0);
         
         //normal section - field 1 & 2
-        Assert.assertTrue("value1".equals(row.getProperty("field1")));
-        Assert.assertTrue("value1".equals(row.getProperty("field2")));
+        assertEquals("value1", row.getProperty("field1"));
+        assertEquals("value1", row.getProperty("field2"));
         
         //readonly section - field 3 & 4
-        Assert.assertTrue("value".equals(row.getProperty("field3")));
-        Assert.assertTrue("value".equals(row.getProperty("field4")));
+        assertEquals("value", row.getProperty("field3"));
+        assertEquals("value", row.getProperty("field4"));
         
         //readonly & label section - field 5 & 6
-        Assert.assertTrue("value".equals(row.getProperty("field5")));
-        Assert.assertTrue("value".equals(row.getProperty("field6")));
+        assertEquals("value", row.getProperty("field5"));
+        assertEquals("value", row.getProperty("field6"));
         
         //permission readonly section - field 7 & 8
-        Assert.assertTrue("value".equals(row.getProperty("field7")));
-        Assert.assertTrue("value".equals(row.getProperty("field8")));
+        assertEquals("value", row.getProperty("field7"));
+        assertEquals("value", row.getProperty("field8"));
         
         //permission readonly & label section - field 9 & 10
-        Assert.assertTrue("value".equals(row.getProperty("field9")));
-        Assert.assertTrue("value".equals(row.getProperty("field10")));
+        assertEquals("value", row.getProperty("field9"));
+        assertEquals("value", row.getProperty("field10"));
         
         //permission hidden section - field 11 & 12
-        Assert.assertNull(row.getProperty("field11"));
-        Assert.assertNull(row.getProperty("field12"));
+        assertNull(row.getProperty("field11"));
+        assertNull(row.getProperty("field12"));
         
         //readonly fields - field 13 & 14
-        Assert.assertTrue("value".equals(row.getProperty("field13")));
-        Assert.assertTrue("value".equals(row.getProperty("field14")));
+        assertEquals("value", row.getProperty("field13"));
+        assertEquals("value", row.getProperty("field14"));
         
         //readonly & label fields - field 15 & 16
-        Assert.assertTrue("value".equals(row.getProperty("field15")));
-        Assert.assertTrue("value".equals(row.getProperty("field16")));
+        assertEquals("value", row.getProperty("field15"));
+        assertEquals("value", row.getProperty("field16"));
         
         //hidden fields - field 17 & 18
-        Assert.assertNull(row.getProperty("field17"));
-        Assert.assertNull(row.getProperty("field18"));
+        assertNull(row.getProperty("field17"));
+        assertNull(row.getProperty("field18"));
         
         //normal section with store binder - field 19 & 20
         rows = formData.getStoreBinderData(section10.getStoreBinder());
         row = rows.get(0);
-        Assert.assertTrue("true".equals(row.getProperty("isExecuted")));
-        Assert.assertTrue("value1".equals(row.getProperty("field19")));
-        Assert.assertTrue("value1".equals(row.getProperty("field20")));
+        assertEquals("true", row.getProperty("isExecuted"));
+        assertEquals("value1", row.getProperty("field19"));
+        assertEquals("value1", row.getProperty("field20"));
         
         //readonly section with store binder - field 21 & 22
         rows = formData.getStoreBinderData(section11.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field21")));
-        Assert.assertTrue("value".equals(row.getProperty("field22")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field21"));
+        assertEquals("value", row.getProperty("field22"));
         
         //permission hidden section with store binder - field 23 & 24 (david has permission)
         rows = formData.getStoreBinderData(section12.getStoreBinder());
-        Assert.assertTrue(rows.isEmpty());
+        assertTrue(rows.isEmpty());
         
         //permission readonly section with store binder - field 25 & 26 (david has permission)
         rows = formData.getStoreBinderData(section13.getStoreBinder());
         row = rows.get(0);
-        Assert.assertNull(row.getProperty("isExecuted"));
-        Assert.assertTrue("value".equals(row.getProperty("field25")));
-        Assert.assertTrue("value".equals(row.getProperty("field26")));
+        assertNull(row.getProperty("isExecuted"));
+        assertEquals("value", row.getProperty("field25"));
+        assertEquals("value", row.getProperty("field26"));
     }
     
     @Test
-    public void testSameFieldId1() throws IOException  {
+    void testSameFieldId1() throws IOException  {
         //user: admin
         User user = new User();
         user.setUsername("admin");
@@ -1014,16 +1014,16 @@ public class TestFormPermission {
         Form form = TestUtil.getForm("samefieldid", formData);
         
         Element field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertEquals("admin", FormUtil.getElementPropertyValue(field1, formData));
+        assertEquals("admin", FormUtil.getElementPropertyValue(field1, formData));
         
         formData.addRequestParameterValues("field1", new String[]{"test"});
         
         field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertEquals("test", FormUtil.getElementPropertyValue(field1, formData));
+        assertEquals("test", FormUtil.getElementPropertyValue(field1, formData));
     }
     
     @Test
-    public void testSameFieldId2() throws IOException  {
+    void testSameFieldId2() throws IOException  {
         //user: admin
         User user = new User();
         user.setUsername("cat");
@@ -1033,12 +1033,12 @@ public class TestFormPermission {
         Form form = TestUtil.getForm("samefieldid", formData);
         
         Element field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertEquals("cat", FormUtil.getElementPropertyValue(field1, formData));
+        assertEquals("cat", FormUtil.getElementPropertyValue(field1, formData));
         
         formData.addRequestParameterValues("field1", new String[]{"test"});
         
         field1 = FormUtil.findElement("field1", form, formData);
-        Assert.assertEquals("test", FormUtil.getElementPropertyValue(field1, formData));
+        assertEquals("test", FormUtil.getElementPropertyValue(field1, formData));
     }
     
     protected void populateSubmittedData(FormData formData, String value){

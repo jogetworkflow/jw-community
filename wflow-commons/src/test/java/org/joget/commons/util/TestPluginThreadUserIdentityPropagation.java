@@ -4,10 +4,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * GitLab #2261: {@code PluginThread} now automatically propagates the spawning thread's already-
@@ -72,7 +72,7 @@ public class TestPluginThreadUserIdentityPropagation {
 
     private FakeIdentitySource fakeIdentitySource;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         fakeIdentitySource = new FakeIdentitySource();
         // Test-only seam -- see this class's own javadoc. Deliberately NOT
@@ -84,7 +84,7 @@ public class TestPluginThreadUserIdentityPropagation {
         HostManager.setCurrentProfile("somePluginThreadTestProfile-2261");
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         PluginThread.TEST_IDENTITY_SOURCE_OVERRIDE = null;
         HostManager.setCurrentProfile(null);
@@ -110,10 +110,11 @@ public class TestPluginThreadUserIdentityPropagation {
         worker.start();
         worker.join(10000);
 
-        Assert.assertEquals("a PluginThread-spawned worker must automatically inherit the SAME "
+        Assertions.assertEquals("someTenantUser",
+                seenInsideWorker.get(),
+                "a PluginThread-spawned worker must automatically inherit the SAME "
                 + "identity that was active on the thread that spawned it, with no explicit "
-                + "setCurrentThreadUser call from the wrapped Runnable's own code",
-                "someTenantUser", seenInsideWorker.get());
+                + "setCurrentThreadUser call from the wrapped Runnable's own code");
     }
 
     /**
@@ -133,9 +134,9 @@ public class TestPluginThreadUserIdentityPropagation {
         worker.start();
         worker.join(10000);
 
-        Assert.assertNull("identity must be cleared again once the PluginThread's own task "
-                + "completes, not left set on whatever thread the JVM happens to reuse next",
-                fakeIdentitySource.getOnCurrentThread());
+        Assertions.assertNull(fakeIdentitySource.getOnCurrentThread(),
+                "identity must be cleared again once the PluginThread's own task "
+                + "completes, not left set on whatever thread the JVM happens to reuse next");
     }
 
     /**
@@ -161,10 +162,10 @@ public class TestPluginThreadUserIdentityPropagation {
         worker.start();
         worker.join(10000);
 
-        Assert.assertTrue("a system-scoped spawning thread must NOT have any identity propagated "
+        Assertions.assertTrue(sawNull.get(),
+                "a system-scoped spawning thread must NOT have any identity propagated "
                 + "into the worker thread at all (must stay unset, never the literal string "
-                + "\"roleSystem\"); saw: " + seenInsideWorker.get(),
-                sawNull.get());
+                + "\"roleSystem\"); saw: " + seenInsideWorker.get());
     }
 
     /**
@@ -194,8 +195,8 @@ public class TestPluginThreadUserIdentityPropagation {
                     }
                 }
             });
-            Assert.assertTrue("first task did not start in time", firstTaskRunning.await(10, TimeUnit.SECONDS));
-            Assert.assertEquals("firstUser", seenByFirstTask.get());
+            Assertions.assertTrue(firstTaskRunning.await(10, TimeUnit.SECONDS), "first task did not start in time");
+            Assertions.assertEquals("firstUser", seenByFirstTask.get());
 
             // A DIFFERENT identity is now active on whatever thread submits the SECOND task --
             // simulating a different tenant/user's own request submitting to this SAME, shared,
@@ -211,12 +212,13 @@ public class TestPluginThreadUserIdentityPropagation {
                 }
             });
             releaseFirstTask.countDown();
-            Assert.assertTrue("second task did not complete in time", secondTaskDone.await(10, TimeUnit.SECONDS));
+            Assertions.assertTrue(secondTaskDone.await(10, TimeUnit.SECONDS), "second task did not complete in time");
 
-            Assert.assertEquals("each task submitted to the SAME long-lived executor must see only "
+            Assertions.assertEquals("secondUser",
+                    seenBySecondTask.get(),
+                    "each task submitted to the SAME long-lived executor must see only "
                     + "its OWN submitting thread's identity, not whichever identity happened to be "
-                    + "active when the executor's underlying worker thread was first constructed",
-                    "secondUser", seenBySecondTask.get());
+                    + "active when the executor's underlying worker thread was first constructed");
         } finally {
             executor.shutdown();
         }
@@ -251,8 +253,8 @@ public class TestPluginThreadUserIdentityPropagation {
                     }
                 }
             });
-            Assert.assertTrue("first task did not start in time", firstTaskRunning.await(10, TimeUnit.SECONDS));
-            Assert.assertEquals("firstProfile-2261", seenByFirstTask.get());
+            Assertions.assertTrue(firstTaskRunning.await(10, TimeUnit.SECONDS), "first task did not start in time");
+            Assertions.assertEquals("firstProfile-2261", seenByFirstTask.get());
 
             HostManager.setCurrentProfile("secondProfile-2261");
             final AtomicReference<String> seenBySecondTask = new AtomicReference<>();
@@ -265,12 +267,13 @@ public class TestPluginThreadUserIdentityPropagation {
                 }
             });
             releaseFirstTask.countDown();
-            Assert.assertTrue("second task did not complete in time", secondTaskDone.await(10, TimeUnit.SECONDS));
+            Assertions.assertTrue(secondTaskDone.await(10, TimeUnit.SECONDS), "second task did not complete in time");
 
-            Assert.assertEquals("each task submitted to the SAME long-lived executor must see only "
+            Assertions.assertEquals("secondProfile-2261",
+                    seenBySecondTask.get(),
+                    "each task submitted to the SAME long-lived executor must see only "
                     + "its OWN submitting thread's tenant profile, not whichever profile happened to "
-                    + "be active when the executor's underlying worker thread was first constructed",
-                    "secondProfile-2261", seenBySecondTask.get());
+                    + "be active when the executor's underlying worker thread was first constructed");
         } finally {
             executor.shutdown();
             HostManager.setCurrentProfile("somePluginThreadTestProfile-2261");
@@ -299,10 +302,11 @@ public class TestPluginThreadUserIdentityPropagation {
             PluginThread.pinIdentitySourceIfAbsent(first);
             PluginThread.pinIdentitySourceIfAbsent(second);
 
-            Assert.assertSame("a second pin attempt must never displace the already-pinned genuine "
+            Assertions.assertSame(first,
+                    pinnedField.get(null),
+                    "a second pin attempt must never displace the already-pinned genuine "
                     + "instance, whether the second caller is a legitimate duplicate call or a "
-                    + "malicious later registration attempt",
-                    first, pinnedField.get(null));
+                    + "malicious later registration attempt");
         } finally {
             pinnedField.set(null, previous);
         }

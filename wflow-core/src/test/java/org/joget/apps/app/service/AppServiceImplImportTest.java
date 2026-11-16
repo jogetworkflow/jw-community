@@ -24,16 +24,16 @@ import org.joget.apps.form.dao.FormDataDao;
 import org.joget.apps.form.service.CustomFormDataTableUtil;
 import org.joget.commons.util.ResourceBundleUtil;
 import org.joget.workflow.util.WorkflowUtil;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -95,7 +95,7 @@ public class AppServiceImplImportTest {
     private BuilderDefinition api;
     private BuilderDefinition other;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         calls = new ArrayList<>();
         messageKeys = new ArrayList<>();
@@ -188,7 +188,7 @@ public class AppServiceImplImportTest {
         imported.setBuilderDefinitionList(builderDefinitions);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         // static mocks are bound to the thread, close every one even if another fails
         for (MockedStatic<?> mockedStatic : Arrays.<MockedStatic<?>>asList(resourceBundleUtil, workflowUtil, appDevUtil, formDefinitionDaoImpl, builderDefinitionDao, customBuilderUtil)) {
@@ -244,8 +244,8 @@ public class AppServiceImplImportTest {
         }
 
         assertEquals(Arrays.asList("console.app.import.error.builderCallback"), messageKeys);
-        assertTrue(calls.toString(), calls.contains("delete"));
-        assertFalse(calls.toString(), calls.contains("reload"));
+        assertTrue(calls.contains("delete"), calls.toString());
+        assertFalse(calls.contains("reload"), calls.toString());
         builderDefinitionDao.verify(() -> BuilderDefinitionDaoImpl.addToGit(any(BuilderDefinition.class)), never());
     }
 
@@ -280,8 +280,8 @@ public class AppServiceImplImportTest {
 
         assertEquals(Arrays.asList("console.app.import.error.createTable"), messageKeys);
         assertEquals("t1", messageArgs.get(0)[0]);
-        assertTrue(calls.toString(), calls.contains("delete"));
-        assertFalse(calls.toString(), calls.contains("callback API-1"));
+        assertTrue(calls.contains("delete"), calls.toString());
+        assertFalse(calls.contains("callback API-1"), calls.toString());
         // the failure only rolled back the load's own transaction
         verify(transactionManager).rollback(transactionStatus);
         verify(transactionManager, never()).commit(any());
@@ -296,7 +296,7 @@ public class AppServiceImplImportTest {
         AppDefinition result = appService.importAppDefinition(imported, 1L, null);
 
         assertNotNull(result);
-        assertFalse(calls.toString(), calls.contains("delete"));
+        assertFalse(calls.contains("delete"), calls.toString());
         builderDefinitionDao.verify(() -> BuilderDefinitionDaoImpl.addToGit(table), times(1));
         verify(transactionManager).rollback(transactionStatus);
     }
@@ -368,9 +368,9 @@ public class AppServiceImplImportTest {
 
         assertEquals(Arrays.asList("console.app.import.error.builderCallback"), messageKeys);
         // the queued statement is dropped before the version is re-fetched and deleted
-        assertTrue(calls.toString(), calls.indexOf("clear") > calls.indexOf("flush"));
-        assertTrue(calls.toString(), calls.indexOf("findByVersion") > calls.indexOf("clear"));
-        assertTrue(calls.toString(), calls.indexOf("delete") > calls.indexOf("findByVersion"));
+        assertTrue(calls.indexOf("clear") > calls.indexOf("flush"), calls.toString());
+        assertTrue(calls.indexOf("findByVersion") > calls.indexOf("clear"), calls.toString());
+        assertTrue(calls.indexOf("delete") > calls.indexOf("findByVersion"), calls.toString());
         builderDefinitionDao.verify(() -> BuilderDefinitionDaoImpl.addToGit(any(BuilderDefinition.class)), never());
     }
 
@@ -405,11 +405,11 @@ public class AppServiceImplImportTest {
             woven(appService, importTransactionManager).importAppDefinition(imported, 1L, null);
             fail("ImportAppException expected");
         } catch (ImportAppException e) {
-            assertTrue(String.valueOf(e.getCause()), e.getCause() instanceof IllegalStateException);
+            assertTrue(e.getCause() instanceof IllegalStateException, String.valueOf(e.getCause()));
         }
 
         assertEquals(Arrays.asList("console.app.import.error.builderCallback"), messageKeys);
-        assertTrue(calls.toString(), calls.contains("delete"));
+        assertTrue(calls.contains("delete"), calls.toString());
         builderDefinitionDao.verify(() -> BuilderDefinitionDaoImpl.addToGit(any(BuilderDefinition.class)), never());
         // the DAO proxy's mark, the check's own participating rollback, the import's rollback
         assertEquals(Arrays.asList("begin", "setRollbackOnly", "setRollbackOnly", "rollback"), importTransactionManager.events);
@@ -430,11 +430,11 @@ public class AppServiceImplImportTest {
             woven(appService, importTransactionManager).importAppDefinition(imported, 1L, null);
             fail("the import still fails at its commit");
         } catch (RuntimeException e) {
-            assertFalse(String.valueOf(e), e instanceof ImportAppException);
+            assertFalse(e instanceof ImportAppException, String.valueOf(e));
         }
 
-        assertTrue(calls.toString(), calls.contains("callback API-1"));
-        assertFalse(calls.toString(), calls.contains("delete"));
+        assertTrue(calls.contains("callback API-1"), calls.toString());
+        assertFalse(calls.contains("delete"), calls.toString());
         builderDefinitionDao.verify(() -> BuilderDefinitionDaoImpl.addToGit(api), times(1));
     }
 
@@ -456,12 +456,12 @@ public class AppServiceImplImportTest {
             woven(appService, cloneTransactionManager).createAppDefinition(cloneApp(), sourceApp(), null);
             fail("ImportAppException expected");
         } catch (ImportAppException e) {
-            assertTrue(String.valueOf(e.getCause()), e.getCause() instanceof IllegalStateException);
+            assertTrue(e.getCause() instanceof IllegalStateException, String.valueOf(e.getCause()));
         }
 
         assertEquals(Arrays.asList("console.app.import.error.builderCallback"), messageKeys);
         // the copy is deleted and nothing is saved afterwards (no empty app)
-        assertEquals(calls.toString(), calls.size() - 1, calls.lastIndexOf("delete"));
+        assertEquals(calls.size() - 1, calls.lastIndexOf("delete"), calls.toString());
         // the probe's and the catch's participating rollbacks, then the clone's rollback
         assertEquals(Arrays.asList("begin", "setRollbackOnly", "setRollbackOnly", "rollback"), cloneTransactionManager.events);
     }
@@ -477,7 +477,7 @@ public class AppServiceImplImportTest {
         Collection<String> errors = woven(appService, cloneTransactionManager).createAppDefinition(cloneApp(), sourceApp(), null);
 
         assertEquals(Arrays.asList("console.app.error.label.create"), new ArrayList<>(errors));
-        assertEquals(calls.toString(), calls.size() - 1, calls.lastIndexOf("delete"));
+        assertEquals(calls.size() - 1, calls.lastIndexOf("delete"), calls.toString());
         assertEquals(Arrays.asList("begin", "commit"), cloneTransactionManager.events);
     }
 
@@ -497,7 +497,7 @@ public class AppServiceImplImportTest {
             assertSame(importError, e);
         }
 
-        assertFalse(calls.toString(), calls.stream().anyMatch(call -> call.startsWith("save")));
+        assertFalse(calls.stream().anyMatch(call -> call.startsWith("save")), calls.toString());
     }
 
     @Test
@@ -586,7 +586,7 @@ public class AppServiceImplImportTest {
 
     /** The import differs between DX 8 and DX 9; the recorded calls must match one of the two orders exactly. */
     private void assertOrder(List<String> dx8Order, List<String> dx9Order) {
-        assertTrue("calls: " + calls, calls.equals(dx8Order) || calls.equals(dx9Order));
+        assertTrue(calls.equals(dx8Order) || calls.equals(dx9Order), "calls: " + calls);
     }
 
     private static void mockFieldIfPresent(AppServiceImpl target, String fieldName) throws Exception {

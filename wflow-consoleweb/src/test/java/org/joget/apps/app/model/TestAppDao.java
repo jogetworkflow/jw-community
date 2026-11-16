@@ -2,23 +2,24 @@ package org.joget.apps.app.model;
 
 import java.util.Collection;
 import java.util.Map;
-import org.junit.runner.RunWith;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.joget.apps.app.dao.AppDefinitionDao;
 import org.joget.apps.app.dao.FormDefinitionDao;
 import org.joget.apps.app.dao.PackageDefinitionDao;
 import org.joget.apps.app.service.AppService;
-import org.junit.After;
-import org.junit.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
-import static org.junit.Assert.*;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 
-@RunWith(SpringJUnit4ClassRunner.class)
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
-public class TestAppDao {
+class TestAppDao {
 
     protected final String TEST_APP_ID = "awf_testApp";
     protected final Long TEST_APP_VERSION = Long.valueOf(1);
@@ -39,7 +40,7 @@ public class TestAppDao {
     public TestAppDao() {
     }
     
-    @Before
+    @BeforeEach
     public void makeSureDataIsClean() {
         deleteAppDefinition(TEST_APP_ID);
         TestAppService.cleanAppSrc(TEST_APP_ID);
@@ -47,7 +48,7 @@ public class TestAppDao {
 
     @Test
     @Transactional
-    public void testCreateAppDefinition() {
+    void testCreateAppDefinition() {
         AppDefinition checkDef = loadAppDefinition(TEST_APP_ID);
         assertNull(checkDef);
 
@@ -56,18 +57,18 @@ public class TestAppDao {
 
         // load and compare
         AppDefinition loadedDef = loadAppDefinitionVersion(TEST_APP_ID, TEST_APP_VERSION);
-        assertTrue(appDef.getUid().equals(loadedDef.getUid()));
+        assertEquals(appDef.getUid(), loadedDef.getUid());
 
         // search
         Collection<AppDefinition> list = listAppDefinitions(TEST_APP_ID);
-        assertTrue(!list.isEmpty());
+        assertFalse(list.isEmpty());
         
         deleteAppDefinition(TEST_APP_ID);
     }
 
     @Test
     @Transactional
-    public void testCreateFormDefinition() {
+    void testCreateFormDefinition() {
         // create app definition
         AppDefinition appDef = createAppDefinition(TEST_APP_ID, TEST_APP_VERSION);
 
@@ -76,18 +77,18 @@ public class TestAppDao {
 
         // load and compare
         FormDefinition loadedDef = loadFormDefinitionVersion(TEST_FORM_ID, appDef);
-        assertTrue(formDef.getId().equals(loadedDef.getId()));
+        assertEquals(formDef.getId(), loadedDef.getId());
 
         // compare AppDefinition
         AppDefinition formAppDef = loadedDef.getAppDefinition();
-        assertTrue(formAppDef.getUid().equals(appDef.getUid()));
+        assertEquals(formAppDef.getUid(), appDef.getUid());
         
         deleteAppDefinition(TEST_APP_ID);
     }
 
     @Test
     @Transactional
-    public void testAppVersions() {
+    void testAppVersions() {
         // create app versions
         AppDefinition appDef1 = createAppDefinition(TEST_APP_ID, TEST_APP_VERSION);
         AppDefinition appDef2 = createAppDefinition(TEST_APP_ID, TEST_APP_VERSION + 1);
@@ -95,20 +96,20 @@ public class TestAppDao {
 
         // list latest version
         Collection<AppDefinition> list = listAppDefinitions(TEST_APP_ID);
-        assertTrue(list.size() == 1);
+        assertEquals(1, list.size());
         AppDefinition loadedDef = list.iterator().next();
-        assertTrue(appDef3.getVersion().equals(loadedDef.getVersion()));
+        assertEquals(appDef3.getVersion(), loadedDef.getVersion());
 
         // check version count
         Long versionCount = countAppDefinitionVersions(TEST_APP_ID);
-        assertTrue(versionCount == 3);
+        assertEquals(3, (long) versionCount);
         
         deleteAppDefinition(TEST_APP_ID);
     }
     
     @Test
     @Transactional
-    public void testPackageActivityFormMapping() {
+    void testPackageActivityFormMapping() {
         // create app definition
         AppDefinition appDef = createAppDefinition(TEST_APP_ID, TEST_APP_VERSION+3);
 
@@ -133,7 +134,7 @@ public class TestAppDao {
         Map<String, PackageActivityForm> activityFormMap = loadedPackageDef.getPackageActivityFormMap();
         String uid = paf.getUid();
         PackageActivityForm loadedPaf = activityFormMap.get(uid);
-        assertTrue(paf.getFormId().equals(loadedPaf.getFormId()));
+        assertEquals(paf.getFormId(), loadedPaf.getFormId());
 
         // update form
         loadedPaf.setPackageDefinition(packageDef);
@@ -148,7 +149,7 @@ public class TestAppDao {
         activityFormMap = loadedPackageDef.getPackageActivityFormMap();
         uid = paf.getUid();
         loadedPaf = activityFormMap.get(uid);
-        assertTrue(TEST_FORM_ID.equals(loadedPaf.getFormId()));
+        assertEquals(TEST_FORM_ID, loadedPaf.getFormId());
 
         // remove mapping
         loadedPackageDef = loadPackageDefinition(TEST_PACKAGE_ID);
@@ -161,7 +162,7 @@ public class TestAppDao {
 
     @Test
     @Transactional
-    public void deleteAppDefinition() {
+    void deleteAppDefinition() {
         // delete app
         deleteAppDefinition(TEST_APP_ID);
 
@@ -170,14 +171,14 @@ public class TestAppDao {
         appDef.setId(TEST_APP_ID);
         appDef.setVersion(TEST_APP_VERSION);
         FormDefinition loadedDef = loadFormDefinitionVersion(TEST_FORM_ID, appDef);
-        assertTrue(loadedDef == null);
+        assertNull(loadedDef);
 
         // verify package deleted
         PackageDefinition loadedPackageDef = loadPackageDefinition(TEST_PACKAGE_ID);
-        assertTrue(loadedPackageDef == null);
+        assertNull(loadedPackageDef);
     }
     
-    @After
+    @AfterEach
     public void clean() {
         TestAppService.cleanAppSrc(TEST_APP_ID);
     }

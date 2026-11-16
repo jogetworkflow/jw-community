@@ -6,14 +6,13 @@ import java.sql.ResultSet;
 import java.util.Collection;
 import javax.sql.DataSource;
 import org.joget.commons.spring.model.Setting;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 /**
  * Database-portability cover for the two things #2085 added below the application layer:
@@ -28,7 +27,7 @@ import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
  * <p>Run across all four with:
  * {@code bash skills/joget-java-testing/scripts/run-db-matrix.sh -m wflow-commons -t 'TestSettingFreshRead'}</p>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testCommonsApplicationContext.xml"})
 public class TestSettingFreshRead {
 
@@ -43,7 +42,7 @@ public class TestSettingFreshRead {
     @Autowired
     ApplicationContext applicationContext;
 
-    @After
+    @AfterEach
     public void cleanUp() {
         try {
             setupDao.delete(PROPERTY);
@@ -62,21 +61,19 @@ public class TestSettingFreshRead {
      */
     @Test
     public void freshValueRoundTripsOnThisDialect() {
-        Assert.assertNull("fixture assumption: property must not already exist",
-                only(setupDao.findFreshValues(PROPERTY)));
+        Assertions.assertNull(only(setupDao.findFreshValues(PROPERTY)), "fixture assumption: property must not already exist");
 
         Setting setting = new Setting();
         setting.setProperty(PROPERTY);
         setting.setValue("1786069027718");
         setupManager.saveSetting(setting);
 
-        Assert.assertEquals("1786069027718", only(setupDao.findFreshValues(PROPERTY)));
+        Assertions.assertEquals("1786069027718", only(setupDao.findFreshValues(PROPERTY)));
 
         setting.setValue("1786069999999");
         setupManager.saveSetting(setting);
 
-        Assert.assertEquals("the fresh read must return the updated value, not the first one",
-                "1786069999999", only(setupDao.findFreshValues(PROPERTY)));
+        Assertions.assertEquals("1786069999999", only(setupDao.findFreshValues(PROPERTY)), "the fresh read must return the updated value, not the first one");
     }
 
     /**
@@ -85,7 +82,7 @@ public class TestSettingFreshRead {
      */
     @Test
     public void missingPropertyReturnsNull() {
-        Assert.assertNull(only(setupDao.findFreshValues("noSuchProperty_" + System.nanoTime())));
+        Assertions.assertNull(only(setupDao.findFreshValues("noSuchProperty_" + System.nanoTime())));
     }
 
     /**
@@ -118,8 +115,9 @@ public class TestSettingFreshRead {
                 }
             }
         }
-        Assert.assertTrue("no index on wf_setup.property — every setting lookup is a full table "
-                + "scan on this dialect", found);
+        Assertions.assertTrue(found,
+                "no index on wf_setup.property — every setting lookup is a full table "
+                + "scan on this dialect");
     }
 
     /**
@@ -161,14 +159,15 @@ public class TestSettingFreshRead {
         }
         try {
             Collection<String> all = setupDao.findFreshValues(property);
-            Assert.assertEquals("both duplicate rows must be returned, not one arbitrary row: " + all,
-                    2, all.size());
+            Assertions.assertEquals(2, all.size(), "both duplicate rows must be returned, not one arbitrary row: " + all);
 
             LongTermCache cache = new LongTermCache();
             cache.setSetupManager(setupManager);
-            Assert.assertEquals("the newest duplicate must win (inserted " + firstInserted + " then "
+            Assertions.assertEquals(Long.valueOf(expected),
+                    cache.getLastClearTimeFresh(PROPERTY),
+                    "the newest duplicate must win (inserted " + firstInserted + " then "
                     + secondInserted + ") — a stale pick means invalidations from another node are "
-                    + "never seen", Long.valueOf(expected), cache.getLastClearTimeFresh(PROPERTY));
+                    + "never seen");
         } finally {
             try (Connection c = ds.getConnection()) {
                 deleteByProperty(c, property);
@@ -199,7 +198,7 @@ public class TestSettingFreshRead {
         if (values.isEmpty()) {
             return null;
         }
-        Assert.assertEquals("fixture produced unexpected duplicate rows: " + values, 1, values.size());
+        Assertions.assertEquals(1, values.size(), "fixture produced unexpected duplicate rows: " + values);
         return values.iterator().next();
     }
 }

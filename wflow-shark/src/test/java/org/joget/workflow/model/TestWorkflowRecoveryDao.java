@@ -21,12 +21,11 @@ import org.joget.workflow.shark.model.SharkProcess;
 import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.shark.model.dao.SharkWorkflowAssignmentDaoImpl;
 import org.joget.workflow.util.WorkflowActivityHeartbeatService;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,7 +33,7 @@ import org.springframework.test.annotation.Rollback;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestExecutionListeners;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
@@ -52,7 +51,7 @@ import javax.sql.DataSource;
  * restore the original schema in a finally block instead, and are skipped via {@link Assume} on other
  * databases.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testSharkApplicationContext.xml"})
 @TestExecutionListeners(listeners = StoppedTransactionManagerContextListener.class, mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -88,8 +87,8 @@ public class TestWorkflowRecoveryDao {
      * to restart in every later scan of the shared test database - so they are deleted before and after
      * each test.
      */
-    @Before
-    @After
+    @BeforeEach
+    @AfterEach
     public void deleteSeededActivities() {
         JdbcTemplate jdbc = new JdbcTemplate(setupDataSource);
         for (String prefix : SEEDED_ACTIVITY_PREFIXES) {
@@ -134,8 +133,8 @@ public class TestWorkflowRecoveryDao {
                             HostManager.setCurrentProfile(null);
                         }
                     });
-                    Assert.assertEquals("another node must see the marker while the outer transaction is open",
-                            Integer.valueOf(1), visible.get(10, TimeUnit.SECONDS));
+                    Assertions.assertEquals(Integer.valueOf(1),
+                            visible.get(10, TimeUnit.SECONDS), "another node must see the marker while the outer transaction is open");
                 } catch (Exception e) {
                     throw new IllegalStateException(e);
                 }
@@ -161,12 +160,12 @@ public class TestWorkflowRecoveryDao {
             workflowActivityHeartbeatService.markActivityExecutionStarted(profile, "processDef",
                     processId, activityId, "activityDef", owner);
 
-            Assert.assertFalse("an open activity must retain its execution marker",
-                    workflowActivityHeartbeatService.clearActivityExecutionIfCompleted(profile, activityId, owner));
+            Assertions.assertFalse(workflowActivityHeartbeatService.clearActivityExecutionIfCompleted(profile, activityId, owner),
+                    "an open activity must retain its execution marker");
             new JdbcTemplate(setupDataSource).update(
                     "UPDATE SHKActivities SET State = ? WHERE Id = ?", 1000007L, activityId);
-            Assert.assertTrue("the owner may clear only after the closed state commits",
-                    workflowActivityHeartbeatService.clearActivityExecutionIfCompleted(profile, activityId, owner));
+            Assertions.assertTrue(workflowActivityHeartbeatService.clearActivityExecutionIfCompleted(profile, activityId, owner),
+                    "the owner may clear only after the closed state commits");
         } finally {
             new JdbcTemplate(setupDataSource).update(
                     "DELETE FROM wf_activity_heartbeat WHERE id = ?", activityId);
@@ -192,14 +191,14 @@ public class TestWorkflowRecoveryDao {
             createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
             transactionTemplate.executeWithoutResult(status -> {
                 dao.markActivityExecutionStarted("processDef", processId, activityId, "activityDef", owner, now);
-                Assert.assertEquals("open.not_running.not_started", dao.cachedStateName(activityId));
+                Assertions.assertEquals("open.not_running.not_started", dao.cachedStateName(activityId));
 
                 jdbcTemplate.update("UPDATE SHKActivities SET State = ? WHERE Id = ?", 1000007L, activityId);
-                Assert.assertEquals("the session must still hold the open state, or this test is not"
-                        + " exercising a stale cache", "open.not_running.not_started", dao.cachedStateName(activityId));
+                Assertions.assertEquals("open.not_running.not_started", dao.cachedStateName(activityId), "the session must still hold the open state, or this test is not"
+                        + " exercising a stale cache");
 
-                Assert.assertTrue("the closed state in the database must win over the cached open one",
-                        dao.clearActivityExecutionIfCompleted(activityId, owner));
+                Assertions.assertTrue(dao.clearActivityExecutionIfCompleted(activityId, owner),
+                        "the closed state in the database must win over the cached open one");
             });
         } finally {
             jdbcTemplate.update("DELETE FROM wf_activity_heartbeat WHERE id = ?", activityId);
@@ -218,10 +217,10 @@ public class TestWorkflowRecoveryDao {
         long now = System.currentTimeMillis();
         createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
 
-        Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "owner1", now, now - 900000));
-        Assert.assertEquals(WorkflowAssignmentDao.RecoveryClaim.LEASE_LOST, workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, "owner1", now, now - 900000));
+        Assertions.assertEquals(WorkflowAssignmentDao.RecoveryClaim.LEASE_LOST, workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(
                 lockKey, activityId, "owner2", 900000));
-        Assert.assertEquals(WorkflowAssignmentDao.RecoveryClaim.CLAIMED, workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(
+        Assertions.assertEquals(WorkflowAssignmentDao.RecoveryClaim.CLAIMED, workflowAssignmentDao.claimActivityForRecoveryIfLockOwned(
                 lockKey, activityId, "owner1", 900000));
         workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "owner1");
         workflowAssignmentDao.releaseRecoveryLock(lockKey, "owner1");
@@ -242,9 +241,9 @@ public class TestWorkflowRecoveryDao {
         String owner2 = "owner2";
         long now = System.currentTimeMillis();
 
-        Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner1, now, now - 900000));
-        Assert.assertFalse(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner2, now + 1000, now - 900000));
-        Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner2, now + 2000, now + 1));
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner1, now, now - 900000));
+        Assertions.assertFalse(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner2, now + 1000, now - 900000));
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner2, now + 2000, now + 1));
 
         workflowAssignmentDao.releaseRecoveryLock(lockKey, owner2);
     }
@@ -271,11 +270,11 @@ public class TestWorkflowRecoveryDao {
         createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
 
         workflowAssignmentDao.markActivityExecutionStarted("processDef", processId, activityId, "activityDef", owner1, now);
-        Assert.assertFalse(workflowAssignmentDao.claimActivityForRecovery(activityId, owner1, now + 500, now - 900000));
-        Assert.assertFalse(workflowAssignmentDao.claimActivityForRecovery(activityId, owner2, now + 1000, now - 900000));
-        Assert.assertTrue("a failed recovery claim must leave the live execution marker intact",
-                workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 1500));
-        Assert.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner2, now + 3000, now + 1600));
+        Assertions.assertFalse(workflowAssignmentDao.claimActivityForRecovery(activityId, owner1, now + 500, now - 900000));
+        Assertions.assertFalse(workflowAssignmentDao.claimActivityForRecovery(activityId, owner2, now + 1000, now - 900000));
+        Assertions.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 1500),
+                "a failed recovery claim must leave the live execution marker intact");
+        Assertions.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner2, now + 3000, now + 1600));
 
         workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, owner2);
     }
@@ -300,16 +299,16 @@ public class TestWorkflowRecoveryDao {
         workflowAssignmentDao.markActivityExecutionStarted("processDef", processId, activityId, "activityDef",
                 "previousJvm", crash - 30000);
 
-        Assert.assertFalse("too young to be a candidate at startup",
-                containsActivity(workflowAssignmentDao.getRecoverableStuckTools(startupScan - staleTimeout), activityId));
-        Assert.assertFalse("the previous JVM's heartbeat is still fresh at startup",
-                workflowAssignmentDao.claimActivityForRecovery(activityId, "restartedJvm", startupScan, startupScan - staleTimeout));
+        Assertions.assertFalse(containsActivity(workflowAssignmentDao.getRecoverableStuckTools(startupScan - staleTimeout), activityId),
+                "too young to be a candidate at startup");
+        Assertions.assertFalse(workflowAssignmentDao.claimActivityForRecovery(activityId, "restartedJvm", startupScan, startupScan - staleTimeout),
+                "the previous JVM's heartbeat is still fresh at startup");
 
-        Assert.assertTrue("a candidate one stale timeout after startup",
-                containsActivity(workflowAssignmentDao.getRecoverableStuckTools(followUpScan - staleTimeout), activityId));
-        Assert.assertTrue("the follow-up scan must win the claim",
-                workflowAssignmentDao.claimActivityForRecovery(activityId, "restartedJvm", followUpScan, followUpScan - staleTimeout));
-        Assert.assertEquals("restartedJvm", workflowAssignmentDao.getActivityExecutionOwner(activityId));
+        Assertions.assertTrue(containsActivity(workflowAssignmentDao.getRecoverableStuckTools(followUpScan - staleTimeout), activityId),
+                "a candidate one stale timeout after startup");
+        Assertions.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, "restartedJvm", followUpScan, followUpScan - staleTimeout),
+                "the follow-up scan must win the claim");
+        Assertions.assertEquals("restartedJvm", workflowAssignmentDao.getActivityExecutionOwner(activityId));
 
         workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, "restartedJvm");
     }
@@ -331,11 +330,11 @@ public class TestWorkflowRecoveryDao {
         createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
 
         // No tool ever heartbeated this activity, so the claim inserts a fresh row.
-        Assert.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner, now, now - 900000));
-        Assert.assertTrue(workflowAssignmentDao.isActivityRecoverableForOwner(processId, activityId, owner, now - 900000));
+        Assertions.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner, now, now - 900000));
+        Assertions.assertTrue(workflowAssignmentDao.isActivityRecoverableForOwner(processId, activityId, owner, now - 900000));
 
         workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, owner);
-        Assert.assertFalse(workflowAssignmentDao.isActivityRecoverableForOwner(processId, activityId, owner, now - 900000));
+        Assertions.assertFalse(workflowAssignmentDao.isActivityRecoverableForOwner(processId, activityId, owner, now - 900000));
     }
 
     /**
@@ -357,13 +356,13 @@ public class TestWorkflowRecoveryDao {
         createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
 
         workflowAssignmentDao.markActivityExecutionStarted("processDef", processId, activityId, "activityDef", owner1, now);
-        Assert.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 1000));
+        Assertions.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 1000));
 
         new JdbcTemplate(setupDataSource).update("UPDATE SHKActivities SET State = ? WHERE Id = ?", 1000007L, activityId);
         int cleaned = workflowAssignmentDao.cleanupOrphanedActivityRecoveryMarkers();
-        Assert.assertTrue(cleaned >= 1);
+        Assertions.assertTrue(cleaned >= 1);
 
-        Assert.assertFalse(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 2000));
+        Assertions.assertFalse(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 2000));
     }
 
     /**
@@ -383,9 +382,9 @@ public class TestWorkflowRecoveryDao {
         workflowAssignmentDao.markActivityExecutionStarted("processDef", "process-" + activityId, activityId, "activityDef", owner, now);
         workflowAssignmentDao.cleanupOrphanedActivityRecoveryMarkers();
 
-        Assert.assertEquals("a fresh marker must survive the sweep", owner,
-                workflowAssignmentDao.getActivityExecutionOwner(activityId));
-        Assert.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner, now + 1000));
+        Assertions.assertEquals(owner, workflowAssignmentDao.getActivityExecutionOwner(activityId),
+                "a fresh marker must survive the sweep");
+        Assertions.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner, now + 1000));
         workflowAssignmentDao.clearActivityExecutionIfCompleted(activityId, owner);
     }
 
@@ -403,9 +402,9 @@ public class TestWorkflowRecoveryDao {
         String owner2 = "owner2";
         long now = System.currentTimeMillis();
 
-        Assert.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner1, now, now - 900000));
-        Assert.assertFalse("only the lock owner may refresh the recovery lock",
-                workflowAssignmentDao.heartbeatRecoveryLock(lockKey, owner2, now + 1000));
+        Assertions.assertTrue(workflowAssignmentDao.acquireRecoveryLock(lockKey, owner1, now, now - 900000));
+        Assertions.assertFalse(workflowAssignmentDao.heartbeatRecoveryLock(lockKey, owner2, now + 1000),
+                "only the lock owner may refresh the recovery lock");
 
         workflowAssignmentDao.releaseRecoveryLock(lockKey, owner1);
     }
@@ -428,8 +427,8 @@ public class TestWorkflowRecoveryDao {
         // owner2 finishes an unrelated tool and clears "its" marker.
         workflowAssignmentDao.clearActivityExecutionIfCompleted(activityId, owner2);
 
-        Assert.assertTrue("a second node must not be able to clear another node's execution marker",
-                workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 1000));
+        Assertions.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 1000),
+                "a second node must not be able to clear another node's execution marker");
 
         workflowAssignmentDao.clearActivityExecutionIfCompleted(activityId, owner1);
     }
@@ -450,11 +449,11 @@ public class TestWorkflowRecoveryDao {
 
         workflowAssignmentDao.markActivityExecutionStarted("processDef", "process-" + activityId, activityId, "activityDef", owner1, now);
 
-        Assert.assertFalse("a blank owner id must not refresh a marker it does not own",
-                workflowAssignmentDao.heartbeatActivityExecution(activityId, "", now + 1000));
+        Assertions.assertFalse(workflowAssignmentDao.heartbeatActivityExecution(activityId, "", now + 1000),
+                "a blank owner id must not refresh a marker it does not own");
         workflowAssignmentDao.clearActivityExecutionIfCompleted(activityId, "");
-        Assert.assertTrue("a blank owner id must not clear a marker it does not own",
-                workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 2000));
+        Assertions.assertTrue(workflowAssignmentDao.heartbeatActivityExecution(activityId, owner1, now + 2000),
+                "a blank owner id must not clear a marker it does not own");
 
         workflowAssignmentDao.clearActivityExecutionIfCompleted(activityId, owner1);
     }
@@ -472,13 +471,13 @@ public class TestWorkflowRecoveryDao {
     @Test
     public void testCleanupWorksWhenHeartbeatTableCollationDiffersFromActivityTable() {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(setupDataSource);
-        Assume.assumeTrue("collation mismatch is a MySQL/MariaDB specific condition", isMySql(jdbcTemplate));
+        Assumptions.assumeTrue(isMySql(jdbcTemplate), "collation mismatch is a MySQL/MariaDB specific condition");
 
         String originalCollation = jdbcTemplate.queryForObject(
                 "SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wf_activity_heartbeat'",
                 String.class);
         String mismatchedCollation = findDifferentCollation(jdbcTemplate, originalCollation);
-        Assume.assumeNotNull("no second utf8mb4 collation available to create the mismatch", mismatchedCollation);
+        Assumptions.assumeTrue((mismatchedCollation) != null, "no second utf8mb4 collation available to create the mismatch");
 
         String activityId = "testCollationActivity-" + System.currentTimeMillis();
         String processId = "processCollation-" + activityId;
@@ -496,8 +495,8 @@ public class TestWorkflowRecoveryDao {
 
             int cleaned = workflowAssignmentDao.cleanupOrphanedActivityRecoveryMarkers();
 
-            Assert.assertTrue("orphaned marker must be cleaned up despite the collation mismatch", cleaned >= 1);
-            Assert.assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject(
+            Assertions.assertTrue(cleaned >= 1, "orphaned marker must be cleaned up despite the collation mismatch");
+            Assertions.assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM wf_activity_heartbeat WHERE id = ?", Integer.class, activityId));
         } finally {
             try {
@@ -523,10 +522,10 @@ public class TestWorkflowRecoveryDao {
     @Test
     public void testActivityWithNullLastStateTimeIsStillARecoveryCandidate() {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(setupDataSource);
-        Assume.assumeTrue("emulating a nullable LastStateTime needs MySQL/MariaDB DDL", isMySql(jdbcTemplate));
+        Assumptions.assumeTrue(isMySql(jdbcTemplate), "emulating a nullable LastStateTime needs MySQL/MariaDB DDL");
 
         String columnType = getColumnType(jdbcTemplate, "SHKActivities", "LastStateTime");
-        Assume.assumeNotNull("could not read the LastStateTime column definition", columnType);
+        Assumptions.assumeTrue((columnType) != null, "could not read the LastStateTime column definition");
 
         String activityId = "testNullLastStateTime-" + System.currentTimeMillis();
         String processId = "processNullLastStateTime-" + activityId;
@@ -542,12 +541,12 @@ public class TestWorkflowRecoveryDao {
             createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
             jdbcTemplate.update("UPDATE SHKActivities SET LastStateTime = NULL WHERE Id = ?", activityId);
 
-            Assert.assertTrue("an activity with no recorded LastStateTime must stay a recovery candidate",
-                    containsActivity(workflowAssignmentDao.getRecoverableStuckTools(staleBefore), activityId));
+            Assertions.assertTrue(containsActivity(workflowAssignmentDao.getRecoverableStuckTools(staleBefore), activityId),
+                    "an activity with no recorded LastStateTime must stay a recovery candidate");
 
-            Assert.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner, now, staleBefore));
-            Assert.assertTrue("the in-transaction recheck must agree with the candidate scan, or a claimed activity is never restarted",
-                    workflowAssignmentDao.isActivityRecoverableForOwner(processId, activityId, owner, staleBefore));
+            Assertions.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner, now, staleBefore));
+            Assertions.assertTrue(workflowAssignmentDao.isActivityRecoverableForOwner(processId, activityId, owner, staleBefore),
+                    "the in-transaction recheck must agree with the candidate scan, or a claimed activity is never restarted");
 
             workflowAssignmentDao.releaseActivityRecoveryClaim(activityId, owner);
         } finally {
@@ -603,15 +602,15 @@ public class TestWorkflowRecoveryDao {
 
         try {
             createOpenActivity(activityId, processId, "processDef", "activityDef", now - 1000000);
-            Assert.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner, now, staleBefore));
+            Assertions.assertTrue(workflowAssignmentDao.claimActivityForRecovery(activityId, owner, now, staleBefore));
 
             transactionTemplate.executeWithoutResult(status ->
-                    Assert.assertTrue("the claimed activity must still be recoverable, or this test is"
-                            + " asserting the lock order of a path that returned early",
-                            dao.isActivityRecoverableForOwner(processId, activityId, owner, staleBefore)));
+                    Assertions.assertTrue(dao.isActivityRecoverableForOwner(processId, activityId, owner, staleBefore),
+                            "the claimed activity must still be recoverable, or this test is"
+                            + " asserting the lock order of a path that returned early"));
 
-            Assert.assertEquals("recovery must lock the process row and then the activity row, matching the"
-                    + " order Shark takes them in", Arrays.asList("process", "activity"), lockOrder);
+            Assertions.assertEquals(Arrays.asList("process", "activity"), lockOrder, "recovery must lock the process row and then the activity row, matching the"
+                    + " order Shark takes them in");
         } finally {
             jdbcTemplate.update("DELETE FROM wf_activity_heartbeat WHERE id = ?", activityId);
             deleteActivity(activityId, processId);
@@ -634,14 +633,14 @@ public class TestWorkflowRecoveryDao {
                 TimeZone.setDefault(TimeZone.getTimeZone(zone));
                 long offset = transactionTemplate.execute(status -> dao.read() - System.currentTimeMillis());
 
-                Assert.assertTrue("with the JVM in " + zone + " the database clock must be a true epoch value,"
-                        + " but it is " + (offset / 1000) + "s from this JVM's clock",
-                        Math.abs(offset) < TimeUnit.MINUTES.toMillis(10));
+                Assertions.assertTrue(Math.abs(offset) < TimeUnit.MINUTES.toMillis(10),
+                        "with the JVM in " + zone + " the database clock must be a true epoch value,"
+                        + " but it is " + (offset / 1000) + "s from this JVM's clock");
                 if (firstOffset == null) {
                     firstOffset = offset;
                 }
-                Assert.assertTrue("the reading moved by " + ((offset - firstOffset) / 1000) + "s when the JVM"
-                        + " zone changed to " + zone, Math.abs(offset - firstOffset) < TimeUnit.SECONDS.toMillis(5));
+                Assertions.assertTrue(Math.abs(offset - firstOffset) < TimeUnit.SECONDS.toMillis(5), "the reading moved by " + ((offset - firstOffset) / 1000) + "s when the JVM"
+                        + " zone changed to " + zone);
             }
         } finally {
             TimeZone.setDefault(original);

@@ -6,8 +6,10 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.Test;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.Test;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Timeout;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Regression coverage for issue #2280's collateral finding: {@code
@@ -60,7 +62,8 @@ public class TestDatabaseUtilConnectionLeak {
      * close it is reached. Passes only when checkAndFixMySqlDbCollation(Connection) itself
      * unconditionally closes the connection it was given.
      */
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testConnectionClosedEvenWhenCollationCheckThrows() {
         AtomicBoolean closed = new AtomicBoolean(false);
         Connection fake = fakeConnectionThatThrowsOnCreateStatement(closed);
@@ -69,11 +72,12 @@ public class TestDatabaseUtilConnectionLeak {
         // not propagate the simulated failure, but it must still close the connection.
         DatabaseUtil.checkAndFixMySqlDbCollation(fake);
 
-        assertTrue("checkAndFixMySqlDbCollation must close the connection it was given even when "
-                + "the internal collation check throws", closed.get());
+        assertTrue(closed.get(), "checkAndFixMySqlDbCollation must close the connection it was given even when "
+                + "the internal collation check throws");
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testNullConnectionDoesNotThrow() {
         // Defensive: a null connection (e.g. a getConnection() call that itself returned null)
         // must not NPE inside the finally-close path.
@@ -91,7 +95,8 @@ public class TestDatabaseUtilConnectionLeak {
      * deployment that sets this property, which is a real, likely-used production configuration
      * lever, not a hypothetical edge case.
      */
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(value = 10, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     public void testConnectionClosedEvenWhenCollationCheckingDisabled() {
         String previous = System.getProperty(DatabaseUtil.COLLATION_CHECKING);
         try {
@@ -101,9 +106,9 @@ public class TestDatabaseUtilConnectionLeak {
 
             DatabaseUtil.checkAndFixMySqlDbCollation(fake);
 
-            assertTrue("checkAndFixMySqlDbCollation must close the connection it was given even when "
-                    + "wflow.collationChecking=false short-circuits the whole check via an early return",
-                    closed.get());
+            assertTrue(closed.get(),
+                    "checkAndFixMySqlDbCollation must close the connection it was given even when "
+                    + "wflow.collationChecking=false short-circuits the whole check via an early return");
         } finally {
             if (previous == null) {
                 System.clearProperty(DatabaseUtil.COLLATION_CHECKING);

@@ -4,16 +4,16 @@ import java.io.File;
 import java.nio.file.Files;
 import org.joget.apps.app.service.ScriptClassShutter;
 import org.joget.commons.util.HostManager;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.Scriptable;
 
 /** LiveConnect confinement of XPDL JavaScript conditions under virtual host. */
 public class WorkflowJavaScriptConfinementTest {
 
-    @After
+    @AfterEach
     public void clearVirtualHost() {
         System.clearProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST);
     }
@@ -43,7 +43,7 @@ public class WorkflowJavaScriptConfinementTest {
         for (String c : new String[] {"java.lang.String", "java.lang.Integer", "java.lang.Math", "java.math.BigDecimal",
                 "java.text.SimpleDateFormat", "java.time.LocalDate", "java.util.Date", "java.util.ArrayList",
                 "java.util.regex.Pattern", "java.sql.Timestamp", "java.sql.Date"}) {
-            Assert.assertTrue(c, ScriptClassShutter.INSTANCE.visibleToScripts(c));
+            Assertions.assertTrue(ScriptClassShutter.INSTANCE.visibleToScripts(c), c);
         }
     }
 
@@ -56,7 +56,7 @@ public class WorkflowJavaScriptConfinementTest {
                 "java.util.concurrent.Executors", "java.util.Timer", "java.util.ResourceBundle", "java.util.Locale",
                 "java.util.TimeZone", "java.time.zone.ZoneRulesProvider", "java.sql.DriverManager", "java.sql.Connection",
                 "java.io.File", "java.nio.file.Files", "org.joget.commons.util.HostManager"}) {
-            Assert.assertFalse(c, ScriptClassShutter.INSTANCE.visibleToScripts(c));
+            Assertions.assertFalse(ScriptClassShutter.INSTANCE.visibleToScripts(c), c);
         }
     }
 
@@ -68,14 +68,14 @@ public class WorkflowJavaScriptConfinementTest {
         Files.delete(target.toPath());
         String expr = "(function(){var f=new java.util.Formatter('" + target.getAbsolutePath()
                 + "');f.format('%s','x');f.close();return true;})()";
-        Assert.assertTrue(denied(expr));
-        Assert.assertFalse(target.exists());
-        Assert.assertEquals(Boolean.TRUE, eval("java.lang.Integer.parseInt('1200') > 1000"));
+        Assertions.assertTrue(denied(expr));
+        Assertions.assertFalse(target.exists());
+        Assertions.assertEquals(Boolean.TRUE, eval("java.lang.Integer.parseInt('1200') > 1000"));
     }
 
     @Test
     public void testOtherDeploymentsKeepFullLiveConnect() {
-        Assert.assertEquals(Boolean.TRUE, eval("java.lang.System.getProperty('java.version') != null"));
+        Assertions.assertEquals(Boolean.TRUE, eval("java.lang.System.getProperty('java.version') != null"));
     }
 
     /** Rhino reuses an entered context, whose shutter can be set only once; the exit must still run. */
@@ -85,12 +85,12 @@ public class WorkflowJavaScriptConfinementTest {
         Context outer = Context.enter();
         try {
             WorkflowJavaScriptEvaluator.confine(outer);
-            Assert.assertEquals(Boolean.TRUE, eval("java.lang.Integer.parseInt('1200') > 1000"));
-            Assert.assertTrue(denied("java.lang.System.getProperty('java.version')"));
-            Assert.assertSame(outer, Context.getCurrentContext());
+            Assertions.assertEquals(Boolean.TRUE, eval("java.lang.Integer.parseInt('1200') > 1000"));
+            Assertions.assertTrue(denied("java.lang.System.getProperty('java.version')"));
+            Assertions.assertSame(outer, Context.getCurrentContext());
         } finally {
             Context.exit();
         }
-        Assert.assertNull(Context.getCurrentContext());
+        Assertions.assertNull(Context.getCurrentContext());
     }
 }

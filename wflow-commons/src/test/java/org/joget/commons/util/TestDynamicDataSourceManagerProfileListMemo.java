@@ -1,12 +1,12 @@
 package org.joget.commons.util;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * The profile-list memo must be dropped by this JVM's own provisioning calls: a settled, still-fresh
@@ -31,7 +31,7 @@ public class TestDynamicDataSourceManagerProfileListMemo {
             Thread.sleep(500L);
             assertNotNull(DynamicDataSourceManager.getProfileList());
         }
-        assertNotNull("sanity: a settled listing must have been memoised", snapshot());
+        assertNotNull(snapshot(), "sanity: a settled listing must have been memoised");
     }
 
     @Test
@@ -39,19 +39,18 @@ public class TestDynamicDataSourceManagerProfileListMemo {
         File file = new File(SetupManager.getBaseSharedDirectory(),
                 DynamicDataSourceManager.FILE_PREFIX + PROFILE + DynamicDataSourceManager.FILE_EXTENSION);
         file.delete(); // a leftover from an aborted run must not break this test
-        assertFalse("fixture profile must not pre-exist", file.exists());
+        assertFalse(file.exists(), "fixture profile must not pre-exist");
         DynamicDataSourceManager.invalidateProfileListCacheForTest();
         try {
             listUntilMemoised();
 
             assertTrue(DynamicDataSourceManager.createProfile(PROFILE));
-            assertNull("createProfile must drop the memo", snapshot());
-            assertTrue("the new profile must be listed at once",
-                    DynamicDataSourceManager.getProfileList().contains(PROFILE));
+            assertNull(snapshot(), "createProfile must drop the memo");
+            assertTrue(DynamicDataSourceManager.getProfileList().contains(PROFILE), "the new profile must be listed at once");
 
             listUntilMemoised();
             DynamicDataSourceManager.deleteProfile(PROFILE);
-            assertNull("deleteProfile must drop the memo", snapshot());
+            assertNull(snapshot(), "deleteProfile must drop the memo");
             assertFalse(DynamicDataSourceManager.getProfileList().contains(PROFILE));
         } finally {
             file.delete();

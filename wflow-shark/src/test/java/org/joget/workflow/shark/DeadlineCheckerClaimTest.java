@@ -24,21 +24,20 @@ import org.joget.commons.util.ServerUtil;
 import org.joget.commons.util.SetupDao;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.shark.model.dao.DeadlineDao;
-import org.junit.AfterClass;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 /**
  * Runs the real {@link DeadlineChecker} claim, execute and release loop against shared H2 marker and
  * deadline rows. Deadline execution is stubbed: it records the call and marks the deadlines executed, as
  * Shark does.
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testDeadlineCheckerApplicationContext.xml"})
 public class DeadlineCheckerClaimTest {
 
@@ -56,14 +55,14 @@ public class DeadlineCheckerClaimTest {
     @Autowired
     private SetupDao setupDao;
 
-    @AfterClass
+    @AfterAll
     public static void shutdownTransactionManager() {
         if (TransactionManagerServices.isTransactionManagerRunning()) {
             TransactionManagerServices.getTransactionManager().shutdown();
         }
     }
 
-    @Before
+    @BeforeEach
     public void seed() {
         HostManager.setCurrentProfile(PROFILE);
         exec("delete from SHKDeadlines");
@@ -125,10 +124,10 @@ public class DeadlineCheckerClaimTest {
             pool.shutdownNow();
 
             for (Map.Entry<String, AtomicInteger> execution : executions.entrySet()) {
-                Assert.assertEquals("deadline of " + execution.getKey() + " executed more than once", 1, execution.getValue().get());
+                Assertions.assertEquals(1, execution.getValue().get(), "deadline of " + execution.getKey() + " executed more than once");
             }
-            Assert.assertEquals("every due process executed", PROCESSES, executions.size());
-            Assert.assertNull("claims released", ownMarkerValue());
+            Assertions.assertEquals(PROCESSES, executions.size(), "every due process executed");
+            Assertions.assertNull(ownMarkerValue(), "claims released");
         }
     }
 
@@ -165,13 +164,13 @@ public class DeadlineCheckerClaimTest {
         int[] result = newChecker().checkDeadlines(workflowManager, deadlineDao, System.currentTimeMillis());
 
         // 12 failing processes, more than FAILURES_TO_IGNORE, each sharing its batch with healthy ones
-        Assert.assertEquals("every healthy deadline executed in the same run", PROCESSES - 12, executed.size());
+        Assertions.assertEquals(PROCESSES - 12, executed.size(), "every healthy deadline executed in the same run");
         for (String pid : executed) {
-            Assert.assertFalse(isFailing(pid));
+            Assertions.assertFalse(isFailing(pid));
         }
-        Assert.assertEquals("checked", PROCESSES, result[0]);
-        Assert.assertEquals("failed", 12, result[1]);
-        Assert.assertNull("claims released", ownMarkerValue());
+        Assertions.assertEquals(PROCESSES, result[0], "checked");
+        Assertions.assertEquals(12, result[1], "failed");
+        Assertions.assertNull(ownMarkerValue(), "claims released");
     }
 
     private static boolean isFailing(String pid) {
@@ -186,8 +185,8 @@ public class DeadlineCheckerClaimTest {
 
         DeadlineChecker.BatchClaim claim = newChecker().claimDeadlineBatch(deadlineDao, new DeadlineChecker.DeadlineCursor(), System.currentTimeMillis());
 
-        Assert.assertTrue("leftover own claim no longer blocks the process", claim.processIds.contains(pid(0)));
-        Assert.assertFalse("leftover timestamp replaced", ownMarkerValue().contains("|" + beforeStart));
+        Assertions.assertTrue(claim.processIds.contains(pid(0)), "leftover own claim no longer blocks the process");
+        Assertions.assertFalse(ownMarkerValue().contains("|" + beforeStart), "leftover timestamp replaced");
     }
 
     @Test
@@ -199,9 +198,9 @@ public class DeadlineCheckerClaimTest {
 
         DeadlineChecker.BatchClaim claim = newChecker().claimDeadlineBatch(deadlineDao, new DeadlineChecker.DeadlineCursor(), System.currentTimeMillis());
 
-        Assert.assertFalse("own claim of this run blocks", claim.processIds.contains(pid(0)));
-        Assert.assertFalse("other node's claim blocks until the claim timeout", claim.processIds.contains(pid(1)));
-        Assert.assertTrue(claim.processIds.contains(pid(2)));
+        Assertions.assertFalse(claim.processIds.contains(pid(0)), "own claim of this run blocks");
+        Assertions.assertFalse(claim.processIds.contains(pid(1)), "other node's claim blocks until the claim timeout");
+        Assertions.assertTrue(claim.processIds.contains(pid(2)));
     }
 
     @Test
@@ -235,7 +234,7 @@ public class DeadlineCheckerClaimTest {
 
         DeadlineChecker checker = newChecker();
         checker.checkDeadlines(workflowManager, failingReleaseDao, System.currentTimeMillis());
-        Assert.assertTrue("claims left after the failed release", ownMarkerValue().contains(pid(0)));
+        Assertions.assertTrue(ownMarkerValue().contains(pid(0)), "claims left after the failed release");
 
         checker.checkDeadlines(workflowManager(new Executor() {
             public boolean execute(String[] pids) {
@@ -246,7 +245,7 @@ public class DeadlineCheckerClaimTest {
             }
         }), failingReleaseDao, System.currentTimeMillis());
         String marker = ownMarkerValue();
-        Assert.assertTrue("released on the next run: " + marker, marker == null || !marker.contains(pid(0)));
+        Assertions.assertTrue(marker == null || !marker.contains(pid(0)), "released on the next run: " + marker);
     }
 
     @Test
@@ -290,7 +289,7 @@ public class DeadlineCheckerClaimTest {
             }
         }), failingReleaseDao, System.currentTimeMillis());
 
-        Assert.assertEquals("newer claim kept", pid(0) + ";" + pid(0) + "|" + newerClaim, ownMarkerValue());
+        Assertions.assertEquals(pid(0) + ";" + pid(0) + "|" + newerClaim, ownMarkerValue(), "newer claim kept");
     }
 
     @Test
@@ -301,7 +300,7 @@ public class DeadlineCheckerClaimTest {
                 cacheMode[0] = setupDao.findSession().getCacheMode();
             }
         });
-        Assert.assertEquals(CacheMode.IGNORE, cacheMode[0]);
+        Assertions.assertEquals(CacheMode.IGNORE, cacheMode[0]);
     }
 
     private DeadlineChecker newChecker() {

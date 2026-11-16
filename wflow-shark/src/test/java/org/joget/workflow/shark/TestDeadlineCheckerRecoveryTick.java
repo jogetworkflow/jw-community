@@ -8,10 +8,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.joget.commons.util.HostManager;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowRecoveryUtil;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Covers the stuck activity recovery tick that the deadline checker carries, without starting the
@@ -25,12 +25,12 @@ public class TestDeadlineCheckerRecoveryTick {
      * DeadlineChecker captures the ambient profile in its constructor. Setting one here means it never
      * falls back to the datasource cache, which another test class in the same JVM may have closed.
      */
-    @Before
+    @BeforeEach
     public void setUp() {
         HostManager.setCurrentProfile("recovery-tick-test");
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         System.clearProperty(WorkflowRecoveryUtil.RECOVERY_INTERVAL_SYSTEM_PROPERTY);
         System.clearProperty(WorkflowRecoveryUtil.RECOVERY_ENABLED_SYSTEM_PROPERTY);
@@ -51,7 +51,7 @@ public class TestDeadlineCheckerRecoveryTick {
         checker.recoverStuckActivitiesIfDue();
         checker.recoverStuckActivitiesIfDue();
 
-        Assert.assertEquals(0, scans.get());
+        Assertions.assertEquals(0, scans.get());
     }
 
     /**
@@ -65,16 +65,16 @@ public class TestDeadlineCheckerRecoveryTick {
 
         checker.lastRecoveryNanos = System.nanoTime() - TimeUnit.SECONDS.toNanos(60);
         checker.recoverStuckActivitiesIfDue();
-        Assert.assertEquals(1, scans.get());
+        Assertions.assertEquals(1, scans.get());
 
         // The next ticks are back inside the interval, so the scan must not repeat until it lapses.
         checker.recoverStuckActivitiesIfDue();
         checker.recoverStuckActivitiesIfDue();
-        Assert.assertEquals(1, scans.get());
+        Assertions.assertEquals(1, scans.get());
 
         checker.lastRecoveryNanos = System.nanoTime() - TimeUnit.SECONDS.toNanos(60);
         checker.recoverStuckActivitiesIfDue();
-        Assert.assertEquals(2, scans.get());
+        Assertions.assertEquals(2, scans.get());
     }
 
     /**
@@ -95,7 +95,7 @@ public class TestDeadlineCheckerRecoveryTick {
             slowChecker.recoverStuckActivitiesIfDue();
         }
 
-        Assert.assertEquals("one elapsed recovery interval must mean exactly one scan per checker", 2, scans.get());
+        Assertions.assertEquals(2, scans.get(), "one elapsed recovery interval must mean exactly one scan per checker");
     }
 
     /**
@@ -110,7 +110,7 @@ public class TestDeadlineCheckerRecoveryTick {
         checker.lastRecoveryNanos = System.nanoTime() - TimeUnit.DAYS.toNanos(1);
         checker.recoverStuckActivitiesIfDue();
 
-        Assert.assertEquals(0, scans.get());
+        Assertions.assertEquals(0, scans.get());
     }
 
     /**
@@ -125,7 +125,7 @@ public class TestDeadlineCheckerRecoveryTick {
         checker.lastRecoveryNanos = System.nanoTime() - TimeUnit.DAYS.toNanos(1);
         checker.recoverStuckActivitiesIfDue();
 
-        Assert.assertEquals(0, scans.get());
+        Assertions.assertEquals(0, scans.get());
     }
 
     /**
@@ -142,9 +142,9 @@ public class TestDeadlineCheckerRecoveryTick {
         checker.lastRecoveryNanos = System.nanoTime() - TimeUnit.SECONDS.toNanos(60);
         checker.recoverStuckActivitiesIfDue();
 
-        Assert.assertEquals(1, scans.get());
-        Assert.assertEquals("the recovery tick must put the caller's profile back",
-                "caller-profile", HostManager.getCurrentProfile());
+        Assertions.assertEquals(1, scans.get());
+        Assertions.assertEquals("caller-profile",
+                HostManager.getCurrentProfile(), "the recovery tick must put the caller's profile back");
     }
 
     /** The profile is restored even when the scan itself throws. */
@@ -158,8 +158,8 @@ public class TestDeadlineCheckerRecoveryTick {
         checker.lastRecoveryNanos = System.nanoTime() - TimeUnit.SECONDS.toNanos(60);
         checker.recoverStuckActivitiesIfDue();
 
-        Assert.assertEquals(1, scans.get());
-        Assert.assertEquals("caller-profile", HostManager.getCurrentProfile());
+        Assertions.assertEquals(1, scans.get());
+        Assertions.assertEquals("caller-profile", HostManager.getCurrentProfile());
     }
 
     private class RecordingDeadlineChecker extends DeadlineChecker {
@@ -182,8 +182,8 @@ public class TestDeadlineCheckerRecoveryTick {
                 public Object invoke(Object proxy, Method method, Object[] args) {
                     if ("internalRecoverStuckToolActivities".equals(method.getName())) {
                         scans.incrementAndGet();
-                        Assert.assertEquals("the scan must run under the checker's own profile",
-                                "recovery-tick-test", HostManager.getCurrentProfile());
+                        Assertions.assertEquals("recovery-tick-test",
+                                HostManager.getCurrentProfile(), "the scan must run under the checker's own profile");
                         if (failScan) {
                             throw new IllegalStateException("scan failed");
                         }

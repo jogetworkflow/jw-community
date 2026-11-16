@@ -9,16 +9,15 @@ import org.joget.apps.app.model.TestUtil;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.form.dao.FormDataDao;
 import org.joget.apps.form.model.FormColumnCache;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Drives the INCREMENTAL column rebuild against a real database, on whatever dialect this runs on.
@@ -47,7 +46,7 @@ import static org.junit.Assert.assertTrue;
  * the recency window and would be re-read for that reason alone, which would mask whether change-key
  * comparison works at all.</p>
  */
-@RunWith(SpringJUnit4ClassRunner.class)
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testAppsApplicationContext.xml"})
 public class FormColumnIncrementalIT {
 
@@ -82,7 +81,7 @@ public class FormColumnIncrementalIT {
         return baseJson().replace("\"field1\"", "\"newcol\"");
     }
 
-    @Before
+    @BeforeEach
     public void seed() throws Exception {
         // Reset BEFORE seeding, not after. FormColumnCache.putBase drops a base whose build STARTED
         // at or before the last reset, so a reset immediately followed by the first resolve can land
@@ -114,7 +113,7 @@ public class FormColumnIncrementalIT {
         }
     }
 
-    @After
+    @AfterEach
     public void cleanUp() throws Exception {
         try (Connection c = dataSource().getConnection()) {
             clean(c);
@@ -144,13 +143,12 @@ public class FormColumnIncrementalIT {
     @Test
     public void aChangedDefinitionIsPickedUpByTheIncrementalRebuild() throws Exception {
         Collection<String> first = formDataDao().getFormDefinitionColumnNames(TABLE);
-        assertTrue("the full build must find the seeded fields: " + first, first.contains("field2"));
+        assertTrue(first.contains("field2"), "the full build must find the seeded fields: " + first);
 
         FormColumnCache.ColumnBase base = formColumnCache().getBase(TABLE);
-        assertNotNull("a full build must leave a base for the next rebuild to diff against", base);
-        assertEquals("a full build's base starts at zero incremental rebuilds",
-                0, base.incrementalCount);
-        assertTrue("the base must record what it observed", base.observed.size() >= 2);
+        assertNotNull(base, "a full build must leave a base for the next rebuild to diff against");
+        assertEquals(0, base.incrementalCount, "a full build's base starts at zero incremental rebuilds");
+        assertTrue(base.observed.size() >= 2, "the base must record what it observed");
 
         // One definition is edited on another node: its json and dateModified both move.
         try (Connection c = dataSource().getConnection();
@@ -169,16 +167,13 @@ public class FormColumnIncrementalIT {
 
         Collection<String> second = formDataDao().getFormDefinitionColumnNames(TABLE);
 
-        assertTrue("the edited definition's new column must reach the union: " + second,
-                second.contains("newcol"));
+        assertTrue(second.contains("newcol"), "the edited definition's new column must reach the union: " + second);
         FormColumnCache.ColumnBase after = formColumnCache().getBase(TABLE);
         assertNotNull(after);
-        assertEquals("the rebuild must have gone through the INCREMENTAL path, not a full read",
-                1, after.incrementalCount);
+        assertEquals(1, after.incrementalCount, "the rebuild must have gone through the INCREMENTAL path, not a full read");
         // Additive by design: the renamed-away field survives in the union until the next full
         // build. Asserted rather than tolerated, so a future change to the merge rule is visible.
-        assertTrue("the incremental merge is additive, so field1 must still be present: " + second,
-                second.contains("field1"));
+        assertTrue(second.contains("field1"), "the incremental merge is additive, so field1 must still be present: " + second);
     }
 
     /**
@@ -196,9 +191,7 @@ public class FormColumnIncrementalIT {
         formColumnCache().remove(TABLE);
         Collection<String> second = formDataDao().getFormDefinitionColumnNames(TABLE);
 
-        assertEquals("an unchanged rebuild must take the incremental path",
-                1, formColumnCache().getBase(TABLE).incrementalCount);
-        assertEquals("an unchanged rebuild must produce the identical column set",
-                new java.util.HashSet<String>(first), new java.util.HashSet<String>(second));
+        assertEquals(1, formColumnCache().getBase(TABLE).incrementalCount, "an unchanged rebuild must take the incremental path");
+        assertEquals(new java.util.HashSet<String>(first), new java.util.HashSet<String>(second), "an unchanged rebuild must produce the identical column set");
     }
 }

@@ -6,11 +6,11 @@ import org.joget.apps.form.model.FormRow;
 import org.joget.apps.form.model.FormRowSet;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Export must not duplicate a case-alias column under every casing, but a genuine mismatch stays visible */
 public class FormUtilFormRowSetToJsonTest {
@@ -26,8 +26,7 @@ public class FormUtilFormRowSetToJsonTest {
         rowSet.add(row);
 
         JSONObject obj = firstObject(FormUtil.formRowSetToJson(rowSet, true));
-        assertTrue("exactly one of \"address\"/\"ADDRESS\" must remain in the exported row",
-                obj.has("address") ^ obj.has("ADDRESS"));
+        assertTrue(obj.has("address") ^ obj.has("ADDRESS"), "exactly one of \"address\"/\"ADDRESS\" must remain in the exported row");
     }
 
     @Test
@@ -41,8 +40,8 @@ public class FormUtilFormRowSetToJsonTest {
         rowSet.add(row);
 
         JSONObject obj = firstObject(FormUtil.formRowSetToJson(rowSet, true));
-        assertTrue("a genuine value mismatch must not be hidden", obj.has("address"));
-        assertTrue("a genuine value mismatch must not be hidden", obj.has("ADDRESS"));
+        assertTrue(obj.has("address"), "a genuine value mismatch must not be hidden");
+        assertTrue(obj.has("ADDRESS"), "a genuine value mismatch must not be hidden");
         assertEquals("old value", obj.getString("address"));
         assertEquals("different value", obj.getString("ADDRESS"));
     }
@@ -73,10 +72,8 @@ public class FormUtilFormRowSetToJsonTest {
         rowSet.add(row);
 
         JSONObject obj = firstObject(FormUtil.formRowSetToJson(rowSet, true));
-        assertTrue("two distinct field ids must never be collapsed, even with equal values",
-                obj.has("firstName"));
-        assertTrue("two distinct field ids must never be collapsed, even with equal values",
-                obj.has("lastName"));
+        assertTrue(obj.has("firstName"), "two distinct field ids must never be collapsed, even with equal values");
+        assertTrue(obj.has("lastName"), "two distinct field ids must never be collapsed, even with equal values");
     }
 
     /** Via reflection: getProperty() nulls non-String values, which must not look like a duplicate. */
@@ -92,13 +89,14 @@ public class FormUtilFormRowSetToJsonTest {
         @SuppressWarnings("unchecked")
         Set<String> toSkip = (Set<String>) m.invoke(null, row);
 
-        assertTrue("two genuinely different non-String values must not be treated as a "
-                + "duplicate and skipped from export", toSkip.isEmpty());
+        assertTrue(toSkip.isEmpty(),
+                "two genuinely different non-String values must not be treated as a "
+                + "duplicate and skipped from export");
     }
 
     private static JSONObject firstObject(String json) {
         JSONArray array = new JSONArray(json);
-        assertFalse("expected at least one row in " + json, array.isEmpty());
+        assertFalse(array.isEmpty(), "expected at least one row in " + json);
         return array.getJSONObject(0);
     }
 }

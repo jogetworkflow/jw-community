@@ -23,14 +23,14 @@ import org.joget.commons.util.HostManager;
 import org.joget.workflow.model.WorkflowAssignment;
 import org.joget.workflow.shark.JSPClientUtilities;
 import org.joget.workflow.util.WorkflowUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
 import org.mockito.MockedStatic;
 import static org.enhydra.shark.AssignmentCacheTestSupport.assignment;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -52,7 +52,7 @@ public class WorkflowManagerImplReassignCacheTest {
     private WfAssignment assignment;
     private WfResource admin;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         store = new HashMap<>();
         originalCache = AssignmentCacheTestSupport.useCache(AssignmentCacheTestSupport.mapCache(store));
@@ -103,7 +103,7 @@ public class WorkflowManagerImplReassignCacheTest {
         doReturn(assignment("p1", "a1")).when(workflowManager).getMockAssignment("a1");
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         workflowUtil.close();
         shark.close();
@@ -130,7 +130,7 @@ public class WorkflowManagerImplReassignCacheTest {
         }
 
         verify(assignment).set_assignee(admin);
-        assertTrue("removed from the replaced user", cachedAssignments("p1", "cat").isEmpty());
+        assertTrue(cachedAssignments("p1", "cat").isEmpty(), "removed from the replaced user");
         assertEquals("a1", cachedAssignments("p1", "admin").get(0).getActivityId());
         assertEquals(new HashSet<>(Arrays.asList("p0", "p1")), store.get(SharkUtil.getCacheKeyForUser("admin")));
     }

@@ -3,8 +3,8 @@ package org.joget.apps.app.web;
 import jakarta.websocket.Session;
 import java.util.HashSet;
 import java.util.Set;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 public class PluginWebSocketSessionTest {
@@ -34,23 +34,23 @@ public class PluginWebSocketSessionTest {
         view.getUserProperties().put("scope", "tenantB/org.example.Chat");
 
         Set<Session> visible = view.getOpenSessions();
-        Assert.assertEquals(2, visible.size());
-        Assert.assertTrue(visible.contains(PluginWebSocketSession.of(mine, "org.example.Chat", "tenantA")));
-        Assert.assertTrue(visible.contains(PluginWebSocketSession.of(sameScope, "org.example.Chat", "tenantA")));
+        Assertions.assertEquals(2, visible.size());
+        Assertions.assertTrue(visible.contains(PluginWebSocketSession.of(mine, "org.example.Chat", "tenantA")));
+        Assertions.assertTrue(visible.contains(PluginWebSocketSession.of(sameScope, "org.example.Chat", "tenantA")));
         for (Session s : visible) {
-            Assert.assertTrue("only views are handed out", s instanceof PluginWebSocketSession);
+            Assertions.assertTrue(s instanceof PluginWebSocketSession, "only views are handed out");
         }
 
         PluginWebSocketSession.close(sameScope);
-        Assert.assertEquals(1, view.getOpenSessions().size());
+        Assertions.assertEquals(1, view.getOpenSessions().size());
 
         // the server container every tenant shares is never handed out
         jakarta.websocket.WebSocketContainer server = Mockito.mock(jakarta.websocket.WebSocketContainer.class);
         Mockito.when(mine.getContainer()).thenReturn(server);
-        Assert.assertNotSame(server, view.getContainer());
+        Assertions.assertNotSame(server, view.getContainer());
         try {
             view.getContainer().setDefaultMaxSessionIdleTimeout(1);
-            Assert.fail("the shared container's settings are fixed");
+            Assertions.fail("the shared container's settings are fixed");
         } catch (UnsupportedOperationException expected) {
             // fixed
         }

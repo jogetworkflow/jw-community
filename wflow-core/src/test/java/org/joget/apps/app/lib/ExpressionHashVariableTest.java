@@ -1,7 +1,7 @@
 package org.joget.apps.app.lib;
 
-import org.junit.Test;
-import static org.junit.Assert.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class ExpressionHashVariableTest {
 
@@ -66,7 +66,7 @@ public class ExpressionHashVariableTest {
         String result = ehv.processHashVariable("$max(10, 20)");
         // SpEL might return 20.0 (double) or 20 (int) depending on Method match order.
         // Accepting both.
-        assertTrue("Expected 20 or 20.0 but got " + result, "20".equals(result) || "20.0".equals(result));
+        assertTrue("20".equals(result) || "20.0".equals(result), "Expected 20 or 20.0 but got " + result);
         assertEquals("100.0", ehv.processHashVariable("$pow(10, 2)"));
     }
 
@@ -75,15 +75,14 @@ public class ExpressionHashVariableTest {
         ExpressionHashVariable ehv = new ExpressionHashVariable();
 
         // 1. T(...) access
-        assertNull("T(Runtime) should be blocked", ehv.processHashVariable("T(java.lang.Runtime).getRuntime()"));
+        assertNull(ehv.processHashVariable("T(java.lang.Runtime).getRuntime()"), "T(Runtime) should be blocked");
 
         // 2. new Object access
-        assertNull("new Object should be blocked", ehv.processHashVariable("new java.lang.String('test')"));
+        assertNull(ehv.processHashVariable("new java.lang.String('test')"), "new Object should be blocked");
 
         // 3. getClass() access
-        assertNull("getClass() should be blocked", ehv.processHashVariable("\"\".getClass().getName()"));
-        assertNull("RCE via getClass() should be blocked",
-                ehv.processHashVariable("\"\".getClass().forName('java.lang.Runtime')"));
+        assertNull(ehv.processHashVariable("\"\".getClass().getName()"), "getClass() should be blocked");
+        assertNull(ehv.processHashVariable("\"\".getClass().forName('java.lang.Runtime')"), "RCE via getClass() should be blocked");
     }
 
     @Test
@@ -91,14 +90,13 @@ public class ExpressionHashVariableTest {
         ExpressionHashVariable ehv = new ExpressionHashVariable();
 
         // 1. Bean Access
-        assertNull("Bean access should be blocked", ehv.processHashVariable("@someBean"));
+        assertNull(ehv.processHashVariable("@someBean"), "Bean access should be blocked");
 
         // 2. Constructor Access (redundant with NoTypeLocator but verifying)
-        assertNull("Constructor access should be blocked", ehv.processHashVariable("new java.lang.String('test')"));
+        assertNull(ehv.processHashVariable("new java.lang.String('test')"), "Constructor access should be blocked");
 
         // 3. getClassLoader Access
-        assertNull("classLoader property access should be blocked", ehv.processHashVariable("''.class.classLoader"));
-        assertNull("getClassLoader() method access should be blocked",
-                ehv.processHashVariable("''.getClass().getClassLoader()"));
+        assertNull(ehv.processHashVariable("''.class.classLoader"), "classLoader property access should be blocked");
+        assertNull(ehv.processHashVariable("''.getClass().getClassLoader()"), "getClassLoader() method access should be blocked");
     }
 }

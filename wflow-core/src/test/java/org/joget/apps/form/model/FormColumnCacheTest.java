@@ -6,10 +6,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LongTermCache;
-import static org.junit.Assert.*;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -26,7 +26,7 @@ public class FormColumnCacheTest {
     private LongTermCache longTermCache;
     private FormColumnCache cache;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         // getCacheKey resolves the tenant through DynamicDataSourceManager, which dereferences a
         // static datasource cache only Spring populates unless HostManager already has a profile.
@@ -44,7 +44,7 @@ public class FormColumnCacheTest {
         cache.setCache(longTermCache);
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         HostManager.setCurrentProfile(null);
     }
@@ -93,7 +93,7 @@ public class FormColumnCacheTest {
         when(longTermCache.getObject(anyString())).thenReturn(stale);
         when(longTermCache.getObjectFresh(anyString())).thenReturn(null);
 
-        assertNull("a warm entry another node invalidated must not be served", cache.getVerified(TABLE));
+        assertNull(cache.getVerified(TABLE), "a warm entry another node invalidated must not be served");
     }
 
     // ------------------------------------------------------------------ incremental base
@@ -111,8 +111,7 @@ public class FormColumnCacheTest {
 
         cache.remove(TABLE);
 
-        assertNotNull("an ordinary invalidation must leave the base for the next rebuild to reuse",
-                cache.getBase(TABLE));
+        assertNotNull(cache.getBase(TABLE), "an ordinary invalidation must leave the base for the next rebuild to reuse");
     }
 
     /**
@@ -149,8 +148,7 @@ public class FormColumnCacheTest {
         cache.clear();
 
         HostManager.setCurrentProfile("otherTenant");
-        assertNotNull("clearing one tenant must not discard another tenant's base",
-                cache.getBase(TABLE));
+        assertNotNull(cache.getBase(TABLE), "clearing one tenant must not discard another tenant's base");
     }
 
     /**
@@ -167,8 +165,7 @@ public class FormColumnCacheTest {
         cache.reset(TABLE);
         cache.putBase(TABLE, base(), buildStartedEarlier);
 
-        assertNull("a build that started before the reset must not restore the base",
-                cache.getBase(TABLE));
+        assertNull(cache.getBase(TABLE), "a build that started before the reset must not restore the base");
     }
 
     /** The mirror: a build that started AFTER the reset is the current truth and must be kept. */
@@ -189,7 +186,7 @@ public class FormColumnCacheTest {
 
         HostManager.setCurrentProfile("otherTenant");
         try {
-            assertNull("another tenant must not see this tenant's base", cache.getBase(TABLE));
+            assertNull(cache.getBase(TABLE), "another tenant must not see this tenant's base");
         } finally {
             HostManager.setCurrentProfile("test");
         }

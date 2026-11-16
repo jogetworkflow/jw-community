@@ -1,14 +1,12 @@
 package org.joget.plugin.base;
 
 import org.joget.commons.util.LogUtil;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
-import org.springframework.util.Assert;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.io.*;
 import java.nio.file.Files;
@@ -25,9 +23,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-@RunWith(value=SpringJUnit4ClassRunner.class)
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringJUnitConfig
 @ContextConfiguration(locations = {"classpath:testPluginBaseApplicationContext.xml"})
-public class TestPluginManager {
+class TestPluginManager {
 
     @Autowired
     PluginManager pluginManager;
@@ -53,18 +53,18 @@ public class TestPluginManager {
     }
 
     @Test
-    public void testPluginManager() {
-        Assert.notNull(pluginManager, "false");
+    void testPluginManager() {
+        assertNotNull(pluginManager, "false");
     }
     
     @Test
-    public void testDx9Plugin() {
+    void testDx9Plugin() {
         System.out.println(" === testDX9Plugin === ");
         testPlugin(getSamplePluginFile(), samplePlugin, sampleJdbcPlugin);
     }
     
     @Test
-    public void testDX8PluginMigration() {
+    void testDX8PluginMigration() {
         System.out.println(" === testDX8PluginMigration === ");
         testPlugin(getSampleMigrationPluginFile(), sampleMigrationPlugin, sampleJdbcMigrationPlugin);
     }
@@ -82,7 +82,7 @@ public class TestPluginManager {
             //make sure plugin is not exist first
             pluginManager.uninstall(pluginName);
             plugin = pluginManager.getPlugin(pluginName);
-            Assert.isTrue(plugin == null, "Plugin should not exist");
+            assertNull(plugin, "Plugin should not exist");
 
             InputStream in = null;
             try {
@@ -105,7 +105,7 @@ public class TestPluginManager {
 
             //check plugin is exist after installed
             plugin = pluginManager.getPlugin(pluginName);
-            Assert.isTrue(plugin != null, "Plugin should installed");
+            assertNotNull(plugin, "Plugin should installed");
             
             try {
                 //test web service
@@ -122,7 +122,7 @@ public class TestPluginManager {
                 // Verify that the response contains the expected output
                 result = response.getContentAsString();
                 System.out.println(">>> " + result);
-                Assert.isTrue(result.toString().contains("success"), "the web service response is wrong");
+                assertTrue(result.toString().contains("success"), "the web service response is wrong");
             } catch (Exception ex) {
                 ex.printStackTrace();
             }
@@ -130,34 +130,34 @@ public class TestPluginManager {
             //test jdbc execution
             result = pluginManager.execute(jdbcPluginName, null);
             System.out.println(">>> " + result);
-            Assert.isTrue("1".equals((String) result), "JDBC Plugin fail to return correct result after executed");
+            assertEquals("1", (String) result, "JDBC Plugin fail to return correct result after executed");
 
             //test hibernate execution
             result = pluginManager.execute(pluginName, null);
             System.out.println(">>> " + result);
-            Assert.isTrue("test".equals((String) result), "Hibernate Plugin fail to return correct result after executed");
+            assertEquals("test", (String) result, "Hibernate Plugin fail to return correct result after executed");
         
         } finally {
             //Uninstall the plugin
             pluginManager.uninstall(pluginName);
             plugin = pluginManager.getPlugin(pluginName);
-            Assert.isTrue(plugin == null, "Plugin should uninstalled");
+            assertNull(plugin, "Plugin should uninstalled");
         }
     }
     
     @Test
-    public void testList() {
+    void testList() {
         System.out.println(" ===testList=== ");
         Collection<Plugin> list = pluginManager.list();
         for (Plugin p : list) {
             LogUtil.info(getClass().getName(), " plugin: " + p.getName() + "; " + p.getClass().getName());
             System.out.println(" plugin: " + p.getName() + "; " + p.getClass().getName());
         }
-        Assert.isTrue(!list.isEmpty(), "false");
+        assertFalse(list.isEmpty(), "false");
     }
 
     @Test
-    public void testFilteredList() {
+    void testFilteredList() {
         System.out.println(" ===testFilteredList=== ");
         boolean validPlugins = true;
         Collection<Plugin> list = pluginManager.list(ApplicationPlugin.class);
@@ -166,25 +166,25 @@ public class TestPluginManager {
             LogUtil.info(getClass().getName(), " plugin: " + p.getName() + "; " + p.getClass().getName());
             System.out.println(" plugin: " + p.getName() + "; " + p.getClass().getName());
         }
-        Assert.isTrue(validPlugins, "false");
+        assertTrue(validPlugins, "false");
     }
 
     @Test
-    public void testLoadClassPlugin() {
+    void testLoadClassPlugin() {
         System.out.println(" ===testLoadClassPlugin=== ");
         String pluginName = "org.joget.plugin.base.SampleApplicationPlugin";
         Plugin plugin = pluginManager.getPlugin(pluginName);
-        Assert.isTrue(plugin.getClass().getClassLoader() == SampleApplicationPlugin.class.getClassLoader(), "false");
+        assertSame(plugin.getClass().getClassLoader(), SampleApplicationPlugin.class.getClassLoader(), "false");
     }
 
     @Test
-    public void testLoadClassPluginResource() throws IOException {
+    void testLoadClassPluginResource() throws IOException {
         System.out.println(" ===testLoadClassPluginResource=== ");
         String pluginName = "org.joget.plugin.base.SampleApplicationPlugin";
         InputStream input = null;
         try {
             input = pluginManager.getPluginResource(pluginName, "/resources/SampleApplicationPlugin.txt");
-            Assert.isTrue(input != null, "false");
+            assertNotNull(input, "false");
         } finally {
             if (input != null) {
                 input.close();
@@ -193,7 +193,7 @@ public class TestPluginManager {
     }
 
     @Test
-    public void testPluginWebSupoort() throws Exception {
+    void testPluginWebSupoort() throws Exception {
         System.out.println(" ===testPluginWebSupport=== ");
         String pluginName = "org.joget.plugin.base.SampleApplicationPlugin";
         Plugin plugin = pluginManager.getPlugin(pluginName);
@@ -206,30 +206,30 @@ public class TestPluginManager {
         request.addParameter("arg2", "arg2");
 
         pluginWeb.webService(request, response);
-        Assert.isTrue("{arg1:\"arg1\", arg2:\"arg2\"}".equals(response.getContentAsString()), "false");
+        assertEquals("{arg1:\"arg1\", arg2:\"arg2\"}", response.getContentAsString(), "false");
     }
 
     @Test
-    public void testPluginRequiresMigration() throws IOException {
+    void testPluginRequiresMigration() throws IOException {
         System.out.println(" ===testPluginRequiresMigration===");
 
         // should not require transformation
         File notRequireTransformationFile = new File(getSamplePluginFile());
         boolean requiresTransform = pluginManager.requiresMigration(notRequireTransformationFile);
-        Assert.isTrue(!requiresTransform, "The plugin should not require transformation!");
+        assertFalse(requiresTransform, "The plugin should not require transformation!");
 
         // should require transformation
         File requireTransformationFile = new File(getSampleMigrationPluginFile());
         requiresTransform = pluginManager.requiresMigration(requireTransformationFile);
-        Assert.isTrue(requiresTransform, "The plugin should require transformation!");
+        assertTrue(requiresTransform, "The plugin should require transformation!");
 
         // should throw FileNotFoundException (no manifest file)
         final File noManifestFile = new File(getSamplePluginNoManifestFile());
-        org.junit.Assert.assertThrows(FileNotFoundException.class, () -> pluginManager.requiresMigration(noManifestFile));
+        assertThrows(FileNotFoundException.class, () -> pluginManager.requiresMigration(noManifestFile));
     }
 
     @Test
-    public void testPluginFileLockRepeat() {
+    void testPluginFileLockRepeat() {
         System.out.println(" ===testPluginFileLockRepeat===");
 
         PluginManager p1 = new PluginManager();
@@ -239,31 +239,31 @@ public class TestPluginManager {
 
         // Test obtain lock
         boolean p1LockObtained = p1.obtainPluginFileLock(pluginFile);
-        Assert.isTrue(p1LockObtained && checkPluginLock.exists(), "Plugin lock should be obtained by p1!");
+        assertTrue(p1LockObtained && checkPluginLock.exists(), "Plugin lock should be obtained by p1!");
 
         // Test obtain lock again
         boolean p1LockObtainedAgain = p1.obtainPluginFileLock(pluginFile);
-        Assert.isTrue(p1LockObtainedAgain && checkPluginLock.exists(), "Plugin lock should be reported as obtained by p1!");
+        assertTrue(p1LockObtainedAgain && checkPluginLock.exists(), "Plugin lock should be reported as obtained by p1!");
 
         // Test second node obtain file lock
         boolean p2LockObtained = p2.obtainPluginFileLock(pluginFile);
-        Assert.isTrue(!p2LockObtained, "Plugin lock should NOT be obtained by p2!");
+        assertFalse(p2LockObtained, "Plugin lock should NOT be obtained by p2!");
 
         // Test second node release file lock
         boolean p2LockReleased = p2.releasePluginFileLock(pluginFile);
-        Assert.isTrue(!p2LockReleased, "Plugin lock should NOT be released by p2!");
+        assertFalse(p2LockReleased, "Plugin lock should NOT be released by p2!");
 
         // Test release lock
         boolean p1LockReleased = p1.releasePluginFileLock(pluginFile);
-        Assert.isTrue(p1LockReleased && !checkPluginLock.exists(), "Plugin lock should be released by p1!");
+        assertTrue(p1LockReleased && !checkPluginLock.exists(), "Plugin lock should be released by p1!");
 
         // Test release lock again
         boolean p1LockReleasedAgain = p1.releasePluginFileLock(pluginFile);
-        Assert.isTrue(p1LockReleasedAgain && !checkPluginLock.exists(), "Plugin lock should be reported as released by p1!");
+        assertTrue(p1LockReleasedAgain && !checkPluginLock.exists(), "Plugin lock should be reported as released by p1!");
 
         // Test second node release file lock again
         boolean p2LockReleasedAgain = p2.releasePluginFileLock(pluginFile);
-        Assert.isTrue(p2LockReleasedAgain, "Plugin lock should be reported as released by p2!");
+        assertTrue(p2LockReleasedAgain, "Plugin lock should be reported as released by p2!");
     }
 
     /**
@@ -271,7 +271,7 @@ public class TestPluginManager {
      * Expected: Only one of the threads can obtain the lock for the same file. (t1Lock != t2Lock)
      */
     @Test
-    public void testSimultaneousPluginFileLock() {
+    void testSimultaneousPluginFileLock() {
         System.out.println(" ===testSimultaneousPluginFileLock===");
 
         final File pluginFile = new File(getSamplePluginFile());
@@ -313,7 +313,7 @@ public class TestPluginManager {
 
             System.out.println("t1Lock: " + t1Lock.get());
             System.out.println("t2Lock: " + t2Lock.get());
-            Assert.isTrue(t1Lock.get() != t2Lock.get(), "Only one thread should obtain the lock!");
+            assertTrue(t1Lock.get() != t2Lock.get(), "Only one thread should obtain the lock!");
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
         } finally {
@@ -323,12 +323,12 @@ public class TestPluginManager {
     }
 
     @Test
-    public void testHandleFileChange() {
+    void testHandleFileChange() {
         System.out.println(" ===testHandleFileChange===");
         File pluginFile = new File(getSamplePluginFile());
         PluginManager p = new PluginManager();
         p.handleFileChange(pluginFile);
-        Assert.notNull(p.getPlugin(samplePlugin), "Plugin should be installed by handleFileChange");
+        assertNotNull(p.getPlugin(samplePlugin), "Plugin should be installed by handleFileChange");
     }
 
     /**
@@ -340,7 +340,7 @@ public class TestPluginManager {
      * </ol>
      */
     @Test
-    public void testPluginFileLockHandleFileChange() {
+    void testPluginFileLockHandleFileChange() {
         System.out.println(" ===testPluginFileLockHandleFileChange===");
 
         File pluginFile = new File(getSamplePluginFile());
@@ -349,11 +349,11 @@ public class TestPluginManager {
 
         try {
             boolean lockObtained = p1.obtainPluginFileLock(pluginFile);
-            Assert.isTrue(lockObtained, "Node 1 should have obtained the lock!");
+            assertTrue(lockObtained, "Node 1 should have obtained the lock!");
 
             p2.handleFileChange(pluginFile);
             Plugin plugin = p2.getPlugin(samplePlugin);
-            Assert.isNull(plugin, "Node 2 should not have installed the pluginFile!");
+            assertNull(plugin, "Node 2 should not have installed the pluginFile!");
         } finally {
             p1.releasePluginFileLock(pluginFile);
         }
@@ -365,8 +365,8 @@ public class TestPluginManager {
 
         p.refresh();
 
-        Assert.isTrue(p.getUninstallCount() == 1, "Refresh should uninstall once");
-        Assert.isTrue(p.getInstallCount() == 1, "Refresh should install once");
+        assertEquals(1, p.getUninstallCount(), "Refresh should uninstall once");
+        assertEquals(1, p.getInstallCount(), "Refresh should install once");
     }
 
     @Test
@@ -378,24 +378,24 @@ public class TestPluginManager {
 
         Thread leader = new Thread(() -> runRefresh(p, failure), "refresh-leader");
         leader.start();
-        Assert.isTrue(refreshStarted.await(5, TimeUnit.SECONDS), "Leader refresh should start");
+        assertTrue(refreshStarted.await(5, TimeUnit.SECONDS), "Leader refresh should start");
 
         Thread follower = new Thread(() -> runRefresh(p, failure), "refresh-follower");
         follower.start();
         Thread.sleep(100);
-        Assert.isTrue(follower.isAlive(), "Follower should wait for the active refresh");
+        assertTrue(follower.isAlive(), "Follower should wait for the active refresh");
 
         releaseRefresh.countDown();
         leader.join(5000);
         follower.join(5000);
 
-        Assert.isTrue(!leader.isAlive(), "Leader refresh should finish");
-        Assert.isTrue(!follower.isAlive(), "Follower refresh should finish");
+        assertFalse(leader.isAlive(), "Leader refresh should finish");
+        assertFalse(follower.isAlive(), "Follower refresh should finish");
         if (failure.get() != null) {
             throw new AssertionError(failure.get());
         }
-        Assert.isTrue(p.getUninstallCount() == 1, "Concurrent refresh should uninstall once");
-        Assert.isTrue(p.getInstallCount() == 1, "Concurrent refresh should install once");
+        assertEquals(1, p.getUninstallCount(), "Concurrent refresh should uninstall once");
+        assertEquals(1, p.getInstallCount(), "Concurrent refresh should install once");
     }
 
     @Test
@@ -410,20 +410,20 @@ public class TestPluginManager {
         try {
             refresher.start();
             Thread.sleep(100);
-            Assert.isTrue(p.getUninstallCount() == 0, "Refresh should wait while plugin list lock is held");
-            Assert.isTrue(refresher.isAlive(), "Refresh thread should wait for plugin list lock");
+            assertEquals(0, p.getUninstallCount(), "Refresh should wait while plugin list lock is held");
+            assertTrue(refresher.isAlive(), "Refresh thread should wait for plugin list lock");
         } finally {
             pluginListLock.unlock();
         }
 
         refresher.join(5000);
 
-        Assert.isTrue(!refresher.isAlive(), "Refresh should finish after plugin list lock is released");
+        assertFalse(refresher.isAlive(), "Refresh should finish after plugin list lock is released");
         if (failure.get() != null) {
             throw new AssertionError(failure.get());
         }
-        Assert.isTrue(p.getUninstallCount() == 1, "Refresh should uninstall once after non-refresh lock holder");
-        Assert.isTrue(p.getInstallCount() == 1, "Refresh should install once after non-refresh lock holder");
+        assertEquals(1, p.getUninstallCount(), "Refresh should uninstall once after non-refresh lock holder");
+        assertEquals(1, p.getInstallCount(), "Refresh should install once after non-refresh lock holder");
     }
 
     /**
@@ -444,7 +444,7 @@ public class TestPluginManager {
             final Path outsideTarget = outsideDir.resolve("planted.jar");
             final Path uploadTargetPath = tempDir.resolve("planted.jar");
             Files.createSymbolicLink(uploadTargetPath, outsideTarget);
-            Assert.isTrue(Files.isSymbolicLink(uploadTargetPath), "setup: symlink must exist before upload");
+            assertTrue(Files.isSymbolicLink(uploadTargetPath), "setup: symlink must exist before upload");
 
             PluginManager p = new PluginManager() {
                 @Override
@@ -466,7 +466,7 @@ public class TestPluginManager {
                 // plugin-validity reasons.
             }
 
-            Assert.isTrue(!Files.exists(outsideTarget),
+            assertFalse(Files.exists(outsideTarget),
                     "the uploaded bytes must NOT have been written to the symlink's outside target -- "
                     + "this is the actual security property under test, independent of whatever "
                     + "upload(..) does afterward at the tenant-directory path itself");
@@ -507,7 +507,7 @@ public class TestPluginManager {
         try {
             final Path plantedSymlinkDir = tempDir.resolve("subdir");
             Files.createSymbolicLink(plantedSymlinkDir, outsideDir);
-            Assert.isTrue(Files.isSymbolicLink(plantedSymlinkDir), "setup: ancestor symlink must exist before upload");
+            assertTrue(Files.isSymbolicLink(plantedSymlinkDir), "setup: ancestor symlink must exist before upload");
 
             PluginManager p = new PluginManager() {
                 @Override
@@ -519,16 +519,16 @@ public class TestPluginManager {
             byte[] uploadedBytes = buildMinimalValidJarBytes();
             try {
                 p.upload("subdir/planted.jar", new ByteArrayInputStream(uploadedBytes));
-                Assert.isTrue(false, "upload(..) through a symlinked ancestor directory must throw");
+                fail("upload(..) through a symlinked ancestor directory must throw");
             } catch (PluginException actual) {
-                Assert.isTrue(PluginManager.ERROR_INVALID_PLUGIN_NAME.equals(actual.getMessage()),
+                assertEquals(PluginManager.ERROR_INVALID_PLUGIN_NAME, actual.getMessage(),
                         "upload(..) must refuse a path resolving outside the intended upload "
                         + "directory BEFORE ever attempting the write -- got \"" + actual.getMessage()
                         + "\" instead of the containment-check's own message, meaning the write "
                         + "was attempted (and only failed/cleaned up later, for an unrelated reason)");
             }
 
-            Assert.isTrue(!Files.exists(outsideDir.resolve("planted.jar")),
+            assertFalse(Files.exists(outsideDir.resolve("planted.jar")),
                     "the uploaded bytes must NOT have been written under the symlinked ancestor "
                     + "directory's real target");
         } finally {
@@ -561,14 +561,14 @@ public class TestPluginManager {
             byte[] uploadedBytes = buildMinimalValidJarBytes();
             try {
                 p.upload("perfectly/ordinary/subdir/plugin.jar", new ByteArrayInputStream(uploadedBytes));
-                Assert.isTrue(false, "upload(..) must reject a filename containing a path "
+                fail("upload(..) must reject a filename containing a path "
                         + "separator outright, even with no symlink involved at all");
             } catch (PluginException actual) {
-                Assert.isTrue(PluginManager.ERROR_INVALID_PLUGIN_NAME.equals(actual.getMessage()),
+                assertEquals(PluginManager.ERROR_INVALID_PLUGIN_NAME, actual.getMessage(),
                         "expected the invalid-plugin-name message, got \"" + actual.getMessage() + "\"");
             }
 
-            Assert.isTrue(!Files.exists(tempDir.resolve("perfectly")),
+            assertFalse(Files.exists(tempDir.resolve("perfectly")),
                     "no subdirectory should ever have been created under the upload directory");
         } finally {
             deleteRecursively(tempDir);
@@ -599,10 +599,10 @@ public class TestPluginManager {
             byte[] uploadedBytes = buildMinimalValidJarBytes();
             try {
                 p.upload("plugin.jar", new ByteArrayInputStream(uploadedBytes));
-                Assert.isTrue(false, "expected this non-loadable-bundle jar to fail at the "
+                fail("expected this non-loadable-bundle jar to fail at the "
                         + "LATER install-failure stage, not to succeed outright");
             } catch (PluginException actual) {
-                Assert.isTrue(!PluginManager.ERROR_INVALID_PLUGIN_NAME.equals(actual.getMessage()),
+                assertNotEquals(PluginManager.ERROR_INVALID_PLUGIN_NAME, actual.getMessage(),
                         "an ordinary, slash-free filename must NOT be rejected by the outright "
                         + "path-separator check -- got the invalid-plugin-name message, meaning "
                         + "the new check wrongly fired for a filename with no separator at all");

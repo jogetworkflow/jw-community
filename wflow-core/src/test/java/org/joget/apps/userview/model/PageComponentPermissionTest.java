@@ -9,8 +9,8 @@ import java.util.Map;
 import org.joget.apps.userview.lib.HtmlPage;
 import org.joget.apps.userview.lib.component.ContainerComponent;
 import org.joget.apps.userview.lib.component.ParagraphComponent;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Page component permission for a user who satisfies one or more userview permission rules. A component is only
@@ -67,12 +67,12 @@ public class PageComponentPermissionTest {
         ParagraphComponent child = add(new ParagraphComponent(), "child", rules("A", true, "B", true), userview, inner);
 
         String page = outer.render();
-        Assert.assertTrue(page.contains("outer-content"));
-        Assert.assertFalse(page.contains("inner-content"));
-        Assert.assertFalse(page.contains("child-content"));
+        Assertions.assertTrue(page.contains("outer-content"));
+        Assertions.assertFalse(page.contains("inner-content"));
+        Assertions.assertFalse(page.contains("child-content"));
 
-        Assert.assertTrue(child.isPermissionHidden());
-        Assert.assertEquals("", renderComponent("pc-child", outer));
+        Assertions.assertTrue(child.isPermissionHidden());
+        Assertions.assertEquals("", renderComponent("pc-child", outer));
     }
 
     @Test
@@ -82,8 +82,8 @@ public class PageComponentPermissionTest {
         ContainerComponent inner = add(new ContainerComponent(), "inner", rules("A", true, "B", false), userview, outer);
         ParagraphComponent child = add(new ParagraphComponent(), "child", null, userview, inner);
 
-        Assert.assertTrue(child.isPermissionHidden());
-        Assert.assertEquals("", renderComponent("pc-child", outer));
+        Assertions.assertTrue(child.isPermissionHidden());
+        Assertions.assertEquals("", renderComponent("pc-child", outer));
     }
 
     @Test
@@ -92,9 +92,9 @@ public class PageComponentPermissionTest {
         ContainerComponent container = add(new ContainerComponent(), "container", rules("A", true), userview, null);
         ParagraphComponent child = add(new ParagraphComponent(), "child", rules("A", false), userview, container);
 
-        Assert.assertEquals("", container.render());
-        Assert.assertTrue(child.isPermissionHidden());
-        Assert.assertEquals("", renderComponent("pc-child", container));
+        Assertions.assertEquals("", container.render());
+        Assertions.assertTrue(child.isPermissionHidden());
+        Assertions.assertEquals("", renderComponent("pc-child", container));
     }
 
     @Test
@@ -103,9 +103,9 @@ public class PageComponentPermissionTest {
         ContainerComponent container = add(new ContainerComponent(), "container", rules("A", false, "B", true), userview, null);
         ParagraphComponent child = add(new ParagraphComponent(), "child", rules("A", false, "B", true), userview, container);
 
-        Assert.assertTrue(container.render().contains("child-content"));
-        Assert.assertFalse(child.isPermissionHidden());
-        Assert.assertTrue(renderComponent("pc-child", container).contains("child-content"));
+        Assertions.assertTrue(container.render().contains("child-content"));
+        Assertions.assertFalse(child.isPermissionHidden());
+        Assertions.assertTrue(renderComponent("pc-child", container).contains("child-content"));
     }
 
     @Test
@@ -114,10 +114,10 @@ public class PageComponentPermissionTest {
         ContainerComponent container = add(new ContainerComponent(), "container", rules("A", true, "B", false), userview, null);
         ParagraphComponent child = add(new ParagraphComponent(), "child", rules("A", false, "B", true), userview, container);
 
-        Assert.assertTrue(container.render().contains("container-content"));
-        Assert.assertFalse(container.render().contains("child-content"));
-        Assert.assertTrue(child.isPermissionHidden());
-        Assert.assertEquals("", renderComponent("pc-child", container));
+        Assertions.assertTrue(container.render().contains("container-content"));
+        Assertions.assertFalse(container.render().contains("child-content"));
+        Assertions.assertTrue(child.isPermissionHidden());
+        Assertions.assertEquals("", renderComponent("pc-child", container));
     }
 
     @Test
@@ -126,7 +126,7 @@ public class PageComponentPermissionTest {
         userview.setCurrentPermissionKeys(new LinkedHashSet<String>(Arrays.asList("B")));
         ParagraphComponent paragraph = add(new ParagraphComponent(), "paragraph", rules("A", false, "B", true), userview, null);
 
-        Assert.assertTrue(paragraph.isPermissionHidden());
+        Assertions.assertTrue(paragraph.isPermissionHidden());
     }
 
     @Test
@@ -134,7 +134,7 @@ public class PageComponentPermissionTest {
         Userview userview = userview("A", "B");
         ParagraphComponent paragraph = add(new ParagraphComponent(), "paragraph", rules("A", false, "B", true), userview, null);
 
-        Assert.assertFalse(paragraph.isPermissionHidden());
+        Assertions.assertFalse(paragraph.isPermissionHidden());
     }
 
     @Test
@@ -143,7 +143,7 @@ public class PageComponentPermissionTest {
         userview.setCurrentPermissionKeys(new LinkedHashSet<String>());
         ParagraphComponent paragraph = add(new ParagraphComponent(), "paragraph", null, userview, null);
 
-        Assert.assertTrue(paragraph.isPermissionHidden());
+        Assertions.assertTrue(paragraph.isPermissionHidden());
     }
 
     @Test
@@ -153,8 +153,8 @@ public class PageComponentPermissionTest {
         hidden.setProperty("hidden", "true");
         ParagraphComponent shown = add(new ParagraphComponent(), "shown", null, userview, null);
 
-        Assert.assertTrue(hidden.isPermissionHidden());
-        Assert.assertFalse(shown.isPermissionHidden());
+        Assertions.assertTrue(hidden.isPermissionHidden());
+        Assertions.assertFalse(shown.isPermissionHidden());
     }
 
     @Test
@@ -164,9 +164,9 @@ public class PageComponentPermissionTest {
         container.setProperty("hidden", "true");
         ParagraphComponent child = add(new ParagraphComponent(), "child", null, userview, container);
 
-        Assert.assertEquals("", container.render());
-        Assert.assertTrue(child.isPermissionHidden());
-        Assert.assertEquals("", renderComponent("pc-child", container));
+        Assertions.assertEquals("", container.render());
+        Assertions.assertTrue(child.isPermissionHidden());
+        Assertions.assertEquals("", renderComponent("pc-child", container));
     }
 
     @Test
@@ -178,8 +178,8 @@ public class PageComponentPermissionTest {
         add(menu, "menu", null, userview, container);
 
         // returns before the cache is looked up, which needs the application context
-        Assert.assertEquals("", menu.render());
-        Assert.assertEquals("", renderComponent("pc-menu", container));
+        Assertions.assertEquals("", menu.render());
+        Assertions.assertEquals("", renderComponent("pc-menu", container));
     }
 
     @Test
@@ -189,7 +189,7 @@ public class PageComponentPermissionTest {
         ContainerComponent container = add(new ContainerComponent(), "container", rules("A", true), userview, null);
         ParagraphComponent child = add(new ParagraphComponent(), "child", rules("A", true), userview, container);
 
-        Assert.assertFalse(container.isPermissionHidden());
-        Assert.assertFalse(child.isPermissionHidden());
+        Assertions.assertFalse(container.isPermissionHidden());
+        Assertions.assertFalse(child.isPermissionHidden());
     }
 }
