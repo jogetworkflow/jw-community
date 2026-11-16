@@ -1,6 +1,5 @@
 package org.joget.apps.app.controller;
 
-import com.github.underscore.lodash.U;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
@@ -46,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -72,6 +72,35 @@ public class ProcessBuilderWebController {
     @Autowired
     SetupManager setupManager;
     
+    @ExceptionHandler(AppUtil.XpdlTooLargeException.class)
+    public void handleXpdlTooLarge(AppUtil.XpdlTooLargeException e, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        LogUtil.warn(ProcessBuilderWebController.class.getName(), e.getDetail() + " (" + request.getRequestURI() + ")");
+
+        if (isBuilderPageRequest(request.getRequestURI())) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return;
+        }
+
+        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        response.setCharacterEncoding("UTF-8");
+        response.setContentType("application/json");
+        response.getWriter().write(xpdlTooLargeJson(e.getMessage()));
+    }
+
+    static boolean isBuilderPageRequest(String requestUri) {
+        if (requestUri == null) {
+            return false;
+        }
+
+        return requestUri.endsWith("/process/builder");
+    }
+
+    static String xpdlTooLargeJson(String message) {
+        JSONObject body = new JSONObject();
+        body.put("error", message);
+        return body.toString();
+    }
+
     @RequestMapping("/console/app/(*:appId)/(~:version)/process/builder")
     public String processBuilder(ModelMap model, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "version", required = false) String version) throws IOException {
         // verify app version
@@ -148,12 +177,18 @@ public class ProcessBuilderWebController {
 
                         //check there is change in xpdl
                         if (diffObject.has("xpdl")) {
-                            String newXpdlJson = newObject.getJSONObject("xpdl").toString();
-                            String xpdl = U.jsonToXml(newXpdlJson);
+                            JSONObject newXpdlJson = newObject.getJSONObject("xpdl");
 
                             try {
+                                String xpdl = AppUtil.jsonToXml(newXpdlJson);
+                                AppUtil.xmlToJson(xpdl);
+
                                 // deploy package
                                 appService.deployWorkflowPackage(appId, version, xpdl.getBytes("UTF-8"), true);
+                            } catch (AppUtil.XpdlTooLargeException ex) {
+                                success = false;
+                                error = ex.getMessage();
+                                LogUtil.warn(ProcessBuilderWebController.class.getName(), "Rejected the saved process definition of " + appDef.getAppId() + " v" + appDef.getVersion() + ": " + ex.getDetail());
                             } catch (Exception ex) {
                                 success = false;
                                 error = ex.getMessage().replace(":", "");
@@ -324,7 +359,14 @@ public class ProcessBuilderWebController {
 
                 if (success) {
                     jsonObject.put("success", success);
-                    jsonObject.put("data", PropertyUtil.propertiesJsonLoadProcessing(AppUtil.getXpdlAndMappingJson(appDef)));
+                    String data;
+                    try {
+                        data = PropertyUtil.propertiesJsonLoadProcessing(AppUtil.getXpdlAndMappingJson(appDef));
+                    } catch (AppUtil.XpdlTooLargeException e) {
+                        LogUtil.warn(ProcessBuilderWebController.class.getName(), "The saved process definition of " + appDef.getAppId() + " v" + appDef.getVersion() + " could not be reloaded: " + e.getDetail());
+                        data = PropertyUtil.propertiesJsonLoadProcessing(json);
+                    }
+                    jsonObject.put("data", data);
 
                     JSONObject props = new JSONObject();
                     props.put("packageVersion", appDef.getPackageDefinition().getVersion());
@@ -333,6 +375,9 @@ public class ProcessBuilderWebController {
                 } else {
                     jsonObject.put("error", error);
                 }
+            } catch (AppUtil.XpdlTooLargeException e) {
+                LogUtil.warn(ProcessBuilderWebController.class.getName(), "Unable to save the process definition of " + appDef.getAppId() + " v" + appDef.getVersion() + ": " + e.getDetail());
+                jsonObject.put("error", e.getMessage());
             } finally {
                 appService.tryReleaseProcessUpdate(appDef);
             }
@@ -409,7 +454,7 @@ public class ProcessBuilderWebController {
             }
         }
         
-        String xpdlJson = U.xmlToJson(xpdl);
+        String xpdlJson = AppUtil.xmlToJson(xpdl);
         writer.write(xpdlJson);
     }
 

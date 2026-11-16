@@ -1,7 +1,6 @@
 package org.joget.apps.app.controller;
 
 import au.com.bytecode.opencsv.CSVWriter;
-import com.github.underscore.lodash.U;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -158,6 +157,7 @@ import org.springframework.ui.ModelMap;
 import org.springframework.util.ClassUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.Validator;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -2280,7 +2280,10 @@ public class ConsoleWebController {
             error = "Package XPDL is empty";
         } else {
             try {
-                xpdlJson = U.xmlToJson(new String(packageXpdl.getBytes(), "UTF-8"));
+                xpdlJson = AppUtil.xmlToJson(new String(packageXpdl.getBytes(), "UTF-8"));
+            } catch (AppUtil.XpdlTooLargeException e) {
+                error = e.getMessage();
+                LogUtil.warn(getClass().getName(), "Rejected the uploaded package XPDL of " + appDef.getAppId() + " v" + appDef.getVersion() + ": " + e.getDetail());
             } catch (Exception e) {
                 error = e.getMessage();
             }
@@ -5241,6 +5244,12 @@ public class ConsoleWebController {
         return "console/dialogClose";
     }
 
+    @ExceptionHandler(AppUtil.XpdlTooLargeException.class)
+    public void handleXpdlTooLarge(AppUtil.XpdlTooLargeException e, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        LogUtil.warn(ConsoleWebController.class.getName(), e.getDetail() + " (" + request.getRequestURI() + ")");
+        response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    }
+
     @RequestMapping("/console/monitor/process/viewGraph/(*:id)")
     public String consoleMonitorProcessViewGraph(ModelMap map, @RequestParam("id") String processId) {
         return consoleMonitorProcessGraph(map, processId, true);
@@ -5265,7 +5274,7 @@ public class ConsoleWebController {
                 
                 try {
                     JSONObject jsonDef = new JSONObject();
-                    String xpdlJson = U.xmlToJson(xpdl);
+                    String xpdlJson = AppUtil.xmlToJson(xpdl);
                     jsonDef.put("xpdl", new JSONObject(xpdlJson));
                 
                     // get running activities
@@ -5284,6 +5293,10 @@ public class ConsoleWebController {
                     map.addAttribute("wfProcess", wfProcess);
                     map.addAttribute("json", jsonDef.toString());
                     map.addAttribute("runningActivityIds", runningActivityIds);
+                } catch (AppUtil.XpdlTooLargeException e) {
+                    throw e;
+                } catch (StackOverflowError e) {
+                    throw AppUtil.xpdlTooLarge(e);
                 } catch (Exception e) {
                     LogUtil.error(ConsoleWebController.class.getName(), e, "");
                 }

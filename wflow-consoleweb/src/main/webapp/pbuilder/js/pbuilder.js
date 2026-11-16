@@ -4778,7 +4778,12 @@ ProcessBuilder = {
             var text = $(this).text();
             $(this).attr("disabled", true);
             
-            ProcessBuilder.updateJsonFromXpdl(editor.getSession().getValue(), function(){
+            ProcessBuilder.updateJsonFromXpdl(editor.getSession().getValue(), function(success){
+                if (success === false) {
+                    $(btn).text(text);
+                    $(btn).removeAttr("disabled");
+                    return;
+                }
                 $(btn).text(get_advtool_msg('adv.tool.updated'));
                 setTimeout(function(){
                     $(btn).text(text);
@@ -4924,12 +4929,19 @@ ProcessBuilder = {
                     }
                 }  
                 if (callback) {
-                    callback();
+                    callback(true);
                 }
             },
-            error: function() {
+            error: function(xhr) {
+                var message = null;
+                try {
+                    message = JSON.parse(xhr.responseText).error;
+                } catch (e) {}
+                if (message) {
+                    CustomBuilder.showMessage(UI.escapeHTML(message), "danger");
+                }
                 if (callback) {
-                    callback();
+                    callback(false);
                 }
             }
         });

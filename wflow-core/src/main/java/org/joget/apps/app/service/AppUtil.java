@@ -1,6 +1,6 @@
 package org.joget.apps.app.service;
 
-import com.github.underscore.lodash.U;
+import com.github.underscore.U;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -16,6 +16,7 @@ import java.text.SimpleDateFormat;
 import java.time.DayOfWeek;
 import java.time.temporal.WeekFields;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.activation.FileDataSource;
@@ -2403,8 +2404,75 @@ public class AppUtil implements ApplicationContextAware {
         return json;
     }
 
+    /**
+     * Thrown when an XPDL is too large or too deeply nested to be converted within the thread stack size.
+     */
+    public static class XpdlTooLargeException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        private final String detail;
+
+        public XpdlTooLargeException(String message, Throwable cause) {
+            this(message, message, cause);
+        }
+
+        public XpdlTooLargeException(String message, String detail, Throwable cause) {
+            super(message, cause);
+            this.detail = detail;
+        }
+
+        public String getDetail() {
+            return detail;
+        }
+    }
+
+    /**
+     * Converts XPDL (XML) to its Process Builder JSON form.
+     * @param xpdl XPDL content
+     * @return the XPDL as JSON
+     * @throws XpdlTooLargeException if the XPDL is too large or too deeply nested for the thread stack
+     */
+    public static String xmlToJson(final String xpdl) {
+        return convertXpdl(() -> U.xmlToJson(xpdl));
+    }
+
+    /**
+     * Converts Process Builder JSON back to XPDL (XML).
+     * @param xpdlJson XPDL as a JSON object
+     * @return XPDL content
+     * @throws XpdlTooLargeException if the XPDL is too large or too deeply nested for the thread stack
+     */
+    public static String jsonToXml(final JSONObject xpdlJson) {
+        return convertXpdl(() -> U.jsonToXml(xpdlJson.toString()));
+    }
+
+    private static String convertXpdl(Supplier<String> conversion) {
+        try {
+            return conversion.get();
+        } catch (StackOverflowError e) {
+            throw xpdlTooLarge(e);
+        }
+    }
+
+    public static XpdlTooLargeException xpdlTooLarge(StackOverflowError cause) {
+        return new XpdlTooLargeException(
+                ResourceBundleUtil.getMessage("pbuilder.xpdlTooComplex"),
+                "The XPDL is nested too deeply to be converted with the current JVM thread stack size. Increase the thread stack size (for example -Xss4m) or reduce the nesting depth of the process definitions.",
+                cause);
+    }
+
+    private static void logXpdlTooLarge(AppDefinition appDef) {
+        LogUtil.warn(AppUtil.class.getName(), "The XPDL of " + appDef.getAppId() + " v" + appDef.getVersion() + " is nested too deeply to be converted within the thread stack size");
+    }
+
     public static String getXpdlAndMappingJson(AppDefinition appDef) {
-        return getXpdlAndMappingJsonObj(appDef).toString();
+        JSONObject jsonDef = getXpdlAndMappingJsonObj(appDef);
+        try {
+            return jsonDef.toString();
+        } catch (StackOverflowError e) {
+            logXpdlTooLarge(appDef);
+            throw xpdlTooLarge(e);
+        }
     }
 
     public static JSONObject getXpdlAndMappingJsonObj(AppDefinition appDef) {
@@ -2413,7 +2481,7 @@ public class AppUtil implements ApplicationContextAware {
         try {
             String xpdl = getXpdl(appDef);
             if (xpdl != null && !xpdl.isEmpty()) {
-                String xpdlJson = U.xmlToJson(xpdl);
+                String xpdlJson = xmlToJson(xpdl);
                 jsonDef.put("xpdl", new JSONObject(xpdlJson));
             }
 
@@ -2464,6 +2532,11 @@ public class AppUtil implements ApplicationContextAware {
             }
 
         } catch (Exception e) {
+            if (e instanceof XpdlTooLargeException) {
+                logXpdlTooLarge(appDef);
+                // do not hand back a definition without the XPDL, the caller would treat it as an empty process design
+                throw (XpdlTooLargeException) e;
+            }
             LogUtil.error(AppUtil.class.getName(), e, "");
         }
 
