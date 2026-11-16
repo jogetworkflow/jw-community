@@ -120,6 +120,20 @@ public class AbstractVersionedObject implements Serializable {
         this.dateModified = dateModified;
     }
 
+    /**
+     * Copies the fields declared here, as they are (the getters may change them, e.g. getName), to
+     * another object. Used to write an object's XML from a copy instead of changing a shared one.
+     * @param target the object to copy to
+     */
+    protected void copyVersionedFieldsTo(AbstractVersionedObject target) {
+        target.appId = appId;
+        target.id = id;
+        target.version = version;
+        target.name = name;
+        target.dateCreated = dateCreated;
+        target.dateModified = dateModified;
+    }
+
     @Override
     public String toString() {
         return "{" + "id=" + id + ", version=" + version + '}';

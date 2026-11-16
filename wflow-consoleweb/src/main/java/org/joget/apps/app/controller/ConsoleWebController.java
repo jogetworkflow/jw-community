@@ -3519,10 +3519,10 @@ public class ConsoleWebController {
                             String gitBranch = getGitBranchName(appDef);
                             String projectDirName = getAppGitDirectory(appDef);
                             File projectDir = AppDevUtil.dirSetup(baseDir, projectDirName);
-                            Git localGit = AppDevUtil.gitInit(projectDir);
-
-                            AppDevUtil.gitAddRemote(localGit, gitUri);
-                            AppDevUtil.gitPull(projectDir, localGit, gitBranch, gitUri, gitUsername, gitPassword, MergeStrategy.RECURSIVE, appDef);
+                            try (Git localGit = AppDevUtil.gitInit(projectDir)) {
+                                AppDevUtil.gitAddRemote(localGit, gitUri);
+                                AppDevUtil.gitPull(projectDir, localGit, gitBranch, gitUri, gitUsername, gitPassword, MergeStrategy.RECURSIVE, appDef);
+                            }
                             List<String> branches = AppDevUtil.getAppGitBranches(appDef);
                             for (String branch : branches) {
                                 int versionIndex = branch.lastIndexOf("_");

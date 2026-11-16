@@ -353,6 +353,9 @@
                 <configuration>
                     <argLine>--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED</argLine>
                     <skipTests>false</skipTests>
+                    <!-- One JVM per test class: some tests configure LogViewerAppender through system
+                         properties it reads once into static fields, and its worker pools are static -->
+                    <reuseForks>false</reuseForks>
                 </configuration>
             </plugin>
             <plugin>

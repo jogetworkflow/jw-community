@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import org.hibernate.Hibernate;
 import org.hibernate.LockMode;
 import org.hibernate.LockOptions;
 import org.hibernate.query.Query;
@@ -17,6 +18,8 @@ import org.joget.commons.util.StringUtil;
 import org.joget.workflow.model.dao.WorkflowHelper;
 import org.joget.workflow.util.WorkflowUtil;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.ClassUtils;
 
 /**
  * DAO to load/store AppVersionedObjects objects
@@ -33,6 +36,46 @@ public abstract class AbstractAppVersionedObjectDao<T extends AbstractAppVersion
         return result;
     }
     
+    /**
+     * Readies an object loaded here for a cache that other threads read, and says whether it may
+     * go there at all. The DAOs in this package pass the result to AppDefCache's put with a shared
+     * flag, and call AppDefCache's loadForSharing when it is false; both are package-private.
+     * <p>
+     * The object and its app definition stay attached to the loading session, which is not closed
+     * when the transaction ends, and other threads load their lazy state through it. That is only
+     * safe once this thread has stopped using the session: when this call runs in a read
+     * transaction of its own, which ends when the call returns. Inside an outer transaction (a form submission, a
+     * workflow step) the session is used until that transaction ends, so the object is kept for
+     * that transaction only, and a copy is loaded for everyone (AppDefCache's loadForSharing). The
+     * app definition proxy is initialised here, by the loading thread: threads initialising a
+     * shared proxy at the same time can leave it initialised with nothing behind it, after which
+     * every read fails until the cache entry is replaced. (The app definition's own lists guard
+     * themselves, see AppDefinition.)
+     * </p>
+     * <p>
+     * "Its own transaction" is recognised by name: any get* or load* method of the same DAO class.
+     * Such a method must therefore stop using the session once it has loaded the object; one that
+     * loads and then runs further queries would share an object whose session it still uses.
+     * </p>
+     * @param object the loaded object, or null
+     * @return true if the object may be cached for every thread
+     */
+    protected boolean prepareForSharedCache(T object) {
+        // A transaction started for one of this DAO's own methods is named after that method
+        // (class name, ".", method name); an outer transaction carries its starter's name or none.
+        // Only a read (get*, load*) ends with the load: add, update and delete go on using the
+        // session afterwards, and run callbacks that may load through this DAO. A method joining a
+        // transaction that is already open keeps that transaction's name, so it counts as outer.
+        String name = TransactionSynchronizationManager.getCurrentTransactionName();
+        String prefix = ClassUtils.getUserClass(getClass()).getName() + ".";
+        boolean ownTransaction = AppDefCache.SHARED_LOAD.equals(name) || (name != null && name.startsWith(prefix)
+                && (name.startsWith("get", prefix.length()) || name.startsWith("load", prefix.length())));
+        if (ownTransaction && object != null) {
+            Hibernate.initialize(object.getAppDefinition());
+        }
+        return ownTransaction;
+    }
+
     public T loadByIdForUpdate(String id, AppDefinition appDefinition) {
         T result = null;
         
@@ -127,6 +170,11 @@ public abstract class AbstractAppVersionedObjectDao<T extends AbstractAppVersion
         try {
             return find(getEntityName(), conds, paramsList.toArray(), sort, desc, start, rows);
         } catch (Exception e) {
+            if (AppDefCache.SHARED_LOAD.equals(TransactionSynchronizationManager.getCurrentTransactionName())) {
+                // a copy loaded for sharing: AppDefCache's loadForSharing must see the failure,
+                // or the null below would be shared with every thread as "not found"
+                throw e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException(e);
+            }
             LogUtil.error(getClass().getName(), e, "");
         }
 

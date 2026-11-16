@@ -122,15 +122,25 @@ public class GitRequestFilter implements Filter {
                                 try {
                                     AppUtil.setCurrentAppDefinition(appDef);
                                     
-                                    Git git = AppDevUtil.gitInit(projectDir);
+                                    Git git;
+                                    try {
+                                        git = AppDevUtil.gitInit(projectDir);
+                                    } catch (IllegalStateException ex) {
+                                        // refused on Joget Cloud: the app's folder resolves outside this profile's app_src
+                                        LogUtil.debug(getClass().getName(), ex.getMessage());
+                                        continue;
+                                    }
                                     if (gitUri != null && !gitUri.trim().isEmpty()) {
-
-                                        try {
-                                            AppDevUtil.gitAddRemote(git, gitUri);
-                                        } catch(RefNotAdvertisedException re) {
-                                            // ignore
+                                        try (Git used = git) {
+                                            try {
+                                                AppDevUtil.gitAddRemote(git, gitUri);
+                                            } catch(RefNotAdvertisedException re) {
+                                                // ignore
+                                            }
+                                            AppDevUtil.gitPullAndPush(projectDir, git, gitBranch, gitUri, gitUsername, gitPassword, MergeStrategy.RECURSIVE, appDef);
                                         }
-                                        AppDevUtil.gitPullAndPush(projectDir, git, gitBranch, gitUri, gitUsername, gitPassword, MergeStrategy.RECURSIVE, appDef);
+                                    } else {
+                                        git.close();
                                     }
                                 } catch (Exception ex) {
                                     LogUtil.error(getClass().getName(), ex, ex.getMessage());

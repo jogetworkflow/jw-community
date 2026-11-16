@@ -223,33 +223,7 @@ public class AppDefinitionDaoImpl extends AbstractVersionedObjectDao<AppDefiniti
     
     @Override
     public void saveOrUpdate(AppDefinition appDef) {
-        if (appDef.getPackageDefinitionList()== null) {
-            appDef.setPackageDefinitionList(new ArrayList());
-        }
-        if (appDef.getFormDefinitionList() == null) {
-            appDef.setFormDefinitionList(new ArrayList());
-        }
-        if (appDef.getDatalistDefinitionList() == null) {
-            appDef.setDatalistDefinitionList(new ArrayList());
-        }
-        if (appDef.getUserviewDefinitionList() == null) {
-            appDef.setUserviewDefinitionList(new ArrayList());
-        }
-        if (appDef.getBuilderDefinitionList() == null) {
-            appDef.setBuilderDefinitionList(new ArrayList<>());
-        }
-        if (appDef.getEnvironmentVariableList() == null) {
-            appDef.setEnvironmentVariableList(new ArrayList());
-        }
-        if (appDef.getPluginDefaultPropertiesList() == null) {
-            appDef.setPluginDefaultPropertiesList(new ArrayList());
-        }
-        if (appDef.getMessageList() == null) {
-            appDef.setMessageList(new ArrayList());
-        }
-        if (appDef.getResourceList() == null) {
-            appDef.setResourceList(new ArrayList());
-        }
+        appDef.setEmptyListsWhereMissing();
         
         if (!AppDevUtil.isGitDisabled() && !AppDevUtil.isImportApp()) {
             // save and commit app definition

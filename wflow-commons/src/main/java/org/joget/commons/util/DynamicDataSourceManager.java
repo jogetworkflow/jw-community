@@ -110,7 +110,15 @@ public class DynamicDataSourceManager {
     // internal callers (MultiTenantSecurityManager, MultiTenantDataSource), which all load under
     // the webapp's own classloader.
     static Properties getPropertiesLive() {
-        String profile = getCurrentProfile();
+        return getPropertiesLive(getCurrentProfile());
+    }
+
+    // For a caller that has already resolved the profile (e.g. the Cloud datasource, which keys
+    // its per-profile pools and locks on it), so it reads the properties of that exact profile:
+    // resolving getCurrentProfile() again here could disagree with the caller and publish one
+    // profile's properties under another profile's pool. A null profile reads
+    // app_datasource-null.properties, the same as the no-arg overload.
+    static Properties getPropertiesLive(String profile) {
         Properties properties = (Properties)cache.get(getCacheKey(profile));
         if (properties == null) {
             properties = profilePropertyManager.newInstance();

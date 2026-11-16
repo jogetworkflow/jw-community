@@ -56,6 +56,9 @@ public class MessageDaoImpl extends AbstractAppVersionedObjectDao<Message> imple
         if (cachedMap == null) {
             messageMap = new HashMap<String, Message>();
             
+            // queried before the en_US list, which may be shared as soon as it is loaded: the
+            // session must not be used for this list after that
+            Collection<Message> results = getMessageList(null, locale, appDefinition, null, null, null, null);
             if (!"en_US".equals(locale)) {
                 Map<String, Message> enResults = getCachedMessageList("en_US", appDefinition);
                 if (!enResults.isEmpty()) {
@@ -63,11 +66,17 @@ public class MessageDaoImpl extends AbstractAppVersionedObjectDao<Message> imple
                 }
             }
             
-            Collection<Message> results = getMessageList(null, locale, appDefinition, null, null, null, null);
+            boolean shared = prepareForSharedCache(null);
             for (Message message : results) {
+                if (shared) {
+                    prepareForSharedCache(message);
+                }
                 messageMap.put(message.getMessageKey(), message);
             }
-            cache.put(cacheKey, messageMap, appDefinition);
+            cache.put(cacheKey, messageMap, appDefinition, shared);
+            if (!shared) {
+                cache.loadForSharing(app -> getCachedMessageList(locale, app), appDefinition.getAppId(), appDefinition.getVersion());
+            }
         } else {
             messageMap = cachedMap;
         }
