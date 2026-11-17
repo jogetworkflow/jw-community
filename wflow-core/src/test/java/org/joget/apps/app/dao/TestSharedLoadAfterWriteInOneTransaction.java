@@ -40,6 +40,7 @@ public class TestSharedLoadAfterWriteInOneTransaction {
     private static final String[] TABLES = {"wf_audit_trail", "app_form", "app_app"};
 
     private AppDefinition appDef;
+    private final Timestamp seedTime = new Timestamp((System.currentTimeMillis() - 3600000L) / 1000L * 1000L);
 
     @SuppressWarnings("unchecked")
     private <T> T bean(String name) {
@@ -52,7 +53,7 @@ public class TestSharedLoadAfterWriteInOneTransaction {
         try (Connection c = ((DataSource) bean("setupDataSource")).getConnection();
              PreparedStatement app = c.prepareStatement(
                     "INSERT INTO app_app (appId, appVersion, name, published, dateCreated, dateModified) VALUES (?, ?, ?, ?, ?, ?)")) {
-            Timestamp ts = new Timestamp(System.currentTimeMillis() - 3600000L);
+            Timestamp ts = seedTime;
             app.setString(1, APP_ID); app.setLong(2, 1L); app.setString(3, APP_ID); app.setBoolean(4, true);
             app.setTimestamp(5, ts); app.setTimestamp(6, ts);
             app.executeUpdate();
@@ -67,6 +68,18 @@ public class TestSharedLoadAfterWriteInOneTransaction {
             f.setJson("{\"className\":\"org.joget.apps.form.model.Form\",\"properties\":{\"id\":\"" + id + "\"},\"elements\":[]}");
             assertTrue(dao.add(f));
         }
+        // Each add stamped the app with the current time. A DATETIME without fractions keeps it
+        // to the second, and MySQL rounds (MariaDB truncates), so it can read back up to half a
+        // second ahead; a value cached before then counts as older than the app and is dropped
+        // when read. Back to the seed time, an hour ago.
+        try (Connection c = ((DataSource) bean("setupDataSource")).getConnection();
+             PreparedStatement u = c.prepareStatement("UPDATE app_app SET dateModified = ? WHERE appId = ? AND appVersion = ?")) {
+            u.setTimestamp(1, seedTime);
+            u.setString(2, APP_ID);
+            u.setLong(3, 1L);
+            u.executeUpdate();
+        }
+        ((SessionFactory) bean("appSessionFactory")).getCache().evictAllRegions();
         appDef = loadApp();
     }
 
