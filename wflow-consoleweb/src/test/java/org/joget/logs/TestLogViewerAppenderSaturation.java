@@ -202,12 +202,14 @@ public class TestLogViewerAppenderSaturation {
      * with no timeout -- on what can be a logging thread. Load-bearing: against that code the
      * invalidate() below blocks on the stuck close.
      */
-    @Test(timeout = 30000)
+    @Test(timeout = 60000)
     public void testRemovalCloseNeverRunsOnTheTriggeringThreadWhenBothPoolsAreFull() throws Exception {
         Assume.assumeTrue("requires isolated run so WRITER_OPEN_MAX_THREADS=2 actually took effect "
                 + "(mvn test -Dtest=TestLogViewerAppenderSaturation)", poolSizeAsExpected);
 
         TestLogViewerAppenderConcurrency.awaitRemovalDispatchIdle();
+        // the close below needs a free close thread: none may be left running by earlier tests
+        TestLogViewerAppenderConcurrency.awaitFallbackClosesAndWriterPoolIdle();
         CountDownLatch filler1Entered = new CountDownLatch(1);
         CountDownLatch filler2Entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

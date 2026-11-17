@@ -148,6 +148,21 @@ public class TestLogViewerAppenderConcurrency {
     }
 
     /**
+     * Waits until no fallback close thread is running and the writer I/O pool is idle, failing
+     * if leftovers of earlier tests are still there after 30 seconds.
+     */
+    static void awaitFallbackClosesAndWriterPoolIdle() throws InterruptedException {
+        java.util.concurrent.ThreadPoolExecutor pool = (java.util.concurrent.ThreadPoolExecutor) LogViewerAppender.writerOpenExecutor();
+        long deadline = System.currentTimeMillis() + 30000;
+        while ((LogViewerAppender.fallbackCloseThreads.get() > 0 || pool.getActiveCount() > 0 || !pool.getQueue().isEmpty())
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals("close threads left running by earlier tests", 0, LogViewerAppender.fallbackCloseThreads.get());
+        assertEquals("writer I/O left running by earlier tests", 0, pool.getActiveCount() + pool.getQueue().size());
+    }
+
+    /**
      * Fills the shared dispatch pool: every worker running a blocker and the queue full. A
      * rejection alone is not enough -- a worker still idle in poll() then drains a slot -- so
      * this keeps refilling until all workers are blocked.
@@ -939,17 +954,22 @@ public class TestLogViewerAppenderConcurrency {
      * notification and the writer was never closed. Load-bearing: against that wrapper the writer
      * below is never closed.
      */
-    @Test(timeout = 30000)
+    @Test(timeout = 90000)
     public void testRemovalCloseRunsEvenWhenDispatchQueueIsFull() throws Exception {
         LogViewerAppender appender = newAppender();
         awaitRemovalDispatchIdle();
+        // Earlier tests fill the close-thread cap and leave writes stuck on the I/O pool on
+        // purpose; until those are gone the close below is skipped past the cap, or queued
+        // behind them for longer than this test waits.
+        awaitFallbackClosesAndWriterPoolIdle();
         CountDownLatch release = new CountDownLatch(1);
         try {
             saturateRemovalDispatch(release);
             CountingWriter writer = new CountingWriter();
             appender.getCache().put("full-dispatch-queue-key", writer);
             appender.getCache().invalidate("full-dispatch-queue-key");
-            long deadline = System.currentTimeMillis() + 5000;
+            // the close may wait for a busy I/O pool up to its own timeout
+            long deadline = System.currentTimeMillis() + (LogViewerAppender.WRITER_OPEN_TIMEOUT_SECONDS + 5) * 1000;
             while (writer.closeCount.get() == 0 && System.currentTimeMillis() < deadline) {
                 Thread.sleep(20);
             }
