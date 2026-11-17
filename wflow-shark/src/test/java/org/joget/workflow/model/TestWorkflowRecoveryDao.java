@@ -476,6 +476,13 @@ public class TestWorkflowRecoveryDao {
         String originalCollation = jdbcTemplate.queryForObject(
                 "SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wf_activity_heartbeat'",
                 String.class);
+        // restored with the table's own character set: a database created as utf8 has utf8mb3
+        // tables, whose collations utf8mb4 refuses. Read from a column, which every server names
+        // in full (MariaDB lists its uca1400 collations without a character set)
+        String originalCharset = jdbcTemplate.queryForObject(
+                "SELECT CHARACTER_SET_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wf_activity_heartbeat' AND COLUMN_NAME = 'id'",
+                String.class);
+        Assumptions.assumeTrue(originalCharset != null, "could not read the heartbeat table's character set");
         String mismatchedCollation = findDifferentCollation(jdbcTemplate, originalCollation);
         Assumptions.assumeTrue((mismatchedCollation) != null, "no second utf8mb4 collation available to create the mismatch");
 
@@ -504,7 +511,7 @@ public class TestWorkflowRecoveryDao {
             } catch (Exception e) {
                 // marker already removed by the cleanup under test
             }
-            jdbcTemplate.execute("ALTER TABLE wf_activity_heartbeat CONVERT TO CHARACTER SET utf8mb4 COLLATE " + originalCollation);
+            jdbcTemplate.execute("ALTER TABLE wf_activity_heartbeat CONVERT TO CHARACTER SET " + originalCharset + " COLLATE " + originalCollation);
             deleteActivity(activityId, processId);
         }
     }
