@@ -166,7 +166,10 @@ public class DeadlineChecker extends Thread {
         while (true) {
             try {
                 sleepThroughInterrupts(delay);
-                if (!stopped) {
+                // This thread starts while the application context is still creating its singletons; a tick
+                // before startup has finished would look up beans alongside it (see
+                // WorkflowUtil.isApplicationContextRefreshed), so it is skipped.
+                if (!stopped && WorkflowUtil.isApplicationContextRefreshed()) {
                     runMe();
                     recoverStuckActivitiesIfDue();
                 }

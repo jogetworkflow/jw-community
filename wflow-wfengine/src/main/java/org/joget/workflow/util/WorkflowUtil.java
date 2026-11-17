@@ -37,6 +37,9 @@ import org.joget.workflow.model.service.WorkflowUserManager;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,7 +51,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * 
  */
 @Service
-public class WorkflowUtil implements ApplicationContextAware {
+public class WorkflowUtil implements ApplicationContextAware, ApplicationListener<ContextRefreshedEvent> {
 
     public static final String FORM_DATA = "form";
     public static final String WORKFLOW_ASSIGNMENT = "assignment";
@@ -63,7 +66,11 @@ public class WorkflowUtil implements ApplicationContextAware {
     public static final String ROLE_APP_CREATOR = WorkflowUserManager.ROLE_APP_CREATOR;
     public static final String ACTIVITY_DEF_ID_RUN_PROCESS = "runProcess";
     public static final String PROCESS_START_WHITE_LIST = "processStartWhiteList";
-    static ApplicationContext appContext;
+    // read by background threads polling for startup to finish (see isApplicationContextRefreshed)
+    static volatile ApplicationContext appContext;
+    // the platform context that finished its refresh (closing is read from the context itself, see
+    // isApplicationContextRefreshed, so nothing outside Spring's own refresh can clear this)
+    static volatile ApplicationContext refreshedContext;
     private static final int REQUEST_CACHE_MAP_SIZE;
     
     static {
@@ -262,6 +269,48 @@ public class WorkflowUtil implements ApplicationContextAware {
      */
     public void setApplicationContext(ApplicationContext context) throws BeansException {
         appContext = context;
+    }
+
+    /**
+     * Records that the platform context finished its refresh. Child contexts (a DispatcherServlet's) publish their own
+     * ContextRefreshedEvent to this listener too; only the platform context's own event counts. Closing is not
+     * recorded here but read from the context, so a forged event cannot mark a running context as not started.
+     * @param event
+     */
+    @Override
+    public void onApplicationEvent(ContextRefreshedEvent event) {
+        if (event.getApplicationContext() == appContext) {
+            refreshedContext = appContext;
+        }
+    }
+
+    /**
+     * Whether the current platform context has finished starting (every eager singleton is created) and is not
+     * closed. Code on a background thread started during startup (stuck activity recovery, the deadline checker,
+     * governance checks) must wait for this before it looks up beans: while the context is still refreshing,
+     * Spring lets such a thread create singletons outside its startup lock, alongside the main thread, and the
+     * two can end up waiting on each other's beans. A second refresh of the same context object is not tracked.
+     * @return true once the current context's refresh has completed
+     */
+    public static boolean isApplicationContextRefreshed() {
+        return isApplicationContextRefreshed(appContext);
+    }
+
+    /**
+     * @param context a platform context
+     * @return true if that context finished its refresh and has not been closed since
+     */
+    public static boolean isApplicationContextRefreshed(ApplicationContext context) {
+        return context != null && context == refreshedContext
+                && !(context instanceof ConfigurableApplicationContext && ((ConfigurableApplicationContext) context).isClosed());
+    }
+
+    /**
+     * @param context a platform context
+     * @return false once the context failed to refresh or was closed
+     */
+    public static boolean isApplicationContextActive(ApplicationContext context) {
+        return !(context instanceof ConfigurableApplicationContext) || ((ConfigurableApplicationContext) context).isActive();
     }
 
     /**

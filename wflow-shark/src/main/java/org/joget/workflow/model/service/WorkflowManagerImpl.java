@@ -5844,6 +5844,12 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             return;
         }
 
+        // The context this worker belongs to, taken now rather than on its first poll: a context that fails and
+        // is replaced within that first wait would otherwise hand the worker the replacement while it still holds
+        // this (dead) context's beans. WorkflowUtil's bean is created before this one, so during startup this is
+        // already the starting context; null only outside a Spring context.
+        final ApplicationContext startContext = WorkflowUtil.getApplicationContext();
+
         // Not capturing the request: this is reachable from a request thread, and the worker can run for a
         // whole scan, which would pin that one user's HttpSession for as long. The profile is captured
         // either way.
@@ -5852,14 +5858,38 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             @Override
             public void run() {
               try {
-                //add delay to wait for other beans (AppPluginUtil & AppUtil) ready
+                // Wait until the platform context has finished starting, not just until it exists: this worker is
+                // started while the context is still creating its singletons (from the workflow manager's own
+                // setup), and a bean looked up from here before then is created alongside startup, outside Spring's
+                // startup lock, where the two threads can block each other and leave startup hanging. The worker
+                // belongs to the context current when it was started (or, failing that, the first one it sees): if
+                // that context fails to start, is closed or is replaced, the worker gives up (releasing this
+                // profile's in-progress mark in the finally below) rather than waiting forever or running on a dead
+                // context's beans; the follow-up scan and the deadline checker's recovery tick cover what it would
+                // have recovered.
                 try {
-                    ApplicationContext ac = null;
-                    do {
+                    ApplicationContext context = startContext;
+                    while (true) {
                         Thread.sleep(5000);
-                        ac = WorkflowUtil.getApplicationContext();
-                    } while (ac == null);
-                } catch (Exception e) {}
+                        ApplicationContext current = WorkflowUtil.getApplicationContext();
+                        if (context == null) {
+                            context = current;
+                        }
+                        if (context == null) {
+                            continue;
+                        }
+                        if (current != context || !WorkflowUtil.isApplicationContextActive(context)) {
+                            LogUtil.info(WorkflowManagerImpl.class.getName(), "Skipping stuck activity recovery for profile " + profile + " because its application context failed to start or was replaced");
+                            return;
+                        }
+                        if (WorkflowUtil.isApplicationContextRefreshed(context)) {
+                            break;
+                        }
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return; // the finally below releases this profile's in-progress mark
+                }
 
                 final String ownerId;
                 final long staleTimeout;

@@ -35,6 +35,12 @@ public final class GovHealthCheckTask implements Runnable {
     
     @Override
     public void run() {
+        // The first run is scheduled a fixed delay after startup begins, which a slow start outlasts; looking up
+        // beans before the application context has finished starting races its startup (see
+        // WorkflowUtil.isApplicationContextRefreshed), so that run is skipped.
+        if (!org.joget.workflow.util.WorkflowUtil.isApplicationContextRefreshed()) {
+            return;
+        }
         // Runs on a pooled ThreadPoolTaskScheduler thread. Without try/finally, an exception from
         // runCheck() leaves HostManager's previousProfileStack ThreadLocal leaked on that pooled
         // thread, recoverable by a later, unrelated task via a bare HostManager.resetProfile()
