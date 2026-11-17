@@ -3,18 +3,23 @@ package org.joget.apps.app.dao;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import javax.cache.Cache;
 import javax.cache.CacheManager;
 import net.sf.ehcache.Element;
+import org.joget.apps.app.model.AbstractAppVersionedObject;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.PackageDefinition;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.LogUtil;
 import org.hibernate.Hibernate;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -206,6 +211,14 @@ public class AppDefCache {
      * not use while it does; keeping it for the transaction still saves loading it again there.
      * The transaction keeps it until it ends, or until it removes it or reads it with an app
      * definition modified later: a remove on another thread does not reach it.
+     * <p>
+     * A value that may be shared but is put inside a transaction (one of {@link #loadForSharing},
+     * or a DAO's own read) reaches the other threads only once that transaction has committed,
+     * detached from its session: until then the session is still open, and a thread that loaded
+     * the app's lists through it would use it alongside the thread it belongs to. Detached, the
+     * lists load through a session of their own (see AppDefinition). Until the commit the
+     * transaction keeps the value as its own, and nothing is shared if it rolls back.
+     * </p>
      * @param key cache key
      * @param value value to cache
      * @param appDef app definition the value belongs to
@@ -213,11 +226,22 @@ public class AppDefCache {
      */
     void put(String key, Object value, AppDefinition appDef, boolean shared) {
         if (shared) {
-            putShared(key, value, appDef);
+            TransactionValues transaction = isSessionFree(value) ? null : getTransaction(true);
+            if (transaction == null) {
+                putShared(key, value, appDef);
+            } else {
+                transaction.values.put(key, new CacheElement(key, value, appDef.getDateModified().getTime()));
+                transaction.shareOnCommit.add(key);
+                if (transaction.session == null) {
+                    transaction.session = currentSession();
+                }
+            }
         } else {
-            Map<String, CacheElement> transactionValues = getTransactionValues(true);
-            if (transactionValues != null) {
-                transactionValues.put(key, new CacheElement(key, value, appDef.getDateModified().getTime()));
+            TransactionValues transaction = getTransaction(true);
+            if (transaction != null) {
+                transaction.values.put(key, new CacheElement(key, value, appDef.getDateModified().getTime()));
+                // this value is for the transaction only, whatever was put for the key before
+                transaction.shareOnCommit.remove(key);
             }
         }
     }
@@ -315,12 +339,17 @@ public class AppDefCache {
      * @return null if none are kept, or there is no transaction to keep them for
      */
     private Map<String, CacheElement> getTransactionValues(boolean create) {
+        TransactionValues transaction = getTransaction(create);
+        return transaction != null ? transaction.values : null;
+    }
+
+    private TransactionValues getTransaction(boolean create) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             return null;
         }
         for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
             if (synchronization instanceof TransactionValues && ((TransactionValues) synchronization).cache == this) {
-                return ((TransactionValues) synchronization).values;
+                return (TransactionValues) synchronization;
             }
         }
         if (!create) {
@@ -328,15 +357,86 @@ public class AppDefCache {
         }
         TransactionValues transactionValues = new TransactionValues(this);
         TransactionSynchronizationManager.registerSynchronization(transactionValues);
-        return transactionValues.values;
+        return transactionValues;
     }
 
     private static class TransactionValues implements TransactionSynchronization {
         final AppDefCache cache;
         final Map<String, CacheElement> values = new HashMap<>();
+        // keys of values to share once the transaction has committed, see put
+        final Set<String> shareOnCommit = new LinkedHashSet<>();
+        // the session they were loaded in: by the commit it is no longer bound to the thread
+        Session session;
 
         TransactionValues(AppDefCache cache) {
             this.cache = cache;
+        }
+
+        @Override
+        public void afterCommit() {
+            if (shareOnCommit.isEmpty()) {
+                return;
+            }
+            for (String key : shareOnCommit) {
+                CacheElement element = values.get(key);
+                if (element == null) {
+                    // removed, or found stale, by the transaction itself
+                    continue;
+                }
+                detach(session, element.value);
+                cache.cache.put(key, element);
+                LogUtil.debug(AppDefCache.class.getName(), key + " is refreshed.");
+            }
+        }
+    }
+
+    /**
+     * The app session of the current transaction, which the DAOs load through; null if there is
+     * none (no application context, a unit test).
+     */
+    private static Session currentSession() {
+        try {
+            return ((SessionFactory) AppUtil.getApplicationContext().getBean("appSessionFactory")).getCurrentSession();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Detaches a value about to be shared, and the app definition it belongs to, from the
+     * session that loaded it, so that no other thread can reach that session through them.
+     * Covers what the DAOs share: a definition, a package, an app resource, or a map of them.
+     */
+    private static void detach(Session session, Object value) {
+        if (session == null || value == null) {
+            return;
+        }
+        if (value instanceof Map) {
+            for (Object entry : ((Map<?, ?>) value).values()) {
+                detach(session, entry);
+            }
+            return;
+        }
+        Object app = null;
+        if (value instanceof AbstractAppVersionedObject) {
+            app = ((AbstractAppVersionedObject) value).getAppDefinition();
+        } else if (value instanceof PackageDefinition) {
+            app = ((PackageDefinition) value).getAppDefinition();
+        }
+        detachEntity(session, value);
+        if (app != null) {
+            detachEntity(session, app);
+        }
+    }
+
+    private static void detachEntity(Session session, Object entity) {
+        try {
+            if (session.contains(entity)) {
+                session.detach(entity);
+            }
+        } catch (RuntimeException e) {
+            // not an entity, or already gone: nothing of it is held by the session
+            LogUtil.debug(AppDefCache.class.getName(), "Not detached before sharing: " + e);
         }
     }
 

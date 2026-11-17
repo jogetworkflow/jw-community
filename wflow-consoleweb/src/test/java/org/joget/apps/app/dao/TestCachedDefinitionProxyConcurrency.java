@@ -706,6 +706,55 @@ public class TestCachedDefinitionProxyConcurrency {
     }
 
     @Test
+    public void aSharedLoadReachesOtherThreadsOnlyOnceCommittedAndDetached() throws Exception {
+        final AppDefCache cache = (AppDefCache) AppUtil.getApplicationContext().getBean("appFluCache");
+        final String key = DynamicDataSourceManager.getCurrentProfile() + "_" + APP_ID + "_" + appDef.getVersion() + "_VIEW_" + USERVIEW_ID;
+        final Object[] seenInside = new Object[] {"not read"};
+        final Object[] keptInside = new Object[] {"not read"};
+        final Object[] seenAtCommit = new Object[] {"not read"};
+        final Object[] listSessionAtCommit = new Object[] {"not read"};
+        final boolean[] loadingSessionOpenAtCommit = new boolean[1];
+        emptyCaches();
+        cache.loadForSharing(committed -> {
+            userviewDefinitionDao().loadById(USERVIEW_ID, committed);
+            keptInside[0] = cache.getObject(key, committed);
+            seenInside[0] = readOnAnotherThread(cache, key);
+            final org.hibernate.Session loading = ((SessionFactory) AppUtil.getApplicationContext().getBean("appSessionFactory")).getCurrentSession();
+            // registered after the cache's own: runs once the value is shared, before the loading session closes
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    loadingSessionOpenAtCommit[0] = loading.isOpen();
+                    seenAtCommit[0] = readOnAnotherThread(cache, key);
+                    listSessionAtCommit[0] = seenAtCommit[0] instanceof UserviewDefinition ? packageListSession((UserviewDefinition) seenAtCommit[0]) : "no value";
+                }
+            });
+        }, APP_ID, appDef.getVersion());
+        assertNotNull(keptInside[0], "the loading transaction keeps its value until it commits");
+        assertNull(seenInside[0], "another thread must not get the value while the transaction that loaded it runs");
+        assertTrue(loadingSessionOpenAtCommit[0], "the check below must run while the loading session is still open");
+        assertSame(keptInside[0], seenAtCommit[0], "once committed, the value is shared");
+        assertNull(listSessionAtCommit[0], "a shared app's lists must not be attached to the session that loaded them");
+        assertEquals(APP_ID, ((UserviewDefinition) seenAtCommit[0]).getAppDefinition().getPackageDefinition().getId());
+    }
+
+    private static Object packageListSession(UserviewDefinition definition) {
+        try {
+            AppDefinition app = (AppDefinition) Hibernate.unproxy(definition.getAppDefinition());
+            java.lang.reflect.Field field = AppDefinition.class.getDeclaredField("packageDefinitionList");
+            field.setAccessible(true);
+            Object list = field.get(app);
+            if (!(list instanceof AbstractPersistentCollection) || Hibernate.isInitialized(list)) {
+                return "the list must still be lazy for this test to show anything";
+            }
+            return ((AbstractPersistentCollection<?>) list).getSession();
+        } catch (ReflectiveOperationException e) {
+            return e.toString();
+        }
+    }
+
+    @Test
     public void cachedDefinitionArrivesWithItsAppDefinitionLoaded() {
         emptyCaches();
         Object app = userviewDefinitionDao().loadById(USERVIEW_ID, appDef).getAppDefinition();

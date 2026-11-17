@@ -41,10 +41,10 @@ public abstract class AbstractAppVersionedObjectDao<T extends AbstractAppVersion
      * go there at all. The DAOs in this package pass the result to AppDefCache's put with a shared
      * flag, and call AppDefCache's loadForSharing when it is false; both are package-private.
      * <p>
-     * The object and its app definition stay attached to the loading session, which is not closed
-     * when the transaction ends, and other threads load their lazy state through it. That is only
-     * safe once this thread has stopped using the session: when this call runs in a read
-     * transaction of its own, which ends when the call returns. Inside an outer transaction (a form submission, a
+     * Other threads get the object once its transaction has committed, detached from the loading
+     * session together with its app definition (see AppDefCache's put), and load their lazy state
+     * through sessions of their own. That is only safe once this thread has stopped using the
+     * object: when this call runs in a read transaction of its own, which ends when the call returns. Inside an outer transaction (a form submission, a
      * workflow step) the session is used until that transaction ends, so the object is kept for
      * that transaction only, and a copy is loaded for everyone (AppDefCache's loadForSharing). The
      * app definition proxy is initialised here, by the loading thread: threads initialising a
