@@ -35,6 +35,7 @@ import org.joget.apps.form.service.CustomFormDataTableUtil;
 import org.joget.apps.form.service.FormERD;
 import org.joget.apps.form.service.FormService;
 import org.joget.apps.form.service.FormUtil;
+import org.joget.commons.util.ResourceBundleUtil;
 import org.joget.commons.util.SecurityUtil;
 import org.joget.commons.util.SetupManager;
 import org.joget.plugin.base.PluginManager;
@@ -182,8 +183,20 @@ public class FormBuilderWebController {
         }
 
         Form form = (Form) formService.createElementFromJson(json);
+        String tableName = form.getPropertyString("tableName");
+        // reject a changed table name that is not letters, numbers and underscores (an existing
+        // legacy value, or a missing one, is kept as is so the form can still be saved)
+        String storedTableName = formDef.getTableName() != null ? formDef.getTableName() : "";
+        if (!tableName.equals(storedTableName) && !FormUtil.isValidTableName(tableName)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            JSONObject jsonObject = new JSONObject();
+            jsonObject.put("success", false);
+            jsonObject.put("error", ResourceBundleUtil.getMessage("console.form.error.label.tableNameInvalid"));
+            jsonObject.write(writer);
+            return null;
+        }
         formDef.setName(form.getPropertyString("name"));
-        formDef.setTableName(form.getPropertyString("tableName"));
+        formDef.setTableName(tableName);
         formDef.setJson(PropertyUtil.propertiesJsonStoreProcessing(formDef.getJson(), json));
         formDef.setDescription(form.getPropertyString("description"));
 
@@ -201,16 +214,21 @@ public class FormBuilderWebController {
     }
 
     @RequestMapping("/fbuilder/app/(*:appId)/(~:appVersion)/form/(*:formId)/preview/")
-    public String previewForm(ModelMap model, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("formId") String formId, @RequestParam("json") String json) {
+    public String previewForm(ModelMap model, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("formId") String formId, @RequestParam("json") String json) {
         try {
+            // Builder preview renders a form (including script-capable elements) from request-supplied
+            // JSON. CSRFGuard leaves GET unprotected, so require a valid CSRF token (sent by the
+            // builder) and restrict to users authorized to design the app.
+            if (!SecurityUtil.validateCsrfToken(request)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return null;
+            }
             FormUtil.setProcessedFormJson(json);
 
             model.addAttribute("appId", appId);
             model.addAttribute("appVersion", appVersion);
             AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
-            // Builder preview renders a form (including script-capable elements) from request-supplied
-            // JSON. Restrict to users authorized to design the app so untrusted callers cannot run scripts.
             if (appDef == null || !AppUtil.isAppEditableByCurrentUser(appDef)) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 return null;
@@ -239,11 +257,17 @@ public class FormBuilderWebController {
     }
 
     @RequestMapping("/fbuilder/app/(*:appId)/(~:appVersion)/form/(*:formId)/element/preview")
-    public String previewElement(ModelMap model, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("formId") String formId, @RequestParam("json") String json) {
+    public String previewElement(ModelMap model, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("formId") String formId, @RequestParam("json") String json) {
         try {
+            // Builder preview renders an element (including script-capable elements) from request-supplied
+            // JSON. CSRFGuard leaves GET unprotected, so require a valid CSRF token (sent by the builder).
+            if (!SecurityUtil.validateCsrfToken(request)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return null;
+            }
             // set flag in request
             FormUtil.setFormBuilderActive(true);
-        
+
             FormUtil.setProcessedFormJson(json);
 
             model.addAttribute("appId", appId);

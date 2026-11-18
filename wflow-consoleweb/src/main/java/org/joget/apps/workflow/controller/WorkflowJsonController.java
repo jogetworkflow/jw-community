@@ -26,23 +26,25 @@ import org.joget.workflow.model.WorkflowVariable;
 import org.joget.commons.util.PagedList;
 import org.joget.directory.model.service.DirectoryManager;
 import java.util.Enumeration;
-import java.util.StringTokenizer;
+import java.util.Properties;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.apache.http.Header;
-import org.apache.http.HttpResponse;
-import org.apache.http.client.methods.HttpGet;
-import org.apache.http.client.methods.HttpHead;
+import org.apache.http.HttpEntity;
+import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.impl.client.HttpClients;
-import org.apache.http.impl.client.LaxRedirectStrategy;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.UserviewDefinition;
 import org.joget.apps.app.service.AppService;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.app.service.MarketplaceUtil;
+import org.joget.apps.app.web.RequestOriginUtil;
+import org.joget.apps.workflow.security.EnhancedWorkflowUserManager;
 import org.joget.commons.util.ResourceBundleUtil;
+import org.joget.commons.util.SecurityUtil;
+import org.joget.commons.util.TrustedDownloadUtil;
 import org.joget.commons.util.StringUtil;
 import org.joget.commons.util.TimeZoneUtil;
 import org.joget.plugin.base.PluginManager;
@@ -1032,18 +1034,62 @@ public class WorkflowJsonController {
         AppUtil.writeJson(writer, jsonObject, callback);
     }
 
-    @RequestMapping("/json/workflow/testConnection")
-    public void testConnection(Writer writer, @RequestParam(value = "callback", required = false) String callback, @RequestParam("datasource") String datasource, @RequestParam("driver") String driver, @RequestParam("url") String url, @RequestParam("user") String user, @RequestParam("password") String password) throws IOException, JSONException {
-        if (DynamicDataSourceManager.SECURE_VALUE.equals(password)) {
-            password = DynamicDataSourceManager.getProperty(DynamicDataSourceManager.SECURE_FIELD);
+    @RequestMapping(value = "/json/workflow/testConnection", method = RequestMethod.POST)
+    public void testConnection(HttpServletRequest request, HttpServletResponse response, Writer writer, @RequestParam(value = "callback", required = false) String callback, @RequestParam("datasource") String datasource, @RequestParam("driver") String driver, @RequestParam("url") String url, @RequestParam("user") String user, @RequestParam("password") String password) throws IOException, JSONException {
+        // This endpoint loads a caller-supplied JDBC driver and opens a connection to a
+        // caller-supplied URL/user, optionally with the stored platform database password. Restrict
+        // it to a real system administrator (not the per-request app-designer ROLE_ADMIN elevation)
+        // over an authenticated, CSRF-protected POST.
+        if (!isCurrentUserSystemAdmin() || !SecurityUtil.validateCsrfToken(request)) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
         }
-        
+
+        if (DynamicDataSourceManager.SECURE_VALUE.equals(password)) {
+            // Only substitute the stored platform password for the masked placeholder when the
+            // caller's driver, URL and user all match the saved datasource profile, read from a
+            // single snapshot. Otherwise the masked value must never cause the stored password to
+            // be sent to a caller-chosen destination.
+            Properties profile = DynamicDataSourceManager.getProperties();
+            if (matchesSavedProfile(driver, url, user, profile)) {
+                password = profile.getProperty(DynamicDataSourceManager.SECURE_FIELD);
+            } else {
+                JSONObject jsonObject = new JSONObject();
+                jsonObject.accumulate("datasource", datasource);
+                jsonObject.accumulate("success", false);
+                AppUtil.writeJson(writer, jsonObject, callback);
+                return;
+            }
+        }
+
         boolean success = DynamicDataSourceManager.testConnection(driver, url, user, password);
 
         JSONObject jsonObject = new JSONObject();
         jsonObject.accumulate("datasource", datasource);
         jsonObject.accumulate("success", success);
         AppUtil.writeJson(writer, jsonObject, callback);
+    }
+
+    /**
+     * True only when the logged-in user is a real system administrator (actual directory roles, not
+     * the per-request app-designer elevation). Delegates to
+     * {@link EnhancedWorkflowUserManager#isRealSystemAdmin}; kept as an instance method so tests can
+     * override it.
+     */
+    protected boolean isCurrentUserSystemAdmin() {
+        return EnhancedWorkflowUserManager.isRealSystemAdmin(workflowUserManager, directoryManager);
+    }
+
+    /**
+     * True only when the caller-supplied driver, URL and user all equal the saved datasource
+     * profile's values - the precondition for substituting the stored platform password for the
+     * masked placeholder.
+     */
+    protected static boolean matchesSavedProfile(String driver, String url, String user, Properties profile) {
+        return profile != null
+                && driver != null && driver.equals(profile.getProperty("workflowDriver"))
+                && url != null && url.equals(profile.getProperty("workflowUrl"))
+                && user != null && user.equals(profile.getProperty("workflowUser"));
     }
     
     @RequestMapping(value = "/json/monitoring/activity/reassign", method = RequestMethod.POST)
@@ -1163,26 +1209,44 @@ public class WorkflowJsonController {
     }
 
     @RequestMapping(value = "/json/apps/install", method = RequestMethod.POST)
-    public void installMarketplaceApp(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam(value = "callback", required = false) String callback, @RequestParam("url") final String url) throws IOException, JSONException {
+    public void installMarketplaceApp(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam(value = "callback", required = false) String callback, @RequestParam("url") String url) throws IOException, JSONException {
         JSONObject jsonObject = new JSONObject();
-        
-        // validate trusted URL
+
+        // installing a plugin or app is state-changing and "/web/json/*" is excluded from CSRFGuard,
+        // so require the token that ConnectionManager.post sends with every console call, or a
+        // same-origin POST: plugins install with a bare same-origin $.post that carries no token,
+        // and a cross-site page cannot forge its Origin or Referer
+        if (!SecurityUtil.validateCsrfToken(request) && !RequestOriginUtil.isSameOriginRequest(request)) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
+
+        // validate trusted URL; the trimmed value is the one validated and fetched
+        url = url.trim();
         boolean trusted = validateTrustedUrl(url);
         if (!trusted) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Untrusted URL");
             return;
         }
-        
-        // get URL InputStream
-        HttpClientBuilder builder = HttpClients.custom().setRedirectStrategy(new LaxRedirectStrategy());
+
+        // get URL InputStream. Redirects are followed manually: every hop is re-validated against the
+        // trusted hosts before it is requested, so a trusted host cannot hand the fetch to an
+        // arbitrary host.
+        HttpClientBuilder builder = HttpClients.custom().disableRedirectHandling();
         CloseableHttpClient client = builder.build();
         InputStream in = null;
+        CloseableHttpResponse httpResponse = null;
         try {
-            HttpGet get = new HttpGet(url);
-            HttpResponse httpResponse = client.execute(get);
-            in = httpResponse.getEntity().getContent();
+            try {
+                httpResponse = TrustedDownloadUtil.execute(client, "GET", url, getTrustedUrls(), null);
+            } catch (TrustedDownloadUtil.UntrustedRedirectException e) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Untrusted URL");
+                return;
+            }
+            HttpEntity entity = httpResponse.getEntity();
+            in = (entity != null) ? entity.getContent() : null;
 
-            if (httpResponse.getStatusLine().getStatusCode() == HttpServletResponse.SC_OK) {
+            if (in != null && httpResponse.getStatusLine().getStatusCode() == HttpServletResponse.SC_OK) {
                 String filename = "";
                 //get all headers
                 Header[] headers = httpResponse.getAllHeaders();
@@ -1220,6 +1284,12 @@ public class WorkflowJsonController {
             try {
                 if (in != null) { // Check if 'in' is not null before closing
                     in.close();
+                }
+            } catch(IOException e) {
+            }
+            try {
+                if (httpResponse != null) {
+                    httpResponse.close();
                 }
             } catch(IOException e) {
             }
@@ -1268,74 +1338,50 @@ public class WorkflowJsonController {
     
     @RequestMapping(value = "/json/apps/verify", method = RequestMethod.HEAD)
     public void verifyUrl(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam("url") String url) throws IOException {
+        url = url.trim();
         boolean trusted = validateTrustedUrl(url);
         if (!trusted) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Untrusted URL");
             return;
         }
         
-        CloseableHttpClient client = HttpClients.custom().setRedirectStrategy(new LaxRedirectStrategy()).build();
-        try {
-            HttpHead head = new HttpHead(url);
-            HttpResponse httpResponse = client.execute(head);
+        // Redirects are followed manually and every hop is re-validated against the trusted hosts,
+        // so a trusted host cannot hand the fetch to an arbitrary host.
+        CloseableHttpClient client = HttpClients.custom().disableRedirectHandling().build();
+        try (CloseableHttpResponse httpResponse = TrustedDownloadUtil.execute(client, "HEAD", url, getTrustedUrls(), null)) {
             response.setStatus(httpResponse.getStatusLine().getStatusCode());
+        } catch (TrustedDownloadUtil.UntrustedRedirectException e) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Untrusted URL");
         } finally {
             client.close();
         }
     }
 
     /**
-     * Extracts the {@code filename=} value from a {@code Content-Disposition} header, replacing a
-     * naive {@code indexOf(..) + 9} substring that had two real bugs. (1) It crashed with {@code
-     * StringIndexOutOfBoundsException} whenever the header had no {@code filename=} token at all
-     * (e.g. {@code "inline"}) -- {@code indexOf} returns -1, and {@code substring(-1 + 9)} on a
-     * shorter string throws. (2) It never stripped surrounding quotes or trailing parameters, so a
-     * standard {@code Content-Disposition: attachment; filename="plugin.jar"} response (RFC
-     * 6266's own quoted form) produced {@code "\"plugin.jar\""} -- which never satisfies {@code
-     * filename.endsWith(".jar")} below, silently routing what should have been a plugin install
-     * into the app-import branch instead, where it would fail as an invalid app package.
-     *
-     * <p>The extracted filename still passes through {@code PluginManager.upload(..)}'s own
-     * {@code SecurityUtil.normalizedFileName(..)} call and its containment check unmodified by this
-     * method -- this only fixes what value reaches that point, not the security boundary itself,
-     * which upload(..) already enforces uniformly for every caller.
+     * Extracts the {@code filename=} value from a {@code Content-Disposition} header, stripping
+     * surrounding quotes and trailing parameters; see
+     * {@link TrustedDownloadUtil#extractContentDispositionFilename(String)}.
      */
     protected static String extractContentDispositionFilename(String headerValue) {
-        if (headerValue == null) {
-            return "";
-        }
-        int idx = headerValue.indexOf("filename=");
-        if (idx < 0) {
-            return "";
-        }
-        String value = headerValue.substring(idx + "filename=".length()).trim();
-        if (value.startsWith("\"")) {
-            int closingQuote = value.indexOf('"', 1);
-            value = (closingQuote >= 0) ? value.substring(1, closingQuote) : value.substring(1);
-        } else {
-            int semicolon = value.indexOf(';');
-            if (semicolon >= 0) {
-                value = value.substring(0, semicolon);
-            }
-        }
-        return value.trim();
+        return TrustedDownloadUtil.extractContentDispositionFilename(headerValue);
     }
 
+    /**
+     * Validates a caller-supplied URL against the configured trusted marketplace hosts
+     * ({@code appCenter.link.marketplace.trusted}). The check is a strict per-URI host/scheme/port
+     * match via {@link SecurityUtil#isTrustedDownloadUrl(String, String)}, not a string prefix, so
+     * a suffix host ({@code marketplace.joget.org.evil.example}), an {@code @userinfo} authority
+     * ({@code marketplace.joget.org@evil.example}) or an added port no longer passes.
+     */
     protected boolean validateTrustedUrl(String url) {
-        boolean trusted = false;
-        String trustedUrlsKey = "appCenter.link.marketplace.trusted";
-        String trustedUrls = ResourceBundleUtil.getMessage(trustedUrlsKey);
-        if (trustedUrls != null && !trustedUrls.isEmpty()) {
-            StringTokenizer st = new StringTokenizer(trustedUrls, ",");
-            while (st.hasMoreTokens()) {
-                String trustedUrl = st.nextToken().trim();
-                if (url.startsWith(trustedUrl)) {
-                    trusted = true;
-                    break;
-                }
-            }
-        }
-        return trusted;
+        return SecurityUtil.isTrustedDownloadUrl(url, getTrustedUrls());
+    }
+
+    /**
+     * The configured trusted marketplace base URLs ({@code appCenter.link.marketplace.trusted}).
+     */
+    protected String getTrustedUrls() {
+        return ResourceBundleUtil.getMessage("appCenter.link.marketplace.trusted");
     }
 
     @RequestMapping("/json/monitoring/activity/previous/(*:activityId)")

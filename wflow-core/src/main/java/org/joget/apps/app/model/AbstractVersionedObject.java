@@ -97,7 +97,16 @@ public class AbstractVersionedObject implements Serializable {
     public String getName() {
          //StringUtil.stripAllHtmlTag will remove all html and escape the string
          //StringUtil.unescapeString will unesacpe the string again, so that char like & won't appear wrongly as &amp;
-        return StringUtil.unescapeString(StringUtil.stripAllHtmlTag(name), StringUtil.TYPE_HTML, null);
+         //repeat until stable, so entity-encoded markup (e.g. &lt;img ...&gt;) cannot come back as a live tag
+        String result = name;
+        for (int i = 0; i < 10; i++) {
+            String next = StringUtil.unescapeString(StringUtil.stripAllHtmlTag(result), StringUtil.TYPE_HTML, null);
+            if (next == null || next.equals(result)) {
+                return next;
+            }
+            result = next;
+        }
+        return StringUtil.stripAllHtmlTag(result);
     }
 
     public void setName(String name) {

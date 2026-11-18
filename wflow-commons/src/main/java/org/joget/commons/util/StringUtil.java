@@ -35,6 +35,7 @@ import org.jsoup.nodes.Document.OutputSettings;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.CookieStore;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.conn.ssl.NoopHostnameVerifier;
 import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
@@ -43,9 +44,9 @@ import org.apache.http.impl.client.BasicCookieStore;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.impl.client.HttpClients;
-import org.apache.http.impl.client.LaxRedirectStrategy;
 import org.apache.http.impl.cookie.BasicClientCookie;
 import org.apache.http.ssl.SSLContextBuilder;
+import org.apache.http.util.EntityUtils;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Entities.EscapeMode;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -536,109 +537,368 @@ public class StringUtil {
         return !u.contains("no_backslash_escapes");
     }
 
-    public static String imageToBase64(String content) {
-        HttpServletRequest request = null;
-        try {
-            request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
-        } catch (Exception e) {}
-        
-        if (request != null) {
-            Set<String> urls = new HashSet<String>();
-            
-            //find all image src
-            if (content.contains("<img")) {
-                Pattern pattern = Pattern.compile("<img[^>]*>");
-                Matcher matcher = pattern.matcher(content);
-                while (matcher.find()) {
-                    String imgString = matcher.group(0);
+    /** Loopback host used as the fixed, non-client-controlled authority for img2base64 fetches. */
+    protected static final String LOCALHOST_LOOPBACK = "127.0.0.1";
 
-                    //get the src
-                    Pattern patternSrc = Pattern.compile("src=\"([^\\\"]*)\"");
-                    Matcher matcherSrc = patternSrc.matcher(imgString);
-                    if (matcherSrc.find()) {
-                        urls.add(matcherSrc.group(1));
+    /**
+     * Optional system property naming the base URL ("scheme://host:port") img2base64 uses to reach
+     * this server, for deployments where the request's local port is not a plain HTTP or HTTPS
+     * connector (eg. an AJP connector behind Apache httpd). When unset, the image is fetched from
+     * 127.0.0.1 on the request's local port, first over http and then over https. When neither
+     * works (eg. AJP) the image is left as a URL.
+     */
+    public static final String IMG2BASE64_LOCAL_URL_PROPERTY = "wflow.img2base64.localUrl";
+
+    /** Largest local image (bytes) img2base64 inlines; larger responses are left as a URL. */
+    protected static final int IMG2BASE64_MAX_BYTES = 5 * 1024 * 1024;
+
+    private static final Pattern IMG2BASE64_CONTENT_TYPE = Pattern.compile("^image/[A-Za-z0-9.+-]+$");
+    private static final Pattern IMG2BASE64_HOST_HEADER = Pattern.compile("^[A-Za-z0-9._\\-]+(:[0-9]{1,5})?$|^\\[[0-9A-Fa-f:.]+\\](:[0-9]{1,5})?$");
+
+    /**
+     * Build the URL that {@link #imageToBase64(String)} fetches for an {@code <img>} src, pinned to
+     * the loopback interface and the connector's own local port so the client-controlled Host
+     * header can never steer the fetch off-origin.
+     *
+     * The src is eligible only when it is a clean, path-absolute path inside this webapp: it must
+     * equal the context path or start with the context path followed by "/" (for the ROOT context,
+     * any path starting with "/"), and must not contain "..", a backslash, ";" (path parameters),
+     * an encoded dot/slash/backslash/semicolon/percent, "//" or a scheme. Returns {@code null} for
+     * any ineligible src, in which case no request is made and the image is left untouched.
+     *
+     * @param scheme      http or https, used only to reach the local connector
+     * @param localPort   the connector's local port (request.getLocalPort()), never the Host port
+     * @param contextPath the webapp context path (empty for a ROOT deployment)
+     * @param src         the raw {@code src} attribute value from the content
+     */
+    protected static String buildLocalImageFetchUrl(String scheme, int localPort, String contextPath, String src) {
+        return buildLocalImageFetchUrl(scheme, LOCALHOST_LOOPBACK, localPort, contextPath, src);
+    }
+
+    /**
+     * As {@link #buildLocalImageFetchUrl(String, int, String, String)}, with an explicit host for
+     * the configured local base URL. The host is never taken from the request.
+     */
+    protected static String buildLocalImageFetchUrl(String scheme, String host, int port, String contextPath, String src) {
+        if (!isEligibleLocalImagePath(contextPath, src) || scheme == null || host == null) {
+            return null;
+        }
+        try {
+            // src becomes the path component, so any ":" inside it is encoded and cannot introduce
+            // an authority.
+            URI srcUri = new URI(scheme, null, host, port, src, null, null);
+            return srcUri.toASCIIString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * True when src is a clean path inside the webapp at contextPath. See
+     * {@link #buildLocalImageFetchUrl(String, int, String, String)}.
+     */
+    protected static boolean isEligibleLocalImagePath(String contextPath, String src) {
+        if (src == null || src.isEmpty() || contextPath == null) {
+            return false;
+        }
+        if (!src.startsWith("/") || src.contains("://")) {
+            return false;
+        }
+        // Context-path boundary: "/jwevil/x" or "/jw-other/x" must not match context "/jw".
+        if (!contextPath.isEmpty() && !src.equals(contextPath) && !src.startsWith(contextPath + "/")) {
+            return false;
+        }
+        String rest = src.substring(contextPath.length());
+        // "//" anywhere after the context (including a protocol-relative "//host" for the ROOT
+        // context), dot segments, backslashes and path parameters could all be normalised by the
+        // server into a different webapp or resource than the prefix check above admitted.
+        if (rest.contains("//") || src.contains("\\") || src.contains(";")) {
+            return false;
+        }
+        // only a whole "." or ".." segment is a dot segment; a file name such as "scan..v2.png" is
+        // not. The whole src is checked: the fetch sends all of it, including any "?" or "#", as
+        // the path. A segment is also cut at "?" or "#", so "..?x" is refused too.
+        for (String segment : src.split("/", -1)) {
+            for (int i = 0; i < segment.length(); i++) {
+                char c = segment.charAt(i);
+                if (c == '?' || c == '#') {
+                    segment = segment.substring(0, i);
+                    break;
+                }
+            }
+            if (".".equals(segment) || "..".equals(segment)) {
+                return false;
+            }
+        }
+        String lower = src.toLowerCase();
+        if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") || lower.contains("%3b") || lower.contains("%25")) {
+            return false;
+        }
+        for (int i = 0; i < src.length(); i++) {
+            if (Character.isISOControl(src.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The base URLs ("scheme://host:port") to try, in order, for the local fetch. A configured
+     * {@link #IMG2BASE64_LOCAL_URL_PROPERTY} is used on its own; otherwise loopback on the local
+     * port over http, then https (a TLS-terminating proxy can make the request scheme https while
+     * the connector is http, and vice versa).
+     */
+    protected static List<String[]> getLocalImageFetchTargets(String configuredLocalUrl, int localPort) {
+        List<String[]> targets = new ArrayList<String[]>();
+        if (configuredLocalUrl != null && !configuredLocalUrl.trim().isEmpty()) {
+            try {
+                URI u = new URI(configuredLocalUrl.trim());
+                String scheme = u.getScheme() != null ? u.getScheme().toLowerCase() : null;
+                if (("http".equals(scheme) || "https".equals(scheme)) && u.getHost() != null) {
+                    int port = u.getPort() > 0 ? u.getPort() : ("https".equals(scheme) ? 443 : 80);
+                    targets.add(new String[]{scheme, u.getHost(), Integer.toString(port)});
+                    return targets;
+                }
+            } catch (Exception e) {
+                // fall through to the loopback defaults
+            }
+            LogUtil.warn(StringUtil.class.getName(), "Ignoring invalid " + IMG2BASE64_LOCAL_URL_PROPERTY + ": " + configuredLocalUrl);
+        }
+        if (localPort > 0) {
+            targets.add(new String[]{"http", LOCALHOST_LOOPBACK, Integer.toString(localPort)});
+            targets.add(new String[]{"https", LOCALHOST_LOOPBACK, Integer.toString(localPort)});
+        }
+        return targets;
+    }
+
+    /**
+     * The Host header to send with the local fetch: the original request's server name (and port
+     * when not the scheme default), so Host-based tenant/profile resolution resolves the same tenant
+     * as the original request. Returns null when the value is not a plain host[:port], in which case
+     * the client's default (the loopback target) is used.
+     */
+    protected static String buildLocalImageHostHeader(String serverName, int serverPort, String scheme) {
+        if (serverName == null || serverName.isEmpty()) {
+            return null;
+        }
+        String host = serverName;
+        if (host.indexOf(':') >= 0 && !host.startsWith("[")) {
+            host = "[" + host + "]";
+        }
+        boolean defaultPort = serverPort <= 0
+                || ("http".equalsIgnoreCase(scheme) && serverPort == 80)
+                || ("https".equalsIgnoreCase(scheme) && serverPort == 443);
+        if (!defaultPort) {
+            host += ":" + serverPort;
+        }
+        return IMG2BASE64_HOST_HEADER.matcher(host).matches() ? host : null;
+    }
+
+    /**
+     * Convert a local response into a data URI, or return null to leave the image as a URL. Only an
+     * HTTP 200 response with an image/* content type and a body of at most maxBytes is inlined, so
+     * a non-image resource reachable with the caller's session (eg. a JSON API or an admin page)
+     * is never copied into the rendered content.
+     */
+    protected static String toInlineImageDataUri(int statusCode, String contentType, long contentLength, InputStream body, int maxBytes) throws java.io.IOException {
+        if (statusCode != 200 || contentType == null || body == null) {
+            return null;
+        }
+        String mime = contentType;
+        int semi = mime.indexOf(';');
+        if (semi >= 0) {
+            mime = mime.substring(0, semi);
+        }
+        mime = mime.trim().toLowerCase();
+        if (!IMG2BASE64_CONTENT_TYPE.matcher(mime).matches()) {
+            return null;
+        }
+        if (contentLength > maxBytes) {
+            return null;
+        }
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        long total = 0;
+        int n;
+        while ((n = body.read(buf)) != -1) {
+            total += n;
+            if (total > maxBytes) {
+                return null;
+            }
+            bos.write(buf, 0, n);
+        }
+        return "data:" + mime + ";base64," + Base64.encodeBase64String(bos.toByteArray());
+    }
+
+    /**
+     * Fetch one local image and return it as a data URI, or null to leave it as a URL. Tries each
+     * target in turn; a target that fails with an I/O error or answers 400 (eg. plain http sent to
+     * a TLS connector) moves on to the next one. Any other response is final.
+     */
+    protected static String fetchLocalImageAsDataUri(List<String[]> targets, String contextPath, String src, String hostHeader, String jsessionId) {
+        if (hostHeader == null) {
+            // without the viewer's host the loopback request would resolve the default profile/tenant
+            // (and carry the viewer's session cookie there), so leave the image as a URL
+            return null;
+        }
+        for (String[] target : targets) {
+            String fetchUrl = buildLocalImageFetchUrl(target[0], target[1], Integer.parseInt(target[2]), contextPath, src);
+            if (fetchUrl == null) {
+                return null;
+            }
+            CloseableHttpClient httpClient = null;
+            try {
+                HttpClientBuilder httpClientBuilder = HttpClients.custom();
+                // Do not follow redirects: the image is expected to be served directly by this
+                // server. Following redirects would let a redirecting local resource bounce the
+                // fetch (and the forwarded cookie) to another host.
+                httpClientBuilder.disableRedirectHandling();
+                httpClientBuilder.setDefaultRequestConfig(RequestConfig.custom()
+                        .setRedirectsEnabled(false)
+                        .setConnectTimeout(5000)
+                        .setConnectionRequestTimeout(5000)
+                        .setSocketTimeout(30000)
+                        .build());
+
+                // Forward the caller's session so images that need authentication (eg. form file
+                // downloads) still resolve. The target is never derived from the request.
+                if (jsessionId != null) {
+                    CookieStore cookieStore = new BasicCookieStore();
+                    BasicClientCookie cookie = new BasicClientCookie("JSESSIONID", jsessionId);
+                    cookie.setPath(contextPath.isEmpty() ? "/" : contextPath);
+                    cookie.setDomain(target[1]);
+                    cookieStore.addCookie(cookie);
+                    httpClientBuilder.setDefaultCookieStore(cookieStore);
+                }
+
+                if ("https".equals(target[0]) && isLoopbackHost(target[1])) {
+                    // Loopback only: the certificate will not match 127.0.0.1, so hostname
+                    // verification is relaxed. This must never apply to a non-loopback target.
+                    SSLContextBuilder builder = new SSLContextBuilder();
+                    builder.loadTrustMaterial(null, new TrustSelfSignedStrategy());
+                    httpClientBuilder.setSSLSocketFactory(new SSLConnectionSocketFactory(builder.build(), NoopHostnameVerifier.INSTANCE));
+                }
+
+                httpClient = httpClientBuilder.build();
+                HttpGet get = new HttpGet(fetchUrl);
+                // The TCP connection stays on the target above; the Host header only tells this
+                // server which virtual host / tenant the original request was for.
+                if (hostHeader != null) {
+                    get.setHeader("Host", hostHeader);
+                }
+
+                HttpResponse response = httpClient.execute(get);
+                int status = response.getStatusLine().getStatusCode();
+                HttpEntity entity = response.getEntity();
+                if (status == 400) {
+                    EntityUtils.consumeQuietly(entity);
+                    continue;
+                }
+                if (entity == null) {
+                    return null;
+                }
+                InputStream is = entity.getContent();
+                try {
+                    String contentType = entity.getContentType() != null ? entity.getContentType().getValue() : null;
+                    return toInlineImageDataUri(status, contentType, entity.getContentLength(), is, IMG2BASE64_MAX_BYTES);
+                } finally {
+                    try {
+                        is.close();
+                    } catch (Exception ex) {
+                        // ignore
                     }
                 }
-            } 
-
-            //convert each image src to base64
-            for (String orgSrc : urls) {
-                String src = orgSrc;
-                if (!src.isEmpty() && src.startsWith(request.getContextPath())) {
-                    CloseableHttpClient httpClient = null;
-                    ByteArrayOutputStream bos = null;
-                    InputStream is = null;
-                    try {
-                        //Construct URI to escape chars
-                        URI srcUri = new URI(request.getScheme(),  null, request.getServerName(), request.getServerPort(), src, null, null);
-                    
-                        // Get the properly escaped URLˆ
-                        src = srcUri.toASCIIString();
-                    
-                        HttpClientBuilder httpClientBuilder = HttpClients.custom();
-                        httpClientBuilder.setRedirectStrategy(new LaxRedirectStrategy());
-                        HttpGet get = new HttpGet(src);
-
-                        CookieStore cookieStore = new BasicCookieStore(); 
-                        Cookie[] cookies = request.getCookies();
-                        for (Cookie c : cookies) {
-                            if (c.getName().equalsIgnoreCase("JSESSIONID")) {
-                                BasicClientCookie cookie = new BasicClientCookie("JSESSIONID", c.getValue());
-                                cookie.setPath(request.getContextPath());
-                                cookie.setDomain(request.getServerName());
-                                cookieStore.addCookie(cookie); 
-                            }
-                        }
-
-                        httpClientBuilder.setDefaultCookieStore(cookieStore);
-
-                        if ("https".equals(request.getScheme())) {
-                            SSLContextBuilder builder = new SSLContextBuilder();
-                            builder.loadTrustMaterial(null, new TrustSelfSignedStrategy());
-                            SSLConnectionSocketFactory sslsf = new SSLConnectionSocketFactory(builder.build(), NoopHostnameVerifier.INSTANCE);
-                            httpClientBuilder.setSSLSocketFactory(sslsf);
-                        }
-
-                        // execute request
-                        httpClient = httpClientBuilder.build();
-
-                        HttpResponse response = httpClient.execute(get);
-                        HttpEntity entity = response.getEntity();
-                        if (entity != null && entity.getContentType() != null) {
-                            is = entity.getContent();
-                            byte[] bytes = IOUtils.toByteArray(is);
-                            String imageStr = "data:"+entity.getContentType().getValue()+";base64," + Base64.encodeBase64String(bytes);
-                            content = content.replaceAll(StringUtil.escapeRegex(orgSrc), StringUtil.escapeRegex(imageStr));
-                        }
-                    } catch (Exception e) {
-                        LogUtil.error(StringUtil.class.getName(), e, "");
-                    } finally {
-                        try {
-                            if (bos != null) {
-                                bos.close();
-                            }
-                        } catch (Exception ex) {
-                            LogUtil.error(StringUtil.class.getName(), ex, "");
-                        }
-                        try {
-                            if (is != null) {
-                                is.close();
-                            }
-                        } catch (Exception ex) {
-                            LogUtil.error(StringUtil.class.getName(), ex, "");
-                        }
-                        try {
-                            if (httpClient != null) {
-                                httpClient.close();
-                            }
-                        } catch (Exception ex) {
-                            LogUtil.error(StringUtil.class.getName(), ex, "");
-                        }
+            } catch (java.net.ConnectException e) {
+                // nothing is listening on this port; another scheme on the same port will not help
+                LogUtil.debug(StringUtil.class.getName(), "img2base64: unable to connect to " + fetchUrl + ": " + e.getMessage());
+                return null;
+            } catch (Exception e) {
+                LogUtil.debug(StringUtil.class.getName(), "img2base64: unable to fetch " + fetchUrl + ": " + e.getMessage());
+            } finally {
+                try {
+                    if (httpClient != null) {
+                        httpClient.close();
                     }
+                } catch (Exception ex) {
+                    LogUtil.error(StringUtil.class.getName(), ex, "");
                 }
             }
         }
-        
+        return null;
+    }
+
+    private static boolean isLoopbackHost(String host) {
+        return LOCALHOST_LOOPBACK.equals(host) || "localhost".equalsIgnoreCase(host) || "[::1]".equals(host) || "::1".equals(host);
+    }
+
+    public static String imageToBase64(String content) {
+        if (content == null || !content.contains("<img")) {
+            return content;
+        }
+        try {
+            HttpServletRequest request = null;
+            try {
+                request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+            } catch (Exception e) {
+                // no current request
+            }
+            if (request == null) {
+                return content;
+            }
+
+            // Read everything needed from the request up front, inside this try, so a recycled or
+            // unusable request leaves the content untouched instead of breaking rendering.
+            String contextPath = request.getContextPath();
+            int localPort = request.getLocalPort();
+            String hostHeader = buildLocalImageHostHeader(request.getServerName(), request.getServerPort(), request.getScheme());
+            String jsessionId = null;
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (Cookie c : cookies) {
+                    if (c != null && "JSESSIONID".equalsIgnoreCase(c.getName())) {
+                        jsessionId = c.getValue();
+                        break;
+                    }
+                }
+            }
+            if (contextPath == null) {
+                return content;
+            }
+            List<String[]> targets = getLocalImageFetchTargets(System.getProperty(IMG2BASE64_LOCAL_URL_PROPERTY), localPort);
+            if (targets.isEmpty()) {
+                return content;
+            }
+
+            //find all image src
+            Set<String> urls = new HashSet<String>();
+            Pattern pattern = Pattern.compile("<img[^>]*>");
+            Matcher matcher = pattern.matcher(content);
+            while (matcher.find()) {
+                String imgString = matcher.group(0);
+                Pattern patternSrc = Pattern.compile("src=\"([^\\\"]*)\"");
+                Matcher matcherSrc = patternSrc.matcher(imgString);
+                if (matcherSrc.find()) {
+                    urls.add(matcherSrc.group(1));
+                }
+            }
+
+            //convert each eligible image src to base64. The fetch always goes to this server
+            //(loopback on the connector's own local port, or the configured local URL) - never to
+            //request.getServerName()/getServerPort(), which come from the client-controlled Host
+            //header - and only an image response is inlined.
+            for (String orgSrc : urls) {
+                if (!isEligibleLocalImagePath(contextPath, orgSrc)) {
+                    continue;
+                }
+                String imageStr = fetchLocalImageAsDataUri(targets, contextPath, orgSrc, hostHeader, jsessionId);
+                if (imageStr != null) {
+                    content = content.replaceAll(StringUtil.escapeRegex(orgSrc), StringUtil.escapeRegex(imageStr));
+                }
+            }
+        } catch (Exception e) {
+            LogUtil.error(StringUtil.class.getName(), e, "");
+        }
+
         return content;
     }
 

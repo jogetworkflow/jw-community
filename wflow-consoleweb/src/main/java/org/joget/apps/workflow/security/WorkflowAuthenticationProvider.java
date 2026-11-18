@@ -83,7 +83,7 @@ public class WorkflowAuthenticationProvider implements AuthenticationProvider, M
         workflowHelper.addAuditTrail(this.getClass().getName(), "authenticate", "Authentication for user " + username + " ("+ip+") : " + true, new Class[]{String.class}, new Object[]{username}, true);
 
         // get authorities
-        Collection<Role> roles = directoryManager.getUserRoles(username);
+        Collection<Role> roles = WorkflowUserDetails.getSessionUserRoles(directoryManager, username);
         List<GrantedAuthority> gaList = new ArrayList<GrantedAuthority>();
         if (roles != null && !roles.isEmpty()) {
             for (Role role : roles) {

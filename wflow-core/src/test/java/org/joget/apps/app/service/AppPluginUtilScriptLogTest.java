@@ -1,0 +1,148 @@
+package org.joget.apps.app.service;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * BeanShell scripts reach AppPluginUtil.executeScript after hash variables (with decryption) were
+ * processed, so the script text can hold decrypted secrets. The debug log must not contain it.
+ */
+public class AppPluginUtilScriptLogTest {
+
+    private static final String SECRET = "dummy-secret-01";
+    static final List<String> MESSAGES = new ArrayList<>();
+
+    /** Log implementation returned to LogUtil by the stubbed LogFactory. */
+    public static class CapturingLog implements Log {
+        public CapturingLog(String name) {
+        }
+        private void add(Object m) {
+            synchronized (MESSAGES) {
+                MESSAGES.add(String.valueOf(m));
+            }
+        }
+        /** Records the throwable as an appender would print it (toString and stack trace). */
+        private void add(Object m, Throwable t) {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            if (t != null) {
+                t.printStackTrace(new java.io.PrintWriter(sw));
+            }
+            add(m + " " + sw);
+        }
+        public void debug(Object m) { add(m); }
+        public void debug(Object m, Throwable t) { add(m, t); }
+        public void error(Object m) { add(m); }
+        public void error(Object m, Throwable t) { add(m, t); }
+        public void fatal(Object m) { add(m); }
+        public void fatal(Object m, Throwable t) { add(m, t); }
+        public void info(Object m) { add(m); }
+        public void info(Object m, Throwable t) { add(m, t); }
+        public void trace(Object m) { add(m); }
+        public void trace(Object m, Throwable t) { add(m, t); }
+        public void warn(Object m) { add(m); }
+        public void warn(Object m, Throwable t) { add(m, t); }
+        public boolean isDebugEnabled() { return true; }
+        public boolean isErrorEnabled() { return true; }
+        public boolean isFatalEnabled() { return true; }
+        public boolean isInfoEnabled() { return true; }
+        public boolean isTraceEnabled() { return true; }
+        public boolean isWarnEnabled() { return true; }
+    }
+
+    private MockedStatic<LogFactory> logFactory;
+
+    @Before
+    public void capture() {
+        MESSAGES.clear();
+        logFactory = Mockito.mockStatic(LogFactory.class, Mockito.CALLS_REAL_METHODS);
+        logFactory.when(() -> LogFactory.getLog(Mockito.anyString())).thenReturn(new CapturingLog("capture"));
+    }
+
+    @After
+    public void restore() {
+        logFactory.close();
+    }
+
+    @Test
+    public void scriptTextNotLogged() {
+        String script = "String k = \"" + SECRET + "\"; return \"len=\" + k.length();";
+        Object result = AppPluginUtil.executeScript(script, new HashMap(), true);
+
+        // the script still runs
+        assertEquals("len=15", result);
+        boolean executingLogged = false;
+        for (String m : MESSAGES) {
+            assertFalse("secret logged: " + m, m.contains(SECRET));
+            executingLogged |= m.contains("Executing script");
+        }
+        assertTrue("debug line still emitted: " + MESSAGES, executingLogged);
+    }
+
+    private void assertErrorLoggedWithoutScript(String script, String expectedClass) {
+        assertErrorLoggedWithoutScript(script, expectedClass, null);
+    }
+
+    /** expectedDetail, when given, is diagnostic message text that must still reach the log. */
+    private void assertErrorLoggedWithoutScript(String script, String expectedClass, String expectedDetail) {
+        MESSAGES.clear();
+        try {
+            AppPluginUtil.executeScript(script, new HashMap(), true);
+            org.junit.Assert.fail("expected the script to fail");
+        } catch (RuntimeException expected) {
+            assertEquals("Error executing script", expected.getMessage());
+        }
+        boolean lineLogged = false;
+        for (String m : MESSAGES) {
+            assertFalse("script text logged: " + m, m.contains(SECRET));
+            assertFalse("script source quoted in log: " + m, m.contains("``String"));
+            assertFalse("stack trace logged: " + m, m.contains("\tat "));
+            lineLogged |= m.contains("line number: 1") && m.contains(expectedClass)
+                    && (expectedDetail == null || m.contains(expectedDetail));
+        }
+        assertTrue("error line and class still logged: " + MESSAGES, lineLogged);
+    }
+
+    @Test
+    public void runtimeErrorDoesNotLogScript() {
+        assertErrorLoggedWithoutScript("String k = \"" + SECRET + "\"; k.noSuchMethodProbe();", "bsh.EvalError", "noSuchMethodProbe");
+    }
+
+    @Test
+    public void targetErrorDoesNotLogScript() {
+        assertErrorLoggedWithoutScript("String k = \"" + SECRET + "\"; Integer.parseInt(k);", "java.lang.NumberFormatException", "For input string");
+    }
+
+    @Test
+    public void syntaxErrorDoesNotLogScript() {
+        assertErrorLoggedWithoutScript("String k = \"" + SECRET + "\"; int x = ;", "bsh.ParseException");
+    }
+
+    @Test
+    public void quotedTextIsMaskedAndLengthBounded() {
+        assertEquals("Sourced file: inline evaluation of: [quoted text removed] : x",
+                AppPluginUtil.maskQuotedText("Sourced file: inline evaluation of: ``String k = \"" + SECRET + "\";'' : x"));
+        // a script holding '' (an SQL-escaped quote) must not end the source quote early
+        assertEquals("Sourced file: inline evaluation of: [quoted text removed] : y",
+                AppPluginUtil.maskQuotedText("Sourced file: inline evaluation of: ``q = \"x='O''Brien'\"; k = " + SECRET + ";'' : y"));
+        assertEquals("For input string: [quoted text removed]",
+                AppPluginUtil.maskQuotedText("For input string: \"" + SECRET + "\""));
+        assertEquals("a [quoted text removed]", AppPluginUtil.maskQuotedText("a '" + SECRET + "' "));
+        assertEquals("unterminated [quoted text removed]", AppPluginUtil.maskQuotedText("unterminated \"" + SECRET));
+        StringBuilder longMessage = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            longMessage.append("abcdefghij");
+        }
+        assertEquals(303, AppPluginUtil.maskQuotedText(longMessage.toString()).length());
+    }
+}

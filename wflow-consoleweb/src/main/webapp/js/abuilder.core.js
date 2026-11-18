@@ -270,9 +270,14 @@ AppBuilder = {
                     }
                     if (builder.elements[j].subLabel !== undefined) {
                         itemClass = "has-sublabel";
-                        subLabel = '<span class="item-sublabel">'+builder.elements[j].subLabel+'</span>';
+                        subLabel = '<span class="item-sublabel">'+UI.escapeHTML(builder.elements[j].subLabel)+'</span>';
                     }
-                    $(builderDiv).find("ul").append('<li class="item '+itemClass+'" data-builder-type="'+builder.value+'" data-id="'+builder.elements[j].id+'"><a class="item-link" href="'+builder.elements[j].url+'" target="_self"><span class="item-label">'+builder.elements[j].label+'</span><span class="item-id">'+builder.elements[j].id+'</span>'+subLabel+'</a><div class="builder-actions">'+action+'<a class="delete" title="'+get_cbuilder_msg('cbuilder.remove')+'"><i class="las la-trash-alt"></i></a></div></li>');
+                    var elementId = UI.escapeHTML(builder.elements[j].id);
+                    // names and urls are plain text from the server (process names are not stripped),
+                    // so they are escaped like the id; quotes too for the href attribute
+                    var elementLabel = UI.escapeHTML(builder.elements[j].label);
+                    var elementUrl = UI.escapeHTML(builder.elements[j].url).replace(/"/g, '&quot;');
+                    $(builderDiv).find("ul").append('<li class="item '+itemClass+'" data-builder-type="'+builder.value+'" data-id="'+elementId.replace(/"/g, '&quot;')+'"><a class="item-link" href="'+elementUrl+'" target="_self"><span class="item-label">'+elementLabel+'</span><span class="item-id">'+elementId+'</span>'+subLabel+'</a><div class="builder-actions">'+action+'<a class="delete" title="'+get_cbuilder_msg('cbuilder.remove')+'"><i class="las la-trash-alt"></i></a></div></li>');
                 }
             } else {
                 $(builderDiv).find("ul").append('<li class="message">'+self.msg('addNewMessage')+'</li>');
@@ -839,7 +844,7 @@ AppBuilder = {
 
                                     items.push({
                                         "id" : itemId,
-                                        "topic" : icon + ' <a href="'+itemUrl+'">' + itemTitle + '</a>',
+                                        "topic" : icon + ' <a href="'+UI.escapeHTML(itemUrl).replace(/"/g, '&quot;')+'">' + UI.escapeHTML(itemTitle) + '</a>',
                                         "data" : {},
                                         "direction" : "right",
                                         "children" : nodes,

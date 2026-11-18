@@ -651,7 +651,20 @@ public class FormServiceImpl implements FormService {
                         tableName = appService.getFormTableName(AppUtil.getCurrentAppDefinition(), formDefId);
                     }
                     if (!tableName.isEmpty()) {
-                        FileUtil.checkAndUpdateFileName(rowSet, tableName, null);
+                        // copied-row file references may only take files from the rows this element loaded
+                        Collection<String> loadedIds = new ArrayList<String>();
+                        FormRowSet loaded = formData.getLoadBinderData(element);
+                        if (loaded != null) {
+                            for (FormRow row : loaded) {
+                                loadedIds.add(row.getId());
+                            }
+                        }
+                        FileUtil.setAllowedCopyRowSources(loadedIds);
+                        try {
+                            FileUtil.checkAndUpdateFileName(rowSet, tableName, null);
+                        } finally {
+                            FileUtil.clearAllowedCopyRowSources();
+                        }
                     }
                 }
                 

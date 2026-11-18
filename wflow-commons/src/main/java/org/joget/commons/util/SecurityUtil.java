@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.Normalizer;
 import java.util.List;
+import java.util.StringTokenizer;
 import java.util.regex.Pattern;
 import javax.servlet.http.HttpServletRequest;
 import org.owasp.csrfguard.CsrfGuard;
@@ -246,6 +247,157 @@ public class SecurityUtil implements ApplicationContextAware {
             return uri.getHost();
         } catch (Exception e) {}
         return null;
+    }
+
+    /**
+     * Returns the port a URL actually uses, mapping the unspecified port (-1) to the scheme default,
+     * so "https://host" and "https://host:443" compare equal.
+     */
+    private static int effectivePort(String scheme, int port) {
+        if (port != -1) {
+            return port;
+        }
+        if ("https".equals(scheme)) {
+            return 443;
+        }
+        if ("http".equals(scheme)) {
+            return 80;
+        }
+        return -1;
+    }
+
+    /**
+     * Verifies that a caller-supplied download/fetch URL exactly matches one of a configured set of
+     * trusted base URLs, so the server only ever fetches an app/plugin package from a host the
+     * administrator has whitelisted.
+     *
+     * <p>A plain {@code url.startsWith(trustedBase)} test is not an allowlist: it is a string
+     * prefix, so {@code https://marketplace.joget.org.evil.example/x} and
+     * {@code https://marketplace.joget.org@evil.example/x} both "start with"
+     * {@code https://marketplace.joget.org} yet resolve to an attacker's host. This method instead
+     * parses both the target and each trusted entry as a {@link URI} and requires, against at least
+     * one entry: identical scheme (so a configured https host cannot be downgraded to http),
+     * identical host compared case-insensitively (so a suffix such as {@code .evil.example} or an
+     * {@code @userinfo} authority no longer matches), no embedded userinfo at all, an identical
+     * port, and a path that lies within the entry's path on a segment boundary. A malformed or
+     * relative URL, or one with surrounding whitespace, is rejected; callers trim once and then
+     * validate and fetch that same value.
+     *
+     * @param url the caller-supplied URL to validate
+     * @param trustedUrlsCsv a comma-separated list of trusted base URLs (e.g. the configured
+     *        marketplace hosts); each entry is itself parsed as a URI
+     * @return true only when {@code url} resolves to one of the trusted bases
+     */
+    public static boolean isTrustedDownloadUrl(String url, String trustedUrlsCsv) {
+        if (url == null || url.isEmpty() || trustedUrlsCsv == null || trustedUrlsCsv.isEmpty()) {
+            return false;
+        }
+        // parse the exact string the caller will fetch (no trimming here), so the validated value and
+        // the fetched value can never differ
+        URI target;
+        try {
+            target = new URI(url);
+        } catch (Exception e) {
+            return false;
+        }
+        // require an absolute, hierarchical URL with a host and scheme, and never accept embedded
+        // credentials - an "@userinfo" authority is the classic host-confusion vector
+        if (!target.isAbsolute() || target.isOpaque() || target.getHost() == null
+                || target.getScheme() == null || target.getUserInfo() != null) {
+            return false;
+        }
+        String rawAuthority = target.getRawAuthority();
+        if (rawAuthority != null && rawAuthority.indexOf('@') >= 0) {
+            return false;
+        }
+        String targetScheme = target.getScheme().toLowerCase();
+        String targetHost = normalizeHost(target.getHost());
+        int targetPort = target.getPort();
+        // resolve "." and ".." segments before the containment check, so "/apps/../evil" is compared
+        // as "/evil"; any ".." that survives (leading, or percent-encoded) is rejected in isPathWithin
+        String targetPath = normalizePath(target.normalize().getPath());
+
+        StringTokenizer st = new StringTokenizer(trustedUrlsCsv, ",");
+        while (st.hasMoreTokens()) {
+            String entry = st.nextToken().trim();
+            if (entry.isEmpty()) {
+                continue;
+            }
+            URI base;
+            try {
+                base = new URI(entry);
+            } catch (Exception e) {
+                continue;
+            }
+            if (base.getHost() == null || base.getScheme() == null || base.getUserInfo() != null) {
+                continue;
+            }
+            if (!targetScheme.equals(base.getScheme().toLowerCase())) {
+                continue;
+            }
+            if (!targetHost.equals(normalizeHost(base.getHost()))) {
+                continue;
+            }
+            if (effectivePort(targetScheme, targetPort) != effectivePort(base.getScheme().toLowerCase(), base.getPort())) {
+                continue;
+            }
+            if (isPathWithin(normalizePath(base.getPath()), targetPath)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Lower-cases a host and strips a single trailing dot (the fully-qualified form of a name
+     * resolves to the same host), so host comparison in {@link #isTrustedDownloadUrl} is not fooled
+     * by case or a trailing dot.
+     */
+    private static String normalizeHost(String host) {
+        if (host == null) {
+            return "";
+        }
+        host = host.toLowerCase();
+        if (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        return host;
+    }
+
+    /**
+     * Normalizes a URI path to a leading-slash form, treating an empty path as "/".
+     */
+    private static String normalizePath(String path) {
+        if (path == null || path.isEmpty()) {
+            return "/";
+        }
+        if (!path.startsWith("/")) {
+            path = "/" + path;
+        }
+        return path;
+    }
+
+    /**
+     * True when {@code target} lies within {@code base} on a path-segment boundary. A base of "/"
+     * matches any path on the host; otherwise the target must equal the base or sit below it (i.e.
+     * {@code base} or {@code base + "/..."}), so "/apps" does not match "/appsEvil". A target that
+     * still contains a ".." segment after normalization (e.g. a leading "/.." or a percent-encoded
+     * "%2e%2e" that the server may decode) is never within any base.
+     */
+    private static boolean isPathWithin(String base, String target) {
+        for (String segment : target.split("/")) {
+            if ("..".equals(segment)) {
+                return false;
+            }
+        }
+        if ("/".equals(base)) {
+            return true;
+        }
+        if (target.equals(base)) {
+            return true;
+        }
+        String prefix = base.endsWith("/") ? base : base + "/";
+        return target.startsWith(prefix);
     }
 
     /**

@@ -1,4 +1,5 @@
 <%@ page import="org.joget.apps.app.service.AppUtil"%>
+<%@ page import="org.joget.apps.datalist.service.DataListUtil"%>
 <%@ page import="org.joget.commons.util.LogUtil"%>
 <%@ include file="/WEB-INF/jsp/includes/taglibs.jsp" %>
 <%@ taglib uri="http://displaytag.sf.net" prefix="display" %>
@@ -71,13 +72,10 @@
                     </c:if>
 
                     <c:if test="${!empty dataListBinderException}">
+                        <c:set var="dataListBinderGenericError"><fmt:message key="dbuilder.errorGenerating"/></c:set>
                         <%
-                        String exceptionMessage = "";
-                        Throwable cause = (Throwable)pageContext.findAttribute("dataListBinderException");
-                        while(cause.getCause() != null) {
-                            cause = cause.getCause();
-                        }
-                        exceptionMessage = cause.getMessage();
+                        // the root cause (e.g. a database error) is only shown to the app's designers
+                        String exceptionMessage = DataListUtil.getBinderErrorMessage((Throwable)pageContext.findAttribute("dataListBinderException"), (String)pageContext.findAttribute("dataListBinderGenericError"));
                         %>
                         <div class="datalist-error"><c:out value="<%= exceptionMessage %>"/></div>
                     </c:if>

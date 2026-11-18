@@ -226,6 +226,22 @@ PropertyEditor.Popup = {
 /* Utility Functions */
 PropertyEditor.Util = {
     /**
+     * Whether the CSRF token may be attached to a request for this url: only when ConnectionManager
+     * holds a token and the url is relative or resolves to this page's origin, so an absolute
+     * external url configured by a plugin (options_ajax / ajax_url) never receives the session token.
+     */
+    canSendCsrfToken: function(url) {
+        if (typeof ConnectionManager === "undefined" || ConnectionManager === null
+                || ConnectionManager.tokenName === undefined || ConnectionManager.tokenName === null || ConnectionManager.tokenName === "") {
+            return false;
+        }
+        try {
+            return new URL(url, window.location.href).origin === window.location.origin;
+        } catch (e) {
+            return false;
+        }
+    },
+    /**
      * Column name limit is based on the lowest of Postgres, MySQL, MariaDB, Oracle >12.2, SQL Server
      *
      * Currently based on Postgres default of 63: https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS.
@@ -955,6 +971,13 @@ PropertyEditor.Util = {
                 url: ajaxUrl,
                 dataType: "text",
                 method: method.toUpperCase(),
+                beforeSend: function(request, settings) {
+                    //some options endpoints are served from "/web/json/*", which is excluded from
+                    //CSRFGuard, so they validate the token themselves; never send it off-origin
+                    if (PropertyEditor.Util.canSendCsrfToken(settings.url)) {
+                        request.setRequestHeader(ConnectionManager.tokenName, ConnectionManager.tokenValue);
+                    }
+                },
                 success: function(data) {
                     //cache the data for plugins options
                     if (ajaxUrl.indexOf("/property/json/getElements") !== -1
@@ -2628,11 +2651,10 @@ PropertyEditor.Model.ButtonPanel.prototype = {
                 url: PropertyEditor.Util.replaceContextPath(url, this.options.contextPath),
                 data: $.param(data),
                 dataType: "text",
-                beforeSend: function(request) {
+                beforeSend: function(request, settings) {
                     //some of these button endpoints are served from "/web/json/*", which is
-                    //excluded from CSRFGuard, so they validate the token themselves
-                    if (typeof ConnectionManager !== "undefined" && ConnectionManager !== null
-                            && ConnectionManager.tokenName !== undefined && ConnectionManager.tokenName !== null && ConnectionManager.tokenName !== "") {
+                    //excluded from CSRFGuard, so they validate the token themselves; never send it off-origin
+                    if (PropertyEditor.Util.canSendCsrfToken(settings.url)) {
                         request.setRequestHeader(ConnectionManager.tokenName, ConnectionManager.tokenValue);
                     }
                 },

@@ -30,6 +30,7 @@ import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.ServerUtil;
 import org.joget.commons.util.SetupManager;
+import org.joget.commons.util.StringUtil;
 import org.joget.directory.model.User;
 
 public class PresenceManager {
@@ -89,25 +90,16 @@ public class PresenceManager {
         for (String key: asyncContexts.keySet()) {
             AsyncContext asyncContext = asyncContexts.get(key);
             try {
+                if (!isValidEventName(path)) {
+                    // a path that could break out of the SSE "event:" line is never sent
+                    continue;
+                }
                 Map<String, UserEntry> userMap = PresenceManager.getUsers(path);
                 PrintWriter writer = asyncContext.getResponse().getWriter();
                 writer.print("event: ");
                 writer.println(path);
                 writer.print("data: ");
-                String output = "";
-                for (String sessionId: userMap.keySet()) {
-                    UserEntry userEntry = userMap.get(sessionId);
-                    String url = (userEntry.getEmail() != null && !userEntry.getEmail().isEmpty()) ? 
-                        new Gravatar()
-                            .setSize(20)
-                            .setHttps(true)
-                            .setRating(Rating.PARENTAL_GUIDANCE_SUGGESTED)
-                            .setStandardDefaultImage(DefaultImage.IDENTICON)
-                            .getUrl(userEntry.getEmail())
-                        : "//www.gravatar.com/avatar/default?d=identicon";
-                    output += "<li class=\"user\"><img class=\"gravatar\" alt=\"gravatar\" data-lazysrc=\""+url+"\" onError=\"this.onerror = '';this.style.visibility='hidden';\" title=\"" + userEntry.getUsername() + "\" /><span class=\"username\">" + userEntry.getUsername() + " (" + sessionId + ")</span></li>";
-                }
-                writer.println(output);
+                writer.println(buildUserListHtml(userMap.values()));
                 writer.println();
                 writer.flush();
             } catch (Exception e) {
@@ -147,14 +139,77 @@ public class PresenceManager {
         }
     }
         
+    /**
+     * Short, non-reversible reference to a session id for debug logs, so log readers cannot
+     * reuse the session.
+     */
+    protected static String sessionRef(String sessionId) {
+        if (sessionId == null) {
+            return "null";
+        }
+        String hash = StringUtil.md5Base16(sessionId);
+        return (hash != null && hash.length() > 8) ? hash.substring(0, 8) : hash;
+    }
+
     public static String getPath(HttpServletRequest request) {
-        String path;
-        try {
-            path = new URI(request.getHeader("referer")).getPath();
-        } catch (URISyntaxException ex) {
+        String path = null;
+        String referer = request.getHeader("referer");
+        if (referer != null) {
+            try {
+                // the raw (still percent-encoded) path matches window.location.pathname in the
+                // browser and, unlike the decoded path, cannot contain line breaks
+                path = new URI(referer).getRawPath();
+            } catch (URISyntaxException ex) {
+                // malformed referer, fall back to the request URI
+            }
+        }
+        if (!isValidEventName(path)) {
             path = request.getRequestURI();
         }
         return path;
+    }
+
+    /**
+     * Checks that a presence path can be written as an SSE "event:" field: it must be non-empty
+     * and contain no control characters, which would end the field and let the rest of the value
+     * inject further SSE fields or events.
+     */
+    protected static boolean isValidEventName(String path) {
+        if (path == null || path.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c < 0x20 || c == 0x7f || c == 0x85 || c == 0x2028 || c == 0x2029) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Builds the presence list HTML sent to every subscriber. Usernames are HTML escaped and no
+     * session id is included, since the list is broadcast to all connected users.
+     */
+    protected static String buildUserListHtml(Collection<UserEntry> users) {
+        StringBuilder output = new StringBuilder();
+        for (UserEntry userEntry : users) {
+            String url = (userEntry.getEmail() != null && !userEntry.getEmail().isEmpty()) ?
+                new Gravatar()
+                    .setSize(20)
+                    .setHttps(true)
+                    .setRating(Rating.PARENTAL_GUIDANCE_SUGGESTED)
+                    .setStandardDefaultImage(DefaultImage.IDENTICON)
+                    .getUrl(userEntry.getEmail())
+                : "//www.gravatar.com/avatar/default?d=identicon";
+            String username = userEntry.getUsername() != null ? userEntry.getUsername() : "";
+            // strip line breaks so the value stays on the single SSE "data:" line
+            username = StringUtil.escapeString(username.replaceAll("[\\r\\n\\u0085\\u2028\\u2029]", " "), StringUtil.TYPE_HTML, null);
+            output.append("<li class=\"user\"><img class=\"gravatar\" alt=\"gravatar\" data-lazysrc=\"").append(url)
+                  .append("\" onError=\"this.onerror = '';this.style.visibility='hidden';\" title=\"").append(username)
+                  .append("\" /><span class=\"username\">").append(username).append("</span></li>");
+        }
+        return output.toString();
     }
 
     /**
@@ -253,10 +308,10 @@ public class PresenceManager {
             userEntry.setEmail(user.getEmail());
             userEntry.setLastAccess(new Date());
             sessionMap.put(sessionId, userEntry);
-            LogUtil.debug(PresenceManager.class.getName(), "join:" + path + ":" + user.getUsername() + ":" + sessionId);
+            LogUtil.debug(PresenceManager.class.getName(), "join:" + path + ":" + user.getUsername() + ":" + sessionRef(sessionId));
         } else {
             sessionMap.remove(sessionId);
-            LogUtil.debug(PresenceManager.class.getName(), "remove:" + path + ":" + sessionId);
+            LogUtil.debug(PresenceManager.class.getName(), "remove:" + path + ":" + sessionRef(sessionId));
         }
         savePathMap(pathMap);
         resumeNotifier();
@@ -289,7 +344,7 @@ public class PresenceManager {
         }
         savePathMap(pathMap);
         resumeNotifier();
-        LogUtil.debug(PresenceManager.class.getName(), "leave:" + path + ":" + sessionId);
+        LogUtil.debug(PresenceManager.class.getName(), "leave:" + path + ":" + sessionRef(sessionId));
     }
     
     protected static void removeInactive(Map<String, UserEntry> sessionMap, String path) {
@@ -324,7 +379,7 @@ public class PresenceManager {
             sessionMap = new HashMap<>();
         }
         if (!sessionMap.isEmpty()) {
-            LogUtil.debug(PresenceManager.class.getName(), "users:" + path + ":" + sessionMap.keySet());
+            LogUtil.debug(PresenceManager.class.getName(), "users:" + path + ":" + sessionMap.size());
         }
         return sessionMap;
     }

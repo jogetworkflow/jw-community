@@ -106,7 +106,7 @@
     {
         "builder" : {
             "options" : {
-                "getDefinitionUrl" : "${pageContext.request.contextPath}/web/json/console/app/${appId}/${appDefinition.version}/form/${formId}/json",
+                "getDefinitionUrl" : "${pageContext.request.contextPath}/web/json/console/app/${appId}/${appDefinition.version}/form/<ui:escape value="${formId}" format="javascript"/>/json",
                 "rightPropertyPanel" : true,
                 "defaultBuilder" : true
             },

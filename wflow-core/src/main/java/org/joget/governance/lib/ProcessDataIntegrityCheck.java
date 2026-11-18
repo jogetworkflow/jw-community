@@ -73,28 +73,21 @@ public class ProcessDataIntegrityCheck extends GovHealthCheckAbstract {
         return result;
     }
     
-    private void checkOid(GovHealthCheckResult result, DataSource ds) {
+    void checkOid(GovHealthCheckResult result, DataSource ds) {
         String[] names = new String[]{"SHKActivities", "SHKActivityData", "SHKAndJoinTable", "SHKAssignmentsTable", "SHKDeadlines", 
             "SHKNextXPDLVersions", "SHKProcessData", "SHKProcessDefinitions", "SHKProcessRequesters", "SHKProcesses", "SHKResourcesTable", "SHKXPDLData", "SHKXPDLS"};
         
-        Connection con = null;
-        ResultSet rs = null;
-        try {
-            con = ds.getConnection();
-            
+        try (Connection con = ds.getConnection()) {
             long nextoid = 0l;
             long minNextoid = 0l;
-            try (PreparedStatement pstmt = con.prepareStatement("select nextoid from objectid")) {
-                rs = pstmt.executeQuery();
+            try (PreparedStatement pstmt = con.prepareStatement("select nextoid from objectid"); ResultSet rs = pstmt.executeQuery()) {
                 while (rs.next()) {
                     nextoid = rs.getLong(1);
                 }
             }
             
             for (String name : names) {
-                try (PreparedStatement pstmt = con.prepareStatement("select max(oid) from " + name)) {
-                    rs = pstmt.executeQuery();
-
+                try (PreparedStatement pstmt = con.prepareStatement("select max(oid) from " + name); ResultSet rs = pstmt.executeQuery()) {
                     while (rs.next()) {
                         long temp = rs.getLong(1);
                         if (temp > minNextoid) {
@@ -111,34 +104,22 @@ public class ProcessDataIntegrityCheck extends GovHealthCheckAbstract {
             
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "");
-        } finally {
-            try {
-                if (rs != null) {
-                    rs.close();
-                }
-                if (con != null) {
-                    con.close();
-                }
-            } catch (Exception e) {
-                LogUtil.error(getClassName(), e, "");
-            }
         }
     }
     
     private void checkUsers(GovHealthCheckResult result, DataSource ds) {
-        Connection con = null;
-        PreparedStatement pstmt = null;
-        ResultSet rs = null;
-        try {
-            con = ds.getConnection();
-            
-            Map<String, String> usernames = new HashMap<String, String>();
-            pstmt = con.prepareStatement("select Username from SHKResourcesTable");
-            rs = pstmt.executeQuery();
+        Map<String, String> usernames = new HashMap<String, String>();
+        try (Connection con = ds.getConnection();
+                PreparedStatement pstmt = con.prepareStatement("select Username from SHKResourcesTable");
+                ResultSet rs = pstmt.executeQuery()) {
             while (rs.next()) {
                 usernames.put(rs.getString(1).toLowerCase(), rs.getString(1));
             }
-            
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "");
+            return;
+        }
+        try {
             Map<String, User> users = DirectoryUtil.getUsersMap();
             for (String username : users.keySet()) {
                 if (usernames.containsKey(username.toLowerCase())) {
@@ -152,20 +133,6 @@ public class ProcessDataIntegrityCheck extends GovHealthCheckAbstract {
             }
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "");
-        } finally {
-            try {
-                if (rs != null) {
-                    rs.close();
-                }
-                if (pstmt != null) {
-                    pstmt.close();
-                }
-                if (con != null) {
-                    con.close();
-                }
-            } catch (Exception e) {
-                LogUtil.error(getClassName(), e, "");
-            }
         }
     }
     

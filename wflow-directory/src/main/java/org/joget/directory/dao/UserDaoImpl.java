@@ -11,6 +11,8 @@ import org.joget.directory.model.Employment;
 import org.joget.directory.model.Group;
 import org.joget.directory.model.Role;
 import org.joget.directory.model.User;
+import org.joget.directory.model.service.DirectoryManager;
+import org.joget.directory.model.service.DirectoryManagerProxyImpl;
 import org.joget.directory.model.service.DirectoryUtil;
 import org.joget.directory.model.service.ExtUserDetails;
 import org.joget.workflow.model.service.WorkflowUserManager;
@@ -430,21 +432,137 @@ public class UserDaoImpl extends AbstractSpringDao implements UserDao {
         return 0L;
     }
     
+    // Role ids that grant system-administrator authority. A non-administrator writing the directory (e.g. through a
+    // DirectoryUserFormBinder form an app designer built) must not be able to assign any of them: the login role
+    // checks read the actual directory roles, so a persisted ROLE_ADMIN/ROLE_SYSADMIN would pass the real-admin gates.
+    // This matches EnhancedWorkflowUserManager.hasSystemAdminRole on 8.2 (ROLE_SYSADMIN, and ROLE_ADMIN when no separate
+    // ROLE_SYSADMIN exists); ROLE_SYSTEM_MANAGER is not a system-admin role on 8.2. ROLE_SYSADMIN is a string literal
+    // because its constant lives in wflow-core.
+    private static final String[] SYSTEM_ADMIN_ROLE_IDS = new String[] {
+        WorkflowUserManager.ROLE_ADMIN, "ROLE_SYSADMIN"
+    };
+
+    private static boolean isSystemAdminRoleId(String id) {
+        if (id == null) {
+            return false;
+        }
+        // Trim and compare case-insensitively: the directory role id is the login authority, and on a
+        // case-insensitive database collation a variant such as "role_admin" or a trailing space would still
+        // join to ROLE_ADMIN at login, so it must not slip past this filter.
+        String trimmed = id.trim();
+        for (String adminRoleId : SYSTEM_ADMIN_ROLE_IDS) {
+            if (adminRoleId.equalsIgnoreCase(trimmed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     protected void adminRoleFilter(User user) {
-        ApplicationContext ac = DirectoryUtil.getApplicationContext();
-        
-        if (ac != null) {
-            WorkflowUserManager workflowUserManager = (WorkflowUserManager) DirectoryUtil.getApplicationContext().getBean("workflowUserManager");
-            if (workflowUserManager != null && !(workflowUserManager.isCurrentUserInRole(WorkflowUserManager.ROLE_ADMIN) || workflowUserManager.isSystemUser())){
-                Role adminRole = roleDao.getRole(WorkflowUserManager.ROLE_ADMIN);
-                if (user.getRoles() != null && user.getRoles().contains(adminRole)) {
-                    user.getRoles().remove(adminRole);
-                    Role userRole = roleDao.getRole("ROLE_USER");
-                    if (userRole != null && !user.getRoles().contains(userRole)) {
-                        user.getRoles().add(userRole);
-                    }
+        if (user == null || user.getRoles() == null || user.getRoles().isEmpty()) {
+            return;
+        }
+
+        // Nothing to guard unless an admin-equivalent role is being assigned.
+        boolean assigningAdminRole = false;
+        for (Object roleObj : user.getRoles()) {
+            if (roleObj instanceof Role && isSystemAdminRoleId(((Role) roleObj).getId())) {
+                assigningAdminRole = true;
+                break;
+            }
+        }
+        if (!assigningAdminRole) {
+            return;
+        }
+
+        // An admin-equivalent role is being assigned: permit it only for a system user (internal/sync writes) or a
+        // real system administrator; otherwise strip. Authorization that cannot be established fails CLOSED (strip),
+        // because the write is already assigning a privileged role. The earlier isCurrentUserInRole(ROLE_ADMIN) check
+        // trusted the per-request app-designer elevation: an app designer carries ROLE_ADMIN for requests to their own
+        // app (userview/console/app/json/app URLs), so a DirectoryUserFormBinder store from such a page passed this
+        // gate and let the designer persist a real admin role to any account. isCurrentUserRealSystemAdmin reads the
+        // ACTUAL directory roles from the unwrapped directory manager, excluding that elevation.
+        //
+        // Resolution is wrapped so this method never throws on the save path while a privileged role is pending:
+        // the caller (addUser/updateUser) swallows an exception and returns false, but the managed User would keep
+        // the unstripped roles and could still be flushed by the enclosing form transaction. Any failure to confirm
+        // authorization therefore falls through to the strip (fail closed).
+        boolean authorized = false;
+        try {
+            ApplicationContext ac = DirectoryUtil.getApplicationContext();
+            WorkflowUserManager workflowUserManager = (ac != null)
+                    ? (WorkflowUserManager) ac.getBean("workflowUserManager") : null;
+            authorized = workflowUserManager != null
+                    && (workflowUserManager.isSystemUser() || isCurrentUserRealSystemAdmin(ac, workflowUserManager));
+        } catch (Exception e) {
+            LogUtil.debug(UserDaoImpl.class.getName(),
+                    "Admin-role authorization could not be resolved; stripping privileged roles: " + e.getMessage());
+            authorized = false;
+        }
+        if (authorized) {
+            return;
+        }
+
+        // Strip by role id directly off the user's own collection, independent of roleDao.getRole succeeding (a DAO
+        // lookup that returned null would otherwise silently leave the privileged role in place - fail open).
+        boolean removed = false;
+        for (java.util.Iterator<?> it = user.getRoles().iterator(); it.hasNext();) {
+            Object roleObj = it.next();
+            if (roleObj instanceof Role && isSystemAdminRoleId(((Role) roleObj).getId())) {
+                it.remove();
+                removed = true;
+            }
+        }
+        if (removed) {
+            boolean hasUserRole = false;
+            for (Object roleObj : user.getRoles()) {
+                if (roleObj instanceof Role && "ROLE_USER".equals(((Role) roleObj).getId())) {
+                    hasUserRole = true;
+                    break;
+                }
+            }
+            if (!hasUserRole) {
+                // Add the managed ROLE_USER so a stripped account keeps an ordinary role. If it cannot be resolved,
+                // leave the collection as stripped rather than attach a transient Role (which Hibernate could try to
+                // insert): the privileged roles are already gone, so this still fails closed.
+                Role userRole = (roleDao != null) ? roleDao.getRole("ROLE_USER") : null;
+                if (userRole != null) {
+                    user.getRoles().add(userRole);
                 }
             }
         }
+    }
+
+    /**
+     * True when the current user holds an admin-equivalent role in the ACTUAL directory (not the per-request
+     * app-designer elevation). The directory manager proxy is unwrapped first because the enterprise proxy adds
+     * ROLE_SYSADMIN for an elevated designer; the unwrapped implementation reads only the persisted roles. Returns
+     * false for anonymous/unknown users and on any error (fail closed).
+     */
+    protected boolean isCurrentUserRealSystemAdmin(ApplicationContext ac, WorkflowUserManager workflowUserManager) {
+        try {
+            String username = workflowUserManager.getCurrentUsername();
+            if (username == null || username.isEmpty() || WorkflowUserManager.ROLE_ANONYMOUS.equals(username)) {
+                return false;
+            }
+            DirectoryManager directoryManager = (DirectoryManager) ac.getBean("directoryManager");
+            if (directoryManager instanceof DirectoryManagerProxyImpl) {
+                directoryManager = ((DirectoryManagerProxyImpl) directoryManager).getDirectoryManagerImpl();
+            }
+            if (directoryManager == null) {
+                return false;
+            }
+            Collection<Role> realRoles = directoryManager.getUserRoles(username);
+            if (realRoles != null) {
+                for (Role role : realRoles) {
+                    if (role != null && isSystemAdminRoleId(role.getId())) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LogUtil.debug(UserDaoImpl.class.getName(), "Unable to resolve real system administrator role: " + e.getMessage());
+        }
+        return false;
     }
 }

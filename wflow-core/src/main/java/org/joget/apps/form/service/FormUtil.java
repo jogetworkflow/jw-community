@@ -2851,6 +2851,17 @@ public class FormUtil implements ApplicationContextAware {
     }
 
     /**
+     * Checks that a form table name only contains letters, numbers and underscores, the same rule
+     * the form builder applies to the Table Name property.
+     *
+     * @param tableName the table name without the app_fd_ prefix
+     * @return true if the table name is valid
+     */
+    public static boolean isValidTableName(String tableName) {
+        return tableName != null && tableName.matches("[a-zA-Z0-9_]+");
+    }
+
+    /**
      * Ensures that the JSON's ID is equal to the definition's ID.
      *
      * <p>If not equal, updates the JSON with the definition's ID.

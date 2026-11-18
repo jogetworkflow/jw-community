@@ -257,6 +257,13 @@ public class UserviewBuilderWebController {
     
     @RequestMapping("/ubuilder/app/(*:appId)/(~:appVersion)/(*:userviewId)/page/template")
     public void menuPageTemplate(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("userviewId") String userviewId, @RequestParam("json") String json) {
+        // Builder template preview renders a userview plugin (which may run scripts) from
+        // request-supplied JSON. CSRFGuard leaves GET unprotected, so require a valid CSRF
+        // token (sent by the builder) before doing any work.
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
         // Builder template preview renders a userview plugin (which may run scripts) from request-supplied
@@ -321,6 +328,13 @@ public class UserviewBuilderWebController {
     
     @RequestMapping("/ubuilder/app/(*:appId)/(~:appVersion)/(*:userviewId)/menu/template")
     public void menuTemplate(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("userviewId") String userviewId, @RequestParam("json") String json) {
+        // Builder template preview renders a userview plugin (which may run scripts) from
+        // request-supplied JSON. CSRFGuard leaves GET unprotected, so require a valid CSRF
+        // token (sent by the builder) before doing any work.
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
         // Builder template preview renders a userview plugin (which may run scripts) from request-supplied
@@ -374,6 +388,13 @@ public class UserviewBuilderWebController {
     
     @RequestMapping("/ubuilder/app/(*:appId)/(~:appVersion)/(*:userviewId)/component/template")
     public void componentTemplate(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("userviewId") String userviewId, @RequestParam("json") String json) {
+        // Builder template preview renders a userview plugin (which may run scripts) from
+        // request-supplied JSON. CSRFGuard leaves GET unprotected, so require a valid CSRF
+        // token (sent by the builder) before doing any work.
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
         // Builder template preview renders a userview plugin (which may run scripts) from request-supplied
@@ -475,6 +496,13 @@ public class UserviewBuilderWebController {
     
     @RequestMapping("/ubuilder/app/(*:appId)/(~:appVersion)/(*:userviewId)/theme/css")
     public void themeCss(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("userviewId") String userviewId, @RequestParam("json") String json) {
+        // Builder template preview renders a userview plugin (which may run scripts) from
+        // request-supplied JSON. CSRFGuard leaves GET unprotected, so require a valid CSRF
+        // token (sent by the builder) before doing any work.
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
         // Builder template preview renders a userview plugin (which may run scripts) from request-supplied

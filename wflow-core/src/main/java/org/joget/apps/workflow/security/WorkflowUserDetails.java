@@ -4,6 +4,8 @@ import org.joget.commons.util.LogUtil;
 import org.joget.directory.model.Role;
 import org.joget.directory.model.User;
 import org.joget.directory.model.service.DirectoryManager;
+import org.joget.workflow.model.service.WorkflowUserManager;
+import org.joget.directory.model.service.DirectoryManagerProxyImpl;
 import org.joget.workflow.util.WorkflowUtil;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -29,7 +31,7 @@ public class WorkflowUserDetails implements ExtUserDetails {
             try {
                 ApplicationContext appContext = WorkflowUtil.getApplicationContext();
                 DirectoryManager directoryManager = (DirectoryManager) appContext.getBean("directoryManager");
-                Collection<Role> roles = directoryManager.getUserRoles(user.getUsername());
+                Collection<Role> roles = getSessionUserRoles(directoryManager, user.getUsername());
                 List<GrantedAuthority> gaList = new ArrayList<GrantedAuthority>();
 
                 if (roles != null && !roles.isEmpty()) {
@@ -48,6 +50,45 @@ public class WorkflowUserDetails implements ExtUserDetails {
         return authorities;
     }
     
+    /**
+     * The roles cached for the session: the user's roles in the actual directory, plus ROLE_SYSADMIN
+     * for a directory ROLE_ADMIN when no separate ROLE_SYSADMIN role exists - what a login yields.
+     *
+     * The directory manager proxy also adds roles that depend on the current request (ROLE_ADMIN for
+     * the delegated designer of the app in the request URL, and the session's app designer flag).
+     * Those are added per request by EnhancedWorkflowUserManager.getCurrentRoles and must not be
+     * cached here: the first lookup could happen on the designer's own app URL, and the cached
+     * ROLE_ADMIN would then apply to every other app for the rest of the session.
+     */
+    public static Collection<Role> getSessionUserRoles(DirectoryManager directoryManager, String username) {
+        DirectoryManager dm = directoryManager;
+        if (dm instanceof DirectoryManagerProxyImpl) {
+            DirectoryManager impl = ((DirectoryManagerProxyImpl) dm).getDirectoryManagerImpl();
+            if (impl == null) {
+                return new ArrayList<Role>();
+            }
+            Collection<Role> directoryRoles = impl.getUserRoles(username);
+            List<Role> roles = (directoryRoles != null) ? new ArrayList<Role>(directoryRoles) : new ArrayList<Role>();
+            boolean isAdmin = false;
+            boolean hasSysAdmin = false;
+            for (Role role : roles) {
+                if (role != null && WorkflowUserManager.ROLE_ADMIN.equals(role.getId())) {
+                    isAdmin = true;
+                } else if (role != null && EnhancedWorkflowUserManager.ROLE_SYSADMIN.equals(role.getId())) {
+                    hasSysAdmin = true;
+                }
+            }
+            if (isAdmin && !hasSysAdmin && !EnhancedWorkflowUserManager.isSysAdminRoleAvailable()) {
+                Role sa = new Role();
+                sa.setId(EnhancedWorkflowUserManager.ROLE_SYSADMIN);
+                sa.setName(EnhancedWorkflowUserManager.ROLE_SYSADMIN);
+                roles.add(sa);
+            }
+            return roles;
+        }
+        return dm.getUserRoles(username);
+    }
+
     public User getUser() {
         return user;
     }

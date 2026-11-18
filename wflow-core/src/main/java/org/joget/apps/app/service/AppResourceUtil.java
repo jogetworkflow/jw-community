@@ -1,5 +1,6 @@
 package org.joget.apps.app.service;
 
+import org.joget.apps.form.service.FileUtil;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -118,7 +119,7 @@ public class AppResourceUtil {
      * @return the sanitize file name.
      */
     public static String sanitizeFileName(String filename) {
-        return (filename != null)?(filename.replaceAll("[<>:\\\"\\\\/|?*!@#$%^&{};\\[\\]=+,~`\\s]", "_")):"";
+        return (filename != null)?(filename.replaceAll("[<>:\\\"'\\\\/|?*!@#$%^&{};\\[\\]=+,~`\\s]", "_")):"";
     }
     
     /**
@@ -214,7 +215,11 @@ public class AppResourceUtil {
                         }
         
                         File file = new File(getBaseDirectory(), URLDecoder.decode(path + File.separator + filename, "UTF-8"));
-                        
+                        if (!FileUtil.isInsideDirectory(folder, file)) {
+                            LogUtil.warn(AppResourceUtil.class.getName(), "Skipped import entry outside the app resources folder: " + entry.getName());
+                            continue;
+                        }
+
                         out = new FileOutputStream(file);
                         int length;
                         byte[] temp = new byte[1024];

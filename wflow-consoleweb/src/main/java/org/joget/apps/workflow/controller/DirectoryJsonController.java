@@ -749,9 +749,12 @@ public class DirectoryJsonController {
             jsonObject.accumulate("isAdmin", "true");
         }
         
-        // csrf token
-        String csrfToken = SecurityUtil.getCsrfTokenName() + "=" + SecurityUtil.getCsrfTokenValue(httpRequest);
-        jsonObject.accumulate("token", csrfToken);
+        // csrf token - never over JSONP: a cross-origin "<script src=...?callback=>" must not read the
+        // logged-in session's CSRF token. The SSO caller reads the token from a same-origin (non-JSONP) call.
+        if (callback == null || callback.isEmpty()) {
+            String csrfToken = SecurityUtil.getCsrfTokenName() + "=" + SecurityUtil.getCsrfTokenValue(httpRequest);
+            jsonObject.accumulate("token", csrfToken);
+        }
 
         AppUtil.writeJson(writer, jsonObject, callback);
     }
@@ -763,7 +766,8 @@ public class DirectoryJsonController {
         jsonObject.accumulate("tokenName", SecurityUtil.getCsrfTokenName());
         jsonObject.accumulate("tokenValue", SecurityUtil.getCsrfTokenValue(httpRequest));
 
-        AppUtil.writeJson(writer, jsonObject, callback);
+        // never JSONP: a page on another site must not be able to read the session's CSRF token
+        AppUtil.writeJson(writer, jsonObject, null);
     }
     
     @RequestMapping("/json/directory/user/options")

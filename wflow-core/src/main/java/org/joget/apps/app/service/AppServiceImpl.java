@@ -1922,6 +1922,8 @@ public class AppServiceImpl implements AppService {
         FormDefinition formDef = formDefinitionDao.loadById(formId, appDefinition);
         if (formDef != null) {
             errors.add("console.form.error.label.idExists");
+        } else if (!FormUtil.isValidTableName(formDefinition.getTableName())) {
+            errors.add("console.form.error.label.tableNameInvalid");
         } else {
             // set app to form
             formDefinition.setAppDefinition(appDefinition);
@@ -2579,7 +2581,16 @@ public class AppServiceImpl implements AppService {
                     
                     //file uploads
                     for (FormRow row : rows) {
-                        File targetDir = new File(FileUtil.getUploadPath(formTable, row.getId()));
+                        File targetDir;
+                        try {
+                            targetDir = new File(FileUtil.getUploadPath(formTable, row.getId()));
+                        } catch (SecurityException e) {
+                            // a legacy record id that cannot map to a safe upload directory must not
+                            // abort the whole export; skip only that row's uploads
+                            LogUtil.warn(getClass().getName(), "Skipped exporting uploaded files of table " + StringUtil.escapeString(formTable, StringUtil.TYPE_JAVA, null)
+                                    + " for record id " + StringUtil.escapeString(row.getId(), StringUtil.TYPE_JAVA, null) + ": unsafe upload path");
+                            continue;
+                        }
                         if (targetDir.exists()) {
                             File[] files = targetDir.listFiles();
                             for (File file : files)
@@ -2754,8 +2765,8 @@ public class AppServiceImpl implements AppService {
                 ZipEntry zipEntry = zis.getNextEntry();
                 while (zipEntry != null) {
                     String fileName = zipEntry.getName();
-                    if (!fileName.contains(File.separator + ".")) {
-                        File newFile = new File(temp.getAbsolutePath() + File.separator + fileName);
+                    File newFile = new File(temp.getAbsolutePath() + File.separator + fileName);
+                    if (!fileName.contains(File.separator + ".") && FileUtil.isInsideDirectory(temp, newFile)) {
                         if (zipEntry.isDirectory()) {
                             newFile.mkdirs();
                         } else {
@@ -3671,6 +3682,10 @@ public class AppServiceImpl implements AppService {
                     try {
                         filename = SecurityUtil.normalizedFileName(filename);
                         File file = new File(SetupManager.getBaseDirectory(), URLDecoder.decode(filename, "UTF-8"));
+                        if (!FileUtil.isInsideDirectory(new File(SetupManager.getBaseDirectory(), "app_formuploads"), file)) {
+                            LogUtil.warn(AppServiceImpl.class.getName(), "Skipped import entry outside app_formuploads: " + entry.getName());
+                            continue;
+                        }
                         
                         if (file.exists()) {
                             file.delete();
