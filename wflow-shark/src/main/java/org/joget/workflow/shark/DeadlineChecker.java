@@ -1,6 +1,7 @@
 package org.joget.workflow.shark;
 
 import static java.lang.Thread.sleep;
+import org.joget.commons.util.ApplicationContextState;
 import org.joget.commons.util.LogUtil;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.util.WorkflowUtil;
@@ -141,11 +142,23 @@ public class DeadlineChecker extends Thread {
         while (true) {
             try {
                 sleep(delay);
-                if (!stopped) {
-                    runMe();
-                }
+                runOnce();
             } catch (Exception ex) {
                 LogUtil.error(getClass().getName(), ex, "");
+            }
+        }
+    }
+
+    /**
+     * One pass of the checking loop. #2475: the checker is started while the application context is
+     * still starting, and must not ask it for beans until it has finished; the next interval tries again.
+     */
+    void runOnce() {
+        if (!stopped) {
+            if (ApplicationContextState.isRefreshed(WorkflowUtil.getApplicationContext(), "Deadline check")) {
+                runMe();
+            } else if (LogUtil.isDebugEnabled(getClass().getName())) {
+                LogUtil.debug(getClass().getName(), "Application context not ready, deadline check skipped for profile " + profile);
             }
         }
     }

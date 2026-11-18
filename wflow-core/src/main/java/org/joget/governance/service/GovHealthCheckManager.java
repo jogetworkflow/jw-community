@@ -22,6 +22,8 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -33,6 +35,7 @@ import org.aspectj.util.FileUtil;
 import org.joget.apps.app.lib.EmailTool;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.spring.model.Setting;
+import org.joget.commons.util.ApplicationContextState;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LogUtil;
@@ -54,6 +57,7 @@ import org.joget.plugin.base.ProfilePluginCache;
 import org.joget.plugin.property.model.PropertyEditable;
 import org.joget.plugin.property.service.PropertyUtil;
 import org.json.JSONObject;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -72,11 +76,17 @@ import org.springframework.stereotype.Service;
 // this bean by name, which nothing in that unrelated test ever does.
 @Service
 @Lazy
-public class GovHealthCheckManager {
+public class GovHealthCheckManager implements SmartInitializingSingleton {
     
     public static final long INTERVAL_MINIMUM = 300; // 5 mins
     public static final String SETTING = "governanceCheckerInterval";
     public static final String DEACTIVATE_PREFIX = "governance_deactivate_";
+    protected static final long STARTUP_DELAY = 30000L;
+    // #2475: the tasks released after startup start this far apart (a different phase for each
+    // tenant, kept in every period), cycling over STARTUP_STAGGER_SLOTS offsets so that the spread
+    // stays under a minute however many tenants there are
+    protected static final long STARTUP_STAGGER = 3000L;
+    protected static final int STARTUP_STAGGER_SLOTS = 20;
     
     @Autowired
     PluginManager pluginManager;
@@ -89,9 +99,20 @@ public class GovHealthCheckManager {
     protected Map<String, String> lastResultsJson = new HashMap<String, String>();
     protected Map<String, String> serverBase = new HashMap<String, String>();
     
+    // #2475: tasks are handed to the scheduler only once the application context has created its
+    // singletons. Until then they are parked here, and so is a task the release could not schedule.
+    // scheduleLock guards the parked tasks, schedulingOpen and every change of a task's schedule.
+    // ScheduledFuture.cancel is called after the lock is released: the lock is node-wide, and a
+    // task's future can be set by plugin code.
+    private final Object scheduleLock = new Object();
+    private boolean schedulingOpen;
+    private final Map<GovHealthCheckTask, ParkedTask> parkedTasks = new LinkedHashMap<GovHealthCheckTask, ParkedTask>();
+
     public GovHealthCheckManager(ThreadPoolTaskScheduler govHealthCheckScheduler, SetupManager setupManager) {
         this.setupManager = setupManager;
         this.govHealthCheckScheduler = govHealthCheckScheduler;
+        // created lazily after the context has refreshed: schedule at once, as before
+        this.schedulingOpen = ApplicationContextState.isRefreshed(AppUtil.getApplicationContext());
         
         if (HostManager.isVirtualHostEnabled()) {
             // find all profiles and start threads
@@ -398,7 +419,8 @@ public class GovHealthCheckManager {
     
     public final void initChecker() {
         String checkerInterval = setupManager.getSettingValue(SETTING);
-        startChecker(checkerInterval, 30000l); //set a 30sec delay to wait for application context ready
+        // the first run is delayed; while the context is still starting the task is parked, see afterSingletonsInstantiated
+        startChecker(checkerInterval, STARTUP_DELAY);
         
         try {
             String lastResultJson = readResultsByServer(null);
@@ -485,7 +507,15 @@ public class GovHealthCheckManager {
     public final void stopChecker() {
         GovHealthCheckTask task = getTask();
         if (task != null) {
-            task.getScheduledFuture().cancel(true);
+            ScheduledFuture scheduledFuture;
+            synchronized (scheduleLock) {
+                parkedTasks.remove(task);
+                scheduledFuture = task.getScheduledFuture();
+                task.setScheduledFuture(null);
+            }
+            if (scheduledFuture != null) {
+                scheduledFuture.cancel(true);
+            }
             LogUtil.debug(GovHealthCheckManager.class.getName(), "Gov Health Checker stopped");
         }
     }
@@ -506,27 +536,137 @@ public class GovHealthCheckManager {
             }
             
             GovHealthCheckTask task = getTask();
-            if ((task != null && task.getInterval() != interval) || task == null) {
+            if ((task != null && task.getInterval() != interval) || task == null || isParkedAfterStartup(task)) {
                 stopChecker();
                 
                 if (task == null) {
                     task = new GovHealthCheckTask(interval);
                     setTask(task);
                 }
-                if (delay != null) {
-                    ScheduledFuture scheduledFuture = govHealthCheckScheduler.scheduleAtFixedRate(task, new Date(((new Date()).getTime() + delay)), interval * 1000);
-                    task.setScheduledFuture(scheduledFuture);
+                if (scheduleOrPark(task, delay, interval)) {
+                    LogUtil.info(GovHealthCheckManager.class.getName(), "Gov Health Checker started");
                 } else {
-                    ScheduledFuture scheduledFuture = govHealthCheckScheduler.scheduleAtFixedRate(task, interval * 1000);
-                    task.setScheduledFuture(scheduledFuture);
+                    LogUtil.info(GovHealthCheckManager.class.getName(), "Gov Health Checker scheduled to start after startup");
                 }
-                LogUtil.info(GovHealthCheckManager.class.getName(), "Gov Health Checker started");
             }
         } else {
             stopChecker();
         }
     }
     
+    /**
+     * @return true when the task was scheduled, false when it was parked until startup has finished
+     */
+    private boolean scheduleOrPark(GovHealthCheckTask task, Long delay, long interval) {
+        ScheduledFuture replaced;
+        String profile = getProfile();
+        synchronized (scheduleLock) {
+            if (!schedulingOpen) {
+                parkedTasks.put(task, new ParkedTask(interval, profile));
+                return false;
+            }
+            replaced = schedule(task, delay, interval);
+        }
+        if (replaced != null) {
+            replaced.cancel(false);
+        }
+        return true;
+    }
+
+    /**
+     * Called with scheduleLock held. A task has at most one live schedule: returns the schedule this
+     * one replaces (normally none, stopChecker has detached it), for the caller to cancel once it has
+     * released the lock.
+     */
+    private ScheduledFuture schedule(GovHealthCheckTask task, Long delay, long interval) {
+        ScheduledFuture previous = task.getScheduledFuture();
+        ScheduledFuture scheduledFuture;
+        if (delay != null) {
+            scheduledFuture = govHealthCheckScheduler.scheduleAtFixedRate(task, new Date(System.currentTimeMillis() + delay), interval * 1000);
+        } else {
+            scheduledFuture = govHealthCheckScheduler.scheduleAtFixedRate(task, interval * 1000);
+        }
+        task.setScheduledFuture(scheduledFuture);
+        return previous;
+    }
+
+    /** True for a task that is still parked although startup has finished: the release could not schedule it. */
+    private boolean isParkedAfterStartup(GovHealthCheckTask task) {
+        synchronized (scheduleLock) {
+            return schedulingOpen && parkedTasks.containsKey(task);
+        }
+    }
+
+    /**
+     * Called by Spring on the startup thread once all singletons exist and bean creation is fully
+     * locked again. Health check tasks must not run before this: they ask the context for lazy
+     * DAOs, and doing that during startup can leave a DAO without its transaction proxy (#2475).
+     * Only schedules, under the same lock as stopChecker/startChecker; the per-profile work stays
+     * in the constructor. The first runs start STARTUP_DELAY from now, STARTUP_STAGGER apart. A
+     * task that cannot be scheduled stays parked, and the next startChecker of its profile
+     * schedules it, even with the same interval.
+     */
+    @Override
+    public void afterSingletonsInstantiated() {
+        int scheduled = 0;
+        List<ScheduledFuture> replaced = new ArrayList<ScheduledFuture>();
+        Map<ParkedTask, Exception> failed = new LinkedHashMap<ParkedTask, Exception>();
+        synchronized (scheduleLock) {
+            if (schedulingOpen) {
+                return;
+            }
+            schedulingOpen = true;
+            Iterator<Map.Entry<GovHealthCheckTask, ParkedTask>> parked = parkedTasks.entrySet().iterator();
+            while (parked.hasNext()) {
+                Map.Entry<GovHealthCheckTask, ParkedTask> entry = parked.next();
+                long delay = STARTUP_DELAY + (scheduled % STARTUP_STAGGER_SLOTS) * STARTUP_STAGGER;
+                try {
+                    ScheduledFuture previous = schedule(entry.getKey(), delay, entry.getValue().interval);
+                    if (previous != null) {
+                        replaced.add(previous);
+                    }
+                    parked.remove();
+                    scheduled++;
+                } catch (Exception e) {
+                    failed.put(entry.getValue(), e);
+                }
+            }
+        }
+        for (ScheduledFuture previous : replaced) {
+            previous.cancel(false);
+        }
+        for (Map.Entry<ParkedTask, Exception> failure : failed.entrySet()) {
+            LogUtil.error(getClass().getName(), failure.getValue(), "Gov Health Checker of profile " + failure.getKey().profile
+                    + " could not be scheduled after startup; it is retried when its check interval is set on this node, or at the next restart");
+        }
+        if (scheduled > 0) {
+            LogUtil.info(getClass().getName(), "Gov Health Checker: " + releaseSummary(scheduled));
+        }
+    }
+
+    /** E.g. "2 checks of this node (all profiles) scheduled, their first runs in 30 to 33 s, 3 s apart". */
+    private static String releaseSummary(int scheduled) {
+        long first = STARTUP_DELAY / 1000;
+        if (scheduled == 1) {
+            return "1 check of this node (all profiles) scheduled, its first run in " + first + " s";
+        }
+        int slots = Math.min(scheduled, STARTUP_STAGGER_SLOTS);
+        long last = (STARTUP_DELAY + (slots - 1) * STARTUP_STAGGER) / 1000;
+        return scheduled + " checks of this node (all profiles) scheduled, their first runs in " + first + " to " + last + " s, "
+                + (scheduled > slots ? slots + " start times " : "") + (STARTUP_STAGGER / 1000) + " s apart";
+    }
+
+    /** A task waiting for the release: its interval in seconds, and the profile it was started for (for the log). */
+    private static final class ParkedTask {
+        final long interval;
+        final String profile;
+
+        ParkedTask(long interval, String profile) {
+            this.interval = interval;
+            this.profile = profile;
+        }
+    }
+
     public void runCheck() {
         Collection<Plugin> elementList = pluginManager.list(GovHealthCheck.class);
         

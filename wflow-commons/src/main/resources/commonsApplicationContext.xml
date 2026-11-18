@@ -228,4 +228,12 @@
     </bean>
 
     <bean id="platformCacheRegistrar" class="org.joget.commons.util.PlatformCacheRegistrar" />
+
+    <!-- #2475: records that this context has finished starting (ApplicationContextState). Background
+         work that is started during startup waits for that before it asks the context for beans. -->
+    <bean id="applicationContextStateListener" class="org.joget.commons.util.ApplicationContextState$RefreshListener" />
+
+    <!-- #2475: after startup, logs an ERROR naming every singleton that an AOP advisor applies to
+         but that is registered without its proxy. Detection only. -->
+    <bean id="aopProxyStartupCheck" class="org.joget.commons.util.AopProxyStartupCheck" />
 </beans>

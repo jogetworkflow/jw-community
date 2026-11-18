@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import jakarta.transaction.TransactionManager;
 import org.apache.commons.collections.SequencedHashMap;
 import org.apache.commons.lang.StringEscapeUtils;
@@ -80,6 +81,7 @@ import org.joget.apps.datalist.model.DataListInboxSetting;
 import org.joget.apps.datalist.model.InboxFilterQueryObject;
 import org.joget.eventstream.EventStreamManager;
 import org.joget.commons.spring.model.Setting;
+import org.joget.commons.util.ApplicationContextState;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.PagedList;
@@ -108,14 +110,16 @@ import org.joget.workflow.model.dao.WorkflowAssignmentDao;
 import org.joget.workflow.shark.SharkWorkflowManager;
 import org.joget.workflow.util.DeadlineThreadManager;
 import org.json.JSONObject;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.jta.JtaTransactionManager;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionCallbackWithoutResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
-public class WorkflowManagerImpl implements SharkWorkflowManager {
+public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializingSingleton {
 
     public static String EVENT_STREAM_TOPIC_PROCESS_START = "joget-process-start";
     public static String EVENT_STREAM_TOPIC_ASSIGNMENT_COMPLETE = "joget-assignment-complete";
@@ -133,6 +137,9 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
     private String previousProfile;
     private EventStreamManager eventStreamManager;
     private boolean eventStreamManagerInitialized = false;
+    private volatile boolean singletonsInstantiated = false;
+    private static final long STUCK_RECOVERY_POLL = 5000L;
+    long stuckRecoveryPollMs = STUCK_RECOVERY_POLL; // shortened by tests
     
     private static ThreadLocal migrationAssignmentUserList = new ThreadLocal() {
         @Override
@@ -168,6 +175,26 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
     }
 
     /*--- Constructors and initialization methods ---*/
+    /**
+     * #2475: event stream listeners start consuming on their own threads as soon as they are
+     * registered, and every message runs workflow code that asks the application context for lazy
+     * beans. They are therefore registered here, once startup has created every singleton, instead
+     * of from the constructor. Not when Shark was not initialized (no datasource profile before
+     * /setup): the context the setup wizard rebuilds registers them.
+     */
+    @Override
+    public void afterSingletonsInstantiated() {
+        singletonsInstantiated = true;
+        if (!initialized) {
+            return;
+        }
+        try {
+            initEventStreamManager();
+        } catch (Exception e) {
+            LogUtil.error(getClass().getName(), e, "Error initializing event stream listeners");
+        }
+    }
+
     public WorkflowManagerImpl() {
         setPath("/");
     }
@@ -3404,7 +3431,9 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             }
         }
 
-        if (!eventStreamManagerInitialized) {
+        // listeners are registered only after startup, see afterSingletonsInstantiated()
+        if (!eventStreamManagerInitialized
+                && (singletonsInstantiated || ApplicationContextState.isRefreshed(WorkflowUtil.getApplicationContext()))) {
             // event stream manager not ready, initialize if enabled
             synchronized(this) {
                 if (eventStreamManager != null && eventStreamManager.isEnabled()) {
@@ -5836,14 +5865,14 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
 
                 @Override
                 public void run() {
-                    //add delay to wait for other beans (AppPluginUtil & AppUtil) ready
-                    try {
-                        ApplicationContext ac = null;
-                        do {
-                            Thread.sleep(5000);
-                            ac = WorkflowUtil.getApplicationContext();
-                        } while (ac == null);
-                    } catch (Exception e) {}
+                    // #2475: wait until the application context has finished starting. The context
+                    // reference is set early during startup, so "not null" is not enough: recovering
+                    // activities runs tools that ask the context for lazy beans. Waits as long as the
+                    // context is starting; gives up quietly when it is closed or its startup failed
+                    // (the next start finds the same activities), or when the thread is interrupted.
+                    if (!waitForContext(WorkflowUtil::getApplicationContext, stuckRecoveryPollMs, "Stuck activity recovery")) {
+                        return;
+                    }
                     LogUtil.info(WorkflowManagerImpl.class.getName(), "Found possible stuck activities. Trying to recover it...");
                     
                     transactionTemplate.execute(new TransactionCallbackWithoutResult() {
@@ -5887,6 +5916,44 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             stuckActivitiesRecover.setDaemon(true);
             stuckActivitiesRecover.start();
         }
+    }
+
+    /**
+     * Waits until the application context returned by the source has finished refreshing, polling.
+     * Sleeps at least once. There is no time limit while the context is starting: a context that
+     * stays unready long after its startup began is reported once (see ApplicationContextState).
+     * @param consumer the waiting work, named in that report
+     * @return true once it has; false when the context has been closed or its startup has failed,
+     *         or when the thread is interrupted (the interrupt is kept)
+     */
+    static boolean waitForContext(Supplier<ApplicationContext> source, long pollMs, String consumer) {
+        try {
+            while (true) {
+                Thread.sleep(pollMs);
+                ApplicationContext context = source.get();
+                if (ApplicationContextState.isRefreshed(context, consumer)) {
+                    return true;
+                }
+                if (hasEnded(context)) {
+                    return false;
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /**
+     * True for a context that has been started and is no longer: closed (or closing), or its
+     * startup has failed. False for null and for a context whose startup has not begun yet.
+     */
+    private static boolean hasEnded(ApplicationContext context) {
+        if (context instanceof ConfigurableApplicationContext) {
+            ConfigurableApplicationContext configurable = (ConfigurableApplicationContext) context;
+            return configurable.isClosed() || (!configurable.isActive() && configurable.getStartupDate() > 0);
+        }
+        return false;
     }
 
     /**
