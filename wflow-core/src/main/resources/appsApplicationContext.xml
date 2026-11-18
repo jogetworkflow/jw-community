@@ -288,7 +288,8 @@
          request/plugin context (and therefore any restriction) exists, so the profile-iteration loop
          always runs unrestricted. This closes the FIRST-TOUCH case; it does not by itself cover a
          tenant profile added after startup, which still defers to whatever caller next reaches this
-         bean for that specific profile. -->
+         bean for that specific profile. #2475: the tasks themselves are scheduled from
+         afterSingletonsInstantiated(), after startup has created every singleton. -->
     <bean id="govHealthCheckManager" class="org.joget.governance.service.GovHealthCheckManager" depends-on="govHealthCheckScheduler, setupManager">
         <constructor-arg><ref bean="govHealthCheckScheduler" /></constructor-arg>
         <constructor-arg><ref bean="setupManager" /></constructor-arg>

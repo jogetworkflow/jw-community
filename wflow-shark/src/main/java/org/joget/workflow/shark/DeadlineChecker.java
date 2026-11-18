@@ -166,15 +166,25 @@ public class DeadlineChecker extends Thread {
         while (true) {
             try {
                 sleepThroughInterrupts(delay);
-                // This thread starts while the application context is still creating its singletons; a tick
-                // before startup has finished would look up beans alongside it (see
-                // WorkflowUtil.isApplicationContextRefreshed), so it is skipped.
-                if (!stopped && WorkflowUtil.isApplicationContextRefreshed()) {
-                    runMe();
-                    recoverStuckActivitiesIfDue();
-                }
+                runOnce();
             } catch (Exception ex) {
                 LogUtil.error(getClass().getName(), ex, "");
+            }
+        }
+    }
+
+    /**
+     * One pass of the checking loop. This thread starts while the application context is still creating
+     * its singletons; a pass before startup has finished would look up beans alongside it (see
+     * WorkflowUtil.isApplicationContextRefreshed), so it is skipped and the next interval tries again.
+     */
+    void runOnce() {
+        if (!stopped) {
+            if (WorkflowUtil.isApplicationContextRefreshed()) {
+                runMe();
+                recoverStuckActivitiesIfDue();
+            } else if (LogUtil.isDebugEnabled(getClass().getName())) {
+                LogUtil.debug(getClass().getName(), "Application context not ready, deadline check skipped for profile " + profile);
             }
         }
     }

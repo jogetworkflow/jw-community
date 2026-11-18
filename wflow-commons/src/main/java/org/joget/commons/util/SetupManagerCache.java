@@ -1,10 +1,12 @@
 package org.joget.commons.util;
 
 import org.joget.commons.spring.model.Setting;
+import org.springframework.context.ApplicationContext;
 
 import javax.cache.Cache;
 import javax.cache.CacheManager;
 import java.util.Collection;
+import java.util.Set;
 import java.util.concurrent.*;
 
 public class SetupManagerCache {
@@ -17,6 +19,13 @@ public class SetupManagerCache {
     private static final ConcurrentMap<String, Long> CACHE_LAST_CHECKED = new ConcurrentHashMap<>();
     private static final ConcurrentMap<String, CompletableFuture<Void>> PROFILE_IS_REFRESHING = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> THREAD_IS_REFRESHING = ThreadLocal.withInitial(() -> false);
+    // #2475: profiles whose setting-change check was due while the application context was still
+    // starting. The settings themselves are reloaded at once; only the check (which re-applies changed
+    // intervals) waits. It is replayed by the profile's next debounced refresh, i.e. the next read of
+    // that profile's settings after startup (a request of the tenant, or its governance check when
+    // enabled), even when the table has not changed since. It is not replayed from the startup thread:
+    // that would mean switching that thread into each pending profile.
+    private static final Set<String> PENDING_SETTING_CHECK = ConcurrentHashMap.newKeySet();
 
     /**
      * Cache mapping: {@code Profile string -> ConcurrentMap<String, Setting>}.
@@ -129,7 +138,7 @@ public class SetupManagerCache {
                 THREAD_IS_REFRESHING.set(true);
                 long cacheLastUpdated = CACHE_LAST_UPDATED.getOrDefault(profile, 0L);
                 long tableLastUpdated = getTableModifiedTimestamp();
-                if (!debounce || tableLastUpdated > cacheLastUpdated) {
+                if (!debounce || tableLastUpdated > cacheLastUpdated || PENDING_SETTING_CHECK.contains(profile)) {
                     // on server startup it is not yet cached, so we do not check setting changes
                     refreshCacheFromDataSource(profile, inCache);
                 }
@@ -183,7 +192,18 @@ public class SetupManagerCache {
         CACHE_LAST_CHECKED.put(profile, now);
 
         if (checkSettingChanges) {
-            getSetupManagerHelper().checkSettingChanges(settingMap);
+            // The helper asks the application context for beans. This runs on a background thread,
+            // which must not do that while the context is still starting (#2475): defer the check.
+            ApplicationContext context = SecurityUtil.getApplicationContext();
+            if (context == null || ApplicationContextState.isRefreshed(context, "Setting change check")) {
+                PENDING_SETTING_CHECK.remove(profile);
+                getSetupManagerHelper().checkSettingChanges(settingMap);
+            } else {
+                PENDING_SETTING_CHECK.add(profile);
+                if (LogUtil.isDebugEnabled(getClass().getName())) {
+                    LogUtil.debug(getClass().getName(), "Application context not ready, setting change check deferred for " + profile);
+                }
+            }
         }
     }
 

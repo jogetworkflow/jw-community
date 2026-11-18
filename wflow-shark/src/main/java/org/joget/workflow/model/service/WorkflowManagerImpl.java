@@ -82,6 +82,7 @@ import org.joget.apps.datalist.model.DataListInboxSetting;
 import org.joget.apps.datalist.model.InboxFilterQueryObject;
 import org.joget.eventstream.EventStreamManager;
 import org.joget.commons.spring.model.Setting;
+import org.joget.commons.util.ApplicationContextState;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.PagedList;
@@ -111,6 +112,7 @@ import org.joget.workflow.shark.SharkWorkflowManager;
 import org.joget.workflow.util.DeadlineThreadManager;
 import org.joget.workflow.util.WorkflowRecoveryUtil;
 import org.json.JSONObject;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.jta.JtaTransactionManager;
@@ -118,7 +120,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionCallbackWithoutResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
-public class WorkflowManagerImpl implements SharkWorkflowManager {
+public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializingSingleton {
 
     public static String EVENT_STREAM_TOPIC_PROCESS_START = "joget-process-start";
     public static String EVENT_STREAM_TOPIC_ASSIGNMENT_COMPLETE = "joget-assignment-complete";
@@ -136,6 +138,7 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
     private String previousProfile;
     private EventStreamManager eventStreamManager;
     private boolean eventStreamManagerInitialized = false;
+    private volatile boolean singletonsInstantiated = false;
     
     private static ThreadLocal migrationAssignmentUserList = new ThreadLocal() {
         @Override
@@ -171,6 +174,26 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
     }
 
     /*--- Constructors and initialization methods ---*/
+    /**
+     * #2475: event stream listeners start consuming on their own threads as soon as they are
+     * registered, and every message runs workflow code that asks the application context for lazy
+     * beans. They are therefore registered here, once startup has created every singleton, instead
+     * of from the constructor. Not when Shark was not initialized (no datasource profile before
+     * /setup): the context the setup wizard rebuilds registers them.
+     */
+    @Override
+    public void afterSingletonsInstantiated() {
+        singletonsInstantiated = true;
+        if (!initialized) {
+            return;
+        }
+        try {
+            initEventStreamManager();
+        } catch (Exception e) {
+            LogUtil.error(getClass().getName(), e, "Error initializing event stream listeners");
+        }
+    }
+
     public WorkflowManagerImpl() {
         setPath("/");
     }
@@ -3407,7 +3430,9 @@ public class WorkflowManagerImpl implements SharkWorkflowManager {
             }
         }
 
-        if (!eventStreamManagerInitialized) {
+        // listeners are registered only after startup, see afterSingletonsInstantiated()
+        if (!eventStreamManagerInitialized
+                && (singletonsInstantiated || ApplicationContextState.isRefreshed(WorkflowUtil.getApplicationContext()))) {
             // event stream manager not ready, initialize if enabled
             synchronized(this) {
                 if (eventStreamManager != null && eventStreamManager.isEnabled()) {
