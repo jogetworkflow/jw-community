@@ -1,5 +1,6 @@
 package org.joget.apps.workflow.controller;
 
+import org.joget.apps.workflow.security.EnhancedWorkflowUserManager;
 import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.LogUtil;
 import java.io.IOException;
@@ -22,6 +23,8 @@ import org.joget.workflow.model.WorkflowProcess;
 import org.joget.workflow.model.WorkflowVariable;
 import org.joget.commons.util.PagedList;
 import org.joget.directory.model.service.DirectoryManager;
+import org.joget.commons.util.SecurityUtil;
+import java.util.Properties;
 import java.util.Enumeration;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -1017,18 +1020,62 @@ public class WorkflowJsonController {
         AppUtil.writeJson(writer, jsonObject, callback);
     }
 
-    @RequestMapping("/json/workflow/testConnection")
-    public void testConnection(Writer writer, @RequestParam(value = "callback", required = false) String callback, @RequestParam("datasource") String datasource, @RequestParam("driver") String driver, @RequestParam("url") String url, @RequestParam("user") String user, @RequestParam("password") String password) throws IOException, JSONException {
-        if (DynamicDataSourceManager.SECURE_VALUE.equals(password)) {
-            password = DynamicDataSourceManager.getProperty(DynamicDataSourceManager.SECURE_FIELD);
+    @RequestMapping(value = "/json/workflow/testConnection", method = RequestMethod.POST)
+    public void testConnection(HttpServletRequest request, HttpServletResponse response, Writer writer, @RequestParam(value = "callback", required = false) String callback, @RequestParam("datasource") String datasource, @RequestParam("driver") String driver, @RequestParam("url") String url, @RequestParam("user") String user, @RequestParam("password") String password) throws IOException, JSONException {
+        // This endpoint loads a caller-supplied JDBC driver and opens a connection to a
+        // caller-supplied URL/user, optionally with the stored platform database password. Restrict
+        // it to a real system administrator (not the per-request app-designer ROLE_ADMIN elevation)
+        // over an authenticated, CSRF-protected POST.
+        if (!isCurrentUserSystemAdmin() || !SecurityUtil.validateCsrfToken(request)) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
         }
-        
+
+        if (DynamicDataSourceManager.SECURE_VALUE.equals(password)) {
+            // Only substitute the stored platform password for the masked placeholder when the
+            // caller's driver, URL and user all match the saved datasource profile, read from a
+            // single snapshot. Otherwise the masked value must never cause the stored password to
+            // be sent to a caller-chosen destination.
+            Properties profile = DynamicDataSourceManager.getProperties();
+            if (matchesSavedProfile(driver, url, user, profile)) {
+                password = profile.getProperty(DynamicDataSourceManager.SECURE_FIELD);
+            } else {
+                JSONObject jsonObject = new JSONObject();
+                jsonObject.accumulate("datasource", datasource);
+                jsonObject.accumulate("success", false);
+                AppUtil.writeJson(writer, jsonObject, callback);
+                return;
+            }
+        }
+
         boolean success = DynamicDataSourceManager.testConnection(driver, url, user, password);
 
         JSONObject jsonObject = new JSONObject();
         jsonObject.accumulate("datasource", datasource);
         jsonObject.accumulate("success", success);
         AppUtil.writeJson(writer, jsonObject, callback);
+    }
+
+    /**
+     * True only when the logged-in user is a real system administrator (actual directory roles, not
+     * the per-request app-designer elevation). Delegates to
+     * {@link EnhancedWorkflowUserManager#isRealSystemAdmin}; kept as an instance method so tests can
+     * override it.
+     */
+    protected boolean isCurrentUserSystemAdmin() {
+        return EnhancedWorkflowUserManager.isRealSystemAdmin(workflowUserManager, directoryManager);
+    }
+
+    /**
+     * True only when the caller-supplied driver, URL and user all equal the saved datasource
+     * profile's values - the precondition for substituting the stored platform password for the
+     * masked placeholder.
+     */
+    protected static boolean matchesSavedProfile(String driver, String url, String user, Properties profile) {
+        return profile != null
+                && driver != null && driver.equals(profile.getProperty("workflowDriver"))
+                && url != null && url.equals(profile.getProperty("workflowUrl"))
+                && user != null && user.equals(profile.getProperty("workflowUser"));
     }
     
     @RequestMapping(value = "/json/monitoring/activity/reassign", method = RequestMethod.POST)

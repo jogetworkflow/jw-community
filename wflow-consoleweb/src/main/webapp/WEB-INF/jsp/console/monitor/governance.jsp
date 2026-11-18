@@ -111,7 +111,7 @@
     Template.init("#menu-monitor", "#nav-governance");
     
     $(function(){
-        GovernanceUtil.init('${interval}', {
+        GovernanceUtil.init('<ui:escape value="${interval}" format="javascript"/>', {
             pass : '<ui:msgEscJS key="console.governance.pass"/>',
             fail : '<ui:msgEscJS key="console.governance.fail"/>',
             warn : '<ui:msgEscJS key="console.governance.warn"/>',

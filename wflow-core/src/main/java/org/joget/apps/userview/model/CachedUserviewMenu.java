@@ -502,7 +502,8 @@ public class CachedUserviewMenu extends UserviewMenu {
                 // check for cache availability, ajax theme, list export, page component and non-GET request for async request support
                 HttpSession session = request.getSession(false);
                 String sessionId = (session != null) ? session.getId() : null;
-                String cacheKey = UserviewCache.getCacheKey(delegate, UserviewCache.CACHE_TYPE_PAGE, null) + ":" + sessionId;
+                String pageCacheKey = UserviewCache.getCacheKey(delegate, UserviewCache.CACHE_TYPE_PAGE, null);
+                String cacheKey = pageCacheKey + ":" + sessionId;
                 boolean isAjaxTheme = getUserview().getSetting().getTheme() instanceof AjaxUniversalTheme;
                 boolean isExportRequest = request.getParameter(TableTagParameters.PARAMETER_EXPORTING) != null;
                 boolean isPageComponent = cacheKey.contains(":pc-");
@@ -530,7 +531,7 @@ public class CachedUserviewMenu extends UserviewMenu {
                         menuAsyncCache.remove(cacheKey);
 
                         // load content asynchronously
-                        LogUtil.debug(getClass().getName(), "Loading async content for " + cacheKey);
+                        LogUtil.debug(getClass().getName(), "Loading async content for " + pageCacheKey);
                         long timeout = PluginThread.getAsyncRequestTimeout();
                         AppDefinition appDef = AppUtil.getCurrentAppDefinition();
                         content = WorkflowUtil.executeAsync(() -> {
@@ -549,7 +550,7 @@ public class CachedUserviewMenu extends UserviewMenu {
 
                             // store in cache
                             menuAsyncCache.put(cacheKey, newContent);
-                            LogUtil.debug(getClass().getName(), "Loaded async content for " + cacheKey);
+                            LogUtil.debug(getClass().getName(), "Loaded async content for " + pageCacheKey);
                             return newContent;
                         }, timeout);
                         if (!loadingInProgressContent.equals(content)) {

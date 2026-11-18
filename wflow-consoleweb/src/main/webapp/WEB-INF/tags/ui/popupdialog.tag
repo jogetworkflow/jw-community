@@ -8,4 +8,4 @@
 <c:if test="${empty title}"><c:set var="title" value=" "/></c:if>
 
 UI.base = "${pageContext.request.contextPath}";
-var ${var} = new PopupDialog("${src}", "${title}");
+var ${var} = new PopupDialog("<ui:escape value="${src}" format="javascript"/>", "<ui:escape value="${title}" format="javascript"/>");

@@ -1,5 +1,7 @@
 package org.joget.apps.form.service;
 
+import java.util.Collection;
+import jakarta.servlet.http.HttpServletResponse;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.SetupManager;
 import java.io.File;
@@ -266,7 +268,12 @@ public class FileUtil implements ApplicationContextAware {
             }
             
             Map<String, String[]> tempFilePathMap = row.getTempFilePathMap();
-            if (tempFilePathMap != null && !tempFilePathMap.isEmpty()) {
+            if (tempFilePathMap != null && !tempFilePathMap.isEmpty() && (id == null || id.trim().isEmpty())) {
+                // a row with no id has no upload folder of its own; skip its files instead of failing the
+                // save after the row data has already been stored
+                LogUtil.warn(FileUtil.class.getName(), "Uploaded files of fields " + tempFilePathMap.keySet()
+                        + " not stored for a row with no id in table " + tableName);
+            } else if (tempFilePathMap != null && !tempFilePathMap.isEmpty()) {
                 for (String fieldId : tempFilePathMap.keySet()) {
                     String[] paths = tempFilePathMap.get(fieldId);
                     for (String path : paths) {
@@ -286,6 +293,49 @@ public class FileUtil implements ApplicationContextAware {
         }
     }
     
+    /**
+     * Row ids confirmed to belong to the record being stored (its rows before this submission), set
+     * around the store by the grid binder or the form service. These are the only rows a
+     * {@link #COPY_ROW_VARIABLE} reference may copy a file from.
+     */
+    private static final ThreadLocal<Set<String>> ALLOWED_COPY_ROW_SOURCES = new ThreadLocal<Set<String>>();
+
+    /**
+     * Declares the row ids (of the table being stored) that copied-row file references may use as their
+     * source during the current store, typically the rows the record had before this submission.
+     * Must be paired with {@link #clearAllowedCopyRowSources()} in a finally block.
+     * @param rowIds the ids, may be null
+     */
+    public static void setAllowedCopyRowSources(Collection<String> rowIds) {
+        Set<String> ids = new HashSet<String>();
+        if (rowIds != null) {
+            for (String id : rowIds) {
+                if (id != null && !id.isEmpty()) {
+                    ids.add(id);
+                }
+            }
+        }
+        ALLOWED_COPY_ROW_SOURCES.set(ids);
+    }
+
+    /**
+     * Clears the ids set by {@link #setAllowedCopyRowSources(Collection)}.
+     */
+    public static void clearAllowedCopyRowSources() {
+        ALLOWED_COPY_ROW_SOURCES.remove();
+    }
+
+    /**
+     * Whether a copied-row reference may take a file from the given source row: only a row confirmed to
+     * belong to the record being stored (see {@link #setAllowedCopyRowSources(Collection)}). Any other
+     * row id, including one that only appears in the submitted rows, may be another record's row, and
+     * copying its file would disclose it.
+     */
+    static boolean isAllowedCopyRowSource(String srcRowId) {
+        Set<String> allowed = ALLOWED_COPY_ROW_SOURCES.get();
+        return allowed != null && srcRowId != null && allowed.contains(srcRowId);
+    }
+
     /**
      * Resolves COPY_ROW_VARIABLE sentinels ({@code {copyRow}<sourceRowId>/<fileName>})
      * emitted when a spreadsheet row with an already-saved file/image is copied to another row.
@@ -316,6 +366,10 @@ public class FileUtil implements ApplicationContextAware {
                     if (slash <= 0 || slash >= ref.length() - 1) continue;
                     String srcRowId = ref.substring(0, slash);
                     String fileName = ref.substring(slash + 1);
+                    if (fileName.contains("/") || fileName.contains("\\") || !isAllowedCopyRowSource(srcRowId)) {
+                        LogUtil.warn(FileUtil.class.getName(), "Ignored copied row file from a row outside this record: " + srcRowId.replaceAll("[\\r\\n]", "_"));
+                        continue;
+                    }
                     try {
                         File src = getFile(fileName, tableName, srcRowId);
                         if (src != null && src.exists()) {
@@ -636,16 +690,14 @@ public class FileUtil implements ApplicationContextAware {
      * @param primaryKeyValue
      */
     public static void deleteFiles(Element element, String primaryKeyValue) {
+        String tableName;
         try {
-            String path = getUploadPath(element, primaryKeyValue);
-            File directory = new File(path);
-
-            if (directory.exists()) {
-                FileUtils.deleteDirectory(directory);
-            }
+            tableName = getTableName(element);
         } catch (Exception e) {
             LogUtil.error(FileUtil.class.getName(), e, primaryKeyValue);
+            return;
         }
+        deleteFiles(tableName, primaryKeyValue);
     }
     
     /**
@@ -659,8 +711,14 @@ public class FileUtil implements ApplicationContextAware {
             File directory = new File(path);
 
             if (directory.exists()) {
-                FileUtils.deleteDirectory(directory);
+                if (isWithinUploadBase(directory, tableName)) {
+                    FileUtils.deleteDirectory(directory);
+                } else {
+                    LogUtil.warn(FileUtil.class.getName(), "Skipped deleting upload files outside the table upload directory: " + path);
+                }
             }
+        } catch (SecurityException e) {
+            LogUtil.warn(FileUtil.class.getName(), "Skipped deleting upload files: " + e.getMessage());
         } catch (Exception e) {
             LogUtil.error(FileUtil.class.getName(), e, primaryKeyValue);
         }
@@ -684,23 +742,130 @@ public class FileUtil implements ApplicationContextAware {
      * @return 
      */
     public static String getUploadPath(String tableName, String primaryKeyValue) {
-        // validate input
-        String normalizedTableName = SecurityUtil.normalizedFileName(tableName);
-        
-        String normalizedPrimaryKeyValue = SecurityUtil.normalizedFileName(primaryKeyValue);
+        // validate input. normalizedFileName only rejects the "../" and "..\\" substrings, so the
+        // single segments ".", ".." (and bare separators) pass through it and let the table/pk
+        // directory resolve to a parent of the intended record folder. Require each part to be a
+        // single, safe path segment before it is concatenated into the upload path.
+        String normalizedTableName = validatePathSegment(SecurityUtil.normalizedFileName(tableName), "table name");
 
+        String normalizedPrimaryKeyValue = validatePrimaryKeyPath(SecurityUtil.normalizedFileName(primaryKeyValue));
+
+        return getUploadBasePath() + File.separator + normalizedTableName + File.separator + normalizedPrimaryKeyValue + File.separator;
+    }
+
+    /**
+     * Ensures a record id used under the table's upload directory cannot climb out of it or resolve
+     * to the table directory itself. Ids may contain "/" or "\\" (e.g. an ID generator format such
+     * as INV/2026/0001 is stored as nested folders), and empty or blank segments are kept as before
+     * ("INV/", "A//B" and "/A" resolve to INV, A/B and A), but the id is rejected when:
+     * <ul>
+     * <li>it is null, empty or blank as a whole, or contains NUL;</li>
+     * <li>any segment is "." or "..", or consists only of dots and spaces (Windows strips trailing
+     * dots and spaces, so ".. " or "..." behave like a dot segment there);</li>
+     * <li>no segment has a non-blank name (e.g. "/", "//", " / "), because the record directory
+     * would then be the table directory and deleting the record would delete the whole table's
+     * uploads.</li>
+     * </ul>
+     * @param primaryKeyValue the record id (already run through SecurityUtil.normalizedFileName)
+     * @return the validated record id
+     */
+    protected static String validatePrimaryKeyPath(String primaryKeyValue) {
+        if (primaryKeyValue == null || primaryKeyValue.trim().isEmpty() || primaryKeyValue.indexOf('\0') >= 0) {
+            throw new SecurityException("Invalid primary key for upload path");
+        }
+        boolean hasName = false;
+        for (String segment : primaryKeyValue.split("[/\\\\]", -1)) {
+            String trimmed = segment.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (isDotSegment(segment)) {
+                throw new SecurityException("Invalid primary key for upload path");
+            }
+            hasName = true;
+        }
+        if (!hasName) {
+            throw new SecurityException("Invalid primary key for upload path");
+        }
+        return primaryKeyValue;
+    }
+
+    /**
+     * True when a path segment is made only of dots and spaces and contains at least one dot, i.e.
+     * ".", "..", ". ", ".. ", "..." and so on. Windows resolves these to "." or "..".
+     */
+    private static boolean isDotSegment(String segment) {
+        boolean hasDot = false;
+        for (int i = 0; i < segment.length(); i++) {
+            char c = segment.charAt(i);
+            if (c == '.') {
+                hasDot = true;
+            } else if (!Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+        return hasDot;
+    }
+
+    /**
+     * Ensures a value used as a single directory level of an upload path is exactly that: a
+     * non-empty segment that cannot climb out of or redirect the path. Rejects empty/blank, "."
+     * and "..", any path separator ("/" or "\\") and NUL. Throws SecurityException otherwise.
+     * @param segment the value (already run through SecurityUtil.normalizedFileName)
+     * @param label human-readable name of the value for the error message
+     * @return the validated segment
+     */
+    protected static String validatePathSegment(String segment, String label) {
+        if (segment == null || segment.trim().isEmpty()
+                || ".".equals(segment) || "..".equals(segment)
+                || segment.indexOf('/') >= 0 || segment.indexOf('\\') >= 0
+                || segment.indexOf('\0') >= 0) {
+            throw new SecurityException("Invalid " + label + " for upload path: " + segment);
+        }
+        return segment;
+    }
+
+    /**
+     * Verifies that a record directory resolved for deletion is strictly inside its table's upload
+     * directory, so a computed path can never delete the table directory itself or anything above
+     * it. Returns false (and the caller skips the delete) if containment cannot be established.
+     * @param directory the directory about to be deleted
+     * @param tableName the table the record belongs to
+     * @return true when the directory is strictly inside app_formuploads/&lt;tableName&gt;
+     */
+    protected static boolean isWithinUploadBase(File directory, String tableName) {
+        try {
+            String table = validatePathSegment(SecurityUtil.normalizedFileName(tableName), "table name");
+            File base = new File(getUploadBasePath() + File.separator + table).getCanonicalFile();
+            File target = directory.getCanonicalFile();
+            File parent = target.getParentFile();
+            while (parent != null) {
+                if (parent.equals(base)) {
+                    return true;
+                }
+                parent = parent.getParentFile();
+            }
+            return false;
+        } catch (Exception e) {
+            LogUtil.error(FileUtil.class.getName(), e, "Unable to verify upload path containment for " + directory);
+            return false;
+        }
+    }
+
+    /**
+     * Gets the base app_formuploads directory (without any table/record segment).
+     * @return
+     */
+    protected static String getUploadBasePath() {
         String formUploadPath = SetupManager.getBaseDirectory();
-
-        // determine base path
         SetupManager setupManager = (SetupManager) appContext.getBean("setupManager");
         String dataFileBasePath = setupManager.getSettingValue("dataFileBasePath");
         if (dataFileBasePath != null && dataFileBasePath.length() > 0) {
             formUploadPath = dataFileBasePath;
         }
-
-        return formUploadPath + File.separator + "app_formuploads" + File.separator + normalizedTableName + File.separator + normalizedPrimaryKeyValue + File.separator;
+        return formUploadPath + File.separator + "app_formuploads";
     }
-    
+
     /**
      * Method used to gets the table name from the properties of a Form object
      * @param element A Form object
@@ -726,5 +891,101 @@ public class FileUtil implements ApplicationContextAware {
      */
     public void setApplicationContext(ApplicationContext appContext) throws BeansException {
         FileUtil.appContext = appContext;
+    }
+
+    /**
+     * Content types of user-uploaded files that browsers can show inline without running script.
+     * HTML, SVG, XML and anything unknown are not on the list: opened from this server they would run
+     * script in the viewer's session.
+     */
+    private static final java.util.Set<String> INLINE_SAFE_UPLOAD_TYPES = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp", "image/tiff",
+            "image/x-icon", "image/vnd.microsoft.icon", "application/pdf", "text/plain", "text/csv"));
+
+    /**
+     * Whether a user-uploaded file of this content type must be sent as a download rather than shown
+     * inline. Audio and video stay inline; unknown (null) types are downloaded.
+     * @param contentType the content type the file will be served with, may be null
+     * @return true unless the type is on the inline allow-list
+     */
+    public static boolean isDownloadOnlyUploadType(String contentType) {
+        if (contentType == null) {
+            return true;
+        }
+        String type = contentType.toLowerCase(java.util.Locale.ROOT);
+        int semicolon = type.indexOf(';');
+        if (semicolon >= 0) {
+            type = type.substring(0, semicolon);
+        }
+        type = type.trim();
+        if (type.startsWith("video/") || type.startsWith("audio/")) {
+            return false;
+        }
+        return !INLINE_SAFE_UPLOAD_TYPES.contains(type);
+    }
+
+    /**
+     * Sets the headers that keep a user-uploaded file from running script when it is served from this
+     * server: always "X-Content-Type-Options: nosniff", and for a download-only type
+     * (see {@link #isDownloadOnlyUploadType(String)}) a sandboxing Content-Security-Policy. The content
+     * type itself is left unchanged so that, for example, an uploaded SVG still renders in an img tag.
+     * @param response the response
+     * @param contentType the content type the file is served with, may be null
+     * @return true when the caller must also send the file as an attachment
+     */
+    public static boolean setUploadedFileSafetyHeaders(HttpServletResponse response, String contentType) {
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (isDownloadOnlyUploadType(contentType)) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether a file extracted from an archive stays inside the given directory once its path is
+     * fully resolved ("..", ".", links and any URL-decoded separators included).
+     * @param directory the directory the file must stay inside
+     * @param file the target file
+     * @return true only when the file's canonical path is inside the directory's canonical path
+     */
+    public static boolean isInsideDirectory(File directory, File file) {
+        try {
+            String dir = directory.getCanonicalPath();
+            String target = file.getCanonicalPath();
+            return target.startsWith(dir.endsWith(File.separator) ? dir : dir + File.separator);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether a record id would resolve to the same upload folder as a different id: it has an empty
+     * segment ("id/", "/id", "a//b"), a segment with surrounding spaces, or a segment ending with a dot
+     * (Windows drops trailing spaces and dots), or URL-decoding / Unicode normalisation would change it.
+     * Such ids are still accepted for existing records, so their
+     * files stay reachable, but a new row must not be given one.
+     * @param id the record id
+     * @return true when the id aliases another id's folder
+     */
+    public static boolean isAliasingPrimaryKey(String id) {
+        if (id == null || id.isEmpty()) {
+            return false;
+        }
+        // the upload path is built from the URL-decoded, NFC-normalised id, so an id that changes under
+        // that ("victi%6DRow", "victimRow%2F", a decomposed accent) names another id's folder
+        try {
+            if (!id.equals(SecurityUtil.normalizedFileName(id))) {
+                return true;
+            }
+        } catch (RuntimeException e) {
+            return true;
+        }
+        for (String segment : id.split("[/\\\\]", -1)) {
+            if (segment.isEmpty() || !segment.equals(segment.trim()) || segment.endsWith(".")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -1684,7 +1684,17 @@ window._CustomBuilder = {
                         }, 250);
                     },
                     error: function(xhr, status, error) {
-                        let errorText = (UI.stripHtmlTags(xhr.responseText) || status || error);
+                        //a JSON error body (e.g. the 400 for an invalid table name) carries its reason in "error"
+                        let errorText = null;
+                        try {
+                            const errorJson = JSON.parse(xhr.responseText);
+                            if (errorJson && errorJson.error) {
+                                errorText = String(errorJson.error);
+                            }
+                        } catch (e) {}
+                        if (!errorText) {
+                            errorText = (UI.stripHtmlTags(xhr.responseText) || status || error);
+                        }
                         if (errorText) {
                             errorText = errorText.replace(/\s+/g, " ").trim();
                         }
@@ -1712,6 +1722,9 @@ window._CustomBuilder = {
 
                         if (CustomBuilder.Builder.isBuilderTheme()) {
                             CustomBuilder.Builder.resetSaveButton();
+                        } else {
+                            $("#save-btn").removeAttr("disabled");
+                            $("#save-btn-toolbar").removeAttr("disabled");
                         }
                     }
                 });
@@ -4803,11 +4816,14 @@ window._CustomBuilder = {
             CustomBuilder.builderTypes.push(builder.value);
             if (builder.elements) {
                 for (var j in builder.elements) {
+                    // ids, urls and names come from the app (process names are not stripped of markup),
+                    // so they are escaped as text, and quotes too inside attributes
+                    var esc = function(v) { return $('<span></span>').text(v === undefined || v === null ? '' : String(v)).html(); };
                     var extra = '';
                     if (builder.value === "userview" && CustomBuilder.appPublished === "true") {
-                        extra = '<a class="launch" title="'+get_cbuilder_msg('ubuilder.launch')+'" href="'+CustomBuilder.contextPath+'/web/userview/'+CustomBuilder.appId+'/'+builder.elements[j].id+'" target="_blank"><i class="zmdi zmdi-play"></i></a>';
+                        extra = '<a class="launch" title="'+get_cbuilder_msg('ubuilder.launch')+'" href="'+CustomBuilder.contextPath+'/web/userview/'+CustomBuilder.appId+'/'+esc(builder.elements[j].id).replace(/"/g, '&quot;')+'" target="_blank"><i class="zmdi zmdi-play"></i></a>';
                     }
-                    $(li).find("ul").append('<li class="item" data-id="'+builder.elements[j].id+'" ><a class="builder-link" href="'+builder.elements[j].url+'" target="_self">'+builder.elements[j].label+'</a>'+extra+'</li>');
+                    $(li).find("ul").append('<li class="item" data-id="'+esc(builder.elements[j].id).replace(/"/g, '&quot;')+'" ><a class="builder-link" href="'+esc(builder.elements[j].url).replace(/"/g, '&quot;')+'" target="_self">'+esc(builder.elements[j].label)+'</a>'+extra+'</li>');
                 }
             }
             container.append(li);

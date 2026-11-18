@@ -1951,9 +1951,25 @@ public class PluginManager implements ApplicationContextAware {
      * @return
      */
     protected Plugin loadClassPathPlugin(String name) {
+        return instantiateClassPathPlugin(name, PluginManager.class.getClassLoader());
+    }
+
+    /**
+     * Instantiates the named class from the given class loader when it is a plugin. The name can come
+     * from a request URL, so the class is loaded without running its static initializer, and a class
+     * that is not a {@link Plugin} is never instantiated.
+     * @param name the class name
+     * @param classLoader the class loader to load it from
+     * @return the plugin, or null when the class is missing, not a plugin or cannot be instantiated
+     */
+    static Plugin instantiateClassPathPlugin(String name, ClassLoader classLoader) {
         Plugin plugin = null;
         try {
-            Class clazz = Class.forName(name);
+            Class clazz = Class.forName(name, false, classLoader);
+            if (!Plugin.class.isAssignableFrom(clazz)) {
+                LogUtil.debug(PluginManager.class.getName(), "class " + name + " is not a plugin");
+                return null;
+            }
             Object obj = clazz.newInstance();
             plugin = (Plugin) obj;
         } catch (Exception ex) {

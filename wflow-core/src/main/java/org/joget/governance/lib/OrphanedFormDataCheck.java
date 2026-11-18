@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collection;
 import java.util.Date;
@@ -354,6 +355,33 @@ public class OrphanedFormDataCheck extends GovHealthCheckAbstract implements Gov
         return tables;
     }
 
+    /**
+     * Drops the given orphaned form data tables and clears their form table cache.
+     * The connection and statement are always closed, also when creating the statement fails.
+     * @return true when every table was dropped
+     */
+    protected boolean dropTables(DataSource ds, FormDataDao formDataDao, Set<String> tables) throws SQLException {
+        boolean success = true;
+        try (Connection con = ds.getConnection(); Statement statement = con.createStatement()) {
+            for (String t : tables) {
+                LogUtil.info(OrphanedFormDataCheck.class.getName(), "Remove app_fd_" + t);
+
+                try {
+                    //delete tables
+                    String sql = "DROP TABLE app_fd_" + t;
+                    statement.execute(sql);
+
+                    //delete hibernate mapping file & cache
+                    formDataDao.clearFormTableCache(t);
+                } catch (Exception ex) {
+                    LogUtil.info(getClassName(), "Fail to drop table app_fd_" + t + " due to " + ex.getMessage());
+                    success = false;
+                }
+            }
+        }
+        return success;
+    }
+
     @Override
     public List<GovHealthCheckAction> getActions() {
         if (actions == null) {
@@ -366,31 +394,7 @@ public class OrphanedFormDataCheck extends GovHealthCheckAbstract implements Gov
                     try {
                         FormDataDao formDataDao = (FormDataDao) AppUtil.getApplicationContext().getBean("formDataDao");
                         DataSource ds = (DataSource) AppUtil.getApplicationContext().getBean("setupDataSource");
-                        Connection con = null;
-                        Statement statement = null;
-                        try {
-                            con = ds.getConnection();
-                            statement = con.createStatement();
-
-                            for (String t : tables) {
-                                LogUtil.info(OrphanedFormDataCheck.class.getName(), "Remove app_fd_" + t);
-                                
-                                try {
-                                    //delete tables
-                                    String sql = "DROP TABLE app_fd_" + t;
-                                    statement.execute(sql);
-
-                                    //delete hibernate mapping file & cache
-                                    formDataDao.clearFormTableCache(t);
-                                } catch (Exception ex) {
-                                    LogUtil.info(getClassName(), "Fail to drop table app_fd_" + t + " due to " + ex.getMessage());
-                                    hasError = true;
-                                }
-                            }
-                        } finally{
-                            statement.close();
-                            con.close();
-                        }
+                        hasError = !dropTables(ds, formDataDao, tables);
                     } catch (Exception e) {
                         hasError = true;
                         LogUtil.error(getClassName(), e, "");

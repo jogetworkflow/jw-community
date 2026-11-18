@@ -1,5 +1,7 @@
 package org.joget.apps.userview.service;
 
+import org.joget.apps.datalist.service.DataListUtil;
+
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import java.util.ArrayList;
@@ -111,6 +113,28 @@ public class UserviewUtil implements ApplicationContextAware, ServletContextAwar
         return content;
     }
     
+    /**
+     * Returns the root cause of a page render error (class and message) for users who can design
+     * the current app, so they keep their debugging information, or null for everyone else, who
+     * only see the generic error page. The full error is logged by the caller.
+     * @param error the render error
+     * @return the detail to show, or null
+     */
+    public static String getMenuErrorDetail(Throwable error) {
+        return getMenuErrorDetail(error, DataListUtil.canCurrentUserViewErrorDetail());
+    }
+
+    static String getMenuErrorDetail(Throwable error, boolean showDetail) {
+        if (!showDetail || error == null) {
+            return null;
+        }
+        Throwable cause = error;
+        while (cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        return cause.toString();
+    }
+
     /**
      * Method used to retrieve HTML template of an userview menu
      * @param menu

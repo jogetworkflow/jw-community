@@ -3014,7 +3014,7 @@ public class ConsoleWebController {
             return "console/apps/messageImportPO";
         }
         if (containerId != null && columnId != null && lang != null) {
-            map.addAttribute("script", "parent.JPopup.hide(\"importPoDialog\");parent.I18nEditor.loadLocale(\"#"+containerId+"\", \""+lang+"\", \""+columnId+"\");");
+            map.addAttribute("script", "parent.JPopup.hide(\"importPoDialog\");parent.I18nEditor.loadLocale(\"#"+StringUtil.escapeString(containerId, StringUtil.TYPE_JAVASCIPT, null)+"\", \""+StringUtil.escapeString(lang, StringUtil.TYPE_JAVASCIPT, null)+"\", \""+StringUtil.escapeString(columnId, StringUtil.TYPE_JAVASCIPT, null)+"\");");
         } else {
             String contextPath = WorkflowUtil.getHttpServletRequest().getContextPath();
             String url = contextPath + "/web/console/app/" + appDef.getId() + "/" + appDef.getVersion() + "/message";
@@ -3564,7 +3564,7 @@ public class ConsoleWebController {
             jsonObject.put("orgId", props.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_URI, props.getProperty(AppDevUtil.PROPERTY_GIT_URI));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_USERNAME, props.getProperty(AppDevUtil.PROPERTY_GIT_USERNAME));
-            jsonObject.put(AppDevUtil.PROPERTY_GIT_PASSWORD, props.getProperty(AppDevUtil.PROPERTY_GIT_PASSWORD));
+            jsonObject.put(AppDevUtil.PROPERTY_GIT_PASSWORD, AppDevUtil.protectGitPassword(props.getProperty(AppDevUtil.PROPERTY_GIT_PASSWORD)));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_PULL, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_PULL));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC));
@@ -3895,7 +3895,15 @@ public class ConsoleWebController {
     }
     
     @RequestMapping("/json/console/app/(*:appId)/(~:version)/form/binder/columns/options")
-    public void consoleFormBinderColumnsOptionsJson(Writer writer, @RequestParam(value = "appId") String appId, @RequestParam(value = "version", required = false) String version, @RequestParam(value = "callback", required = false) String callback, @RequestParam String binderJson) throws IOException, JSONException {
+    public void consoleFormBinderColumnsOptionsJson(Writer writer, HttpServletRequest request, HttpServletResponse response, @RequestParam(value = "appId") String appId, @RequestParam(value = "version", required = false) String version, @RequestParam(value = "callback", required = false) String callback, @RequestParam String binderJson) throws IOException, JSONException {
+        // Instantiates the binder from request JSON and calls getEntity(), which for the database
+        // wizard binders opens a JDBC connection from the request's driver/url/credentials. Served
+        // from "/web/json/*", which CSRFGuard excludes, so require the CSRF token (the property
+        // editor sends it on every XHR).
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         AppDefinition appDef = appService.getAppDefinition(appId, version);
         
         JSONArray jsonArray = new JSONArray();
@@ -4275,7 +4283,7 @@ public class ConsoleWebController {
     public String consoleFormCreate(ModelMap model, @RequestParam(value = "appId") String appId, @RequestParam(value = "version", required = false) String version, @RequestParam(value = "activityDefId", required = false) String activityDefId, @RequestParam(value = "processDefId", required = false) String processDefId) {
         AppDefinition appDef = appService.getAppDefinition(appId, version);
         model.addAttribute("appId", appDef.getId());
-        model.addAttribute("appVersion", version);
+        model.addAttribute("appVersion", appDef.getVersion());
         model.addAttribute("appDefinition", appDef);
         model.addAttribute("formDefinition", new FormDefinition());
         model.addAttribute("activityDefId", activityDefId);
@@ -4328,7 +4336,7 @@ public class ConsoleWebController {
 
         String formId = formDefinition.getId();
         model.addAttribute("appId", appDef.getId());
-        model.addAttribute("appVersion", version);
+        model.addAttribute("appVersion", appDef.getVersion());
         model.addAttribute("appDefinition", appDef);
         model.addAttribute("formId", formId);
         model.addAttribute("formDefinition", formDefinition);
@@ -4380,8 +4388,16 @@ public class ConsoleWebController {
         }
         
         Form form = (Form) formService.createElementFromJson(json);
+        String tableName = form.getPropertyString("tableName");
+        // reject a changed table name that is not letters, numbers and underscores (an existing
+        // legacy value, or a missing one, is kept as is so the form can still be saved)
+        String storedTableName = formDef.getTableName() != null ? formDef.getTableName() : "";
+        if (!tableName.equals(storedTableName) && !FormUtil.isValidTableName(tableName)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ResourceBundleUtil.getMessage("console.form.error.label.tableNameInvalid"));
+            return null;
+        }
         formDef.setName(form.getPropertyString("name"));
-        formDef.setTableName(form.getPropertyString("tableName"));
+        formDef.setTableName(tableName);
         formDef.setJson(PropertyUtil.propertiesJsonStoreProcessing(formDef.getJson(), json));
         formDef.setDescription(form.getPropertyString("description"));
 
@@ -4486,7 +4502,9 @@ public class ConsoleWebController {
         return "console/setting/general";
     }
 
-    @RequestMapping("/console/setting/general/loginHash")
+    // Returns a login hash usable for master login, derived from the stored master password when the masked value
+    // is sent, so it is POST only (checked by CSRFGuard, and the password stays out of URLs) and never JSONP.
+    @RequestMapping(value = "/console/setting/general/loginHash", method = RequestMethod.POST)
     public void loginHash(Writer writer, @RequestParam(value = "callback", required = false) String callback, @RequestParam("username") String username, @RequestParam("password") String password) throws JSONException, IOException {
         if (SetupManager.SECURE_VALUE.equals(password)) {
             password = setupManager.getSettingValue(SetupManager.MASTER_LOGIN_PASSWORD);
@@ -4499,7 +4517,7 @@ public class ConsoleWebController {
         JSONObject jsonObject = new JSONObject();
         jsonObject.accumulate("hash", user.getLoginHash());
 
-        AppUtil.writeJson(writer, jsonObject, callback);
+        AppUtil.writeJson(writer, jsonObject, null);
     }
 
     @RequestMapping("/console/setting/general/changeSystemThemeAutomatically")
@@ -4513,6 +4531,15 @@ public class ConsoleWebController {
         jsonObject.accumulate("success", "Theme has been changed to" +  deviceTheme + "successfully");
 
         AppUtil.writeJson(writer, jsonObject, callback);
+    }
+
+    /**
+     * General settings that stay under platform control in virtual-host (cloud) mode, so a tenant
+     * administrator cannot set them: the shared data path, the designer web URL, and the Glowroot
+     * URL, which the APM proxy fetches from the shared server.
+     */
+    static boolean isPlatformOnlySetting(String paramName) {
+        return "dataFileBasePath".equals(paramName) || "designerwebBaseUrl".equals(paramName) || "glowrootUrl".equals(paramName);
     }
 
     @RequestMapping(value = "/console/setting/general/submit", method = RequestMethod.POST)
@@ -4575,7 +4602,7 @@ public class ConsoleWebController {
                 setting.setValue(paramValue);
             }
             
-            if (HostManager.isVirtualHostEnabled() && ("dataFileBasePath".equals(paramName) || "designerwebBaseUrl".equals(paramName))) {
+            if (HostManager.isVirtualHostEnabled() && isPlatformOnlySetting(paramName)) {
                 setting.setValue("");
             }
             
@@ -6451,7 +6478,7 @@ public class ConsoleWebController {
             jsonObject.put("orgId", props.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_ORG));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_URI, props.getProperty(AppDevUtil.PROPERTY_GIT_URI));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_USERNAME, props.getProperty(AppDevUtil.PROPERTY_GIT_USERNAME));
-            jsonObject.put(AppDevUtil.PROPERTY_GIT_PASSWORD, props.getProperty(AppDevUtil.PROPERTY_GIT_PASSWORD));
+            jsonObject.put(AppDevUtil.PROPERTY_GIT_PASSWORD, AppDevUtil.protectGitPassword(props.getProperty(AppDevUtil.PROPERTY_GIT_PASSWORD)));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_PULL, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_PULL));
             jsonObject.put(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC, props.getProperty(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC));
@@ -6480,7 +6507,7 @@ public class ConsoleWebController {
             if (!jsonObject.isNull(AppDevUtil.PROPERTY_GIT_URI)) {
                 appProps.setProperty(AppDevUtil.PROPERTY_GIT_URI, jsonObject.getString(AppDevUtil.PROPERTY_GIT_URI));
                 appProps.setProperty(AppDevUtil.PROPERTY_GIT_USERNAME, jsonObject.getString(AppDevUtil.PROPERTY_GIT_USERNAME));
-                appProps.setProperty(AppDevUtil.PROPERTY_GIT_PASSWORD, jsonObject.getString(AppDevUtil.PROPERTY_GIT_PASSWORD));
+                appProps.setProperty(AppDevUtil.PROPERTY_GIT_PASSWORD, AppDevUtil.unprotectGitPassword(jsonObject.getString(AppDevUtil.PROPERTY_GIT_PASSWORD)));
                 appProps.setProperty(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT, jsonObject.get(AppDevUtil.PROPERTY_GIT_CONFIG_EXCLUDE_COMMIT).toString());
                 appProps.setProperty(AppDevUtil.PROPERTY_GIT_CONFIG_PULL, jsonObject.get(AppDevUtil.PROPERTY_GIT_CONFIG_PULL).toString());
                 appProps.setProperty(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC, jsonObject.get(AppDevUtil.PROPERTY_GIT_CONFIG_AUTO_SYNC).toString());

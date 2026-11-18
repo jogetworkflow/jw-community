@@ -2,6 +2,7 @@ package org.joget.apps.app.service;
 
 import bsh.EvalError;
 import bsh.Interpreter;
+import bsh.TargetError;
 import com.google.gson.Gson;
 
 import java.util.Collections;
@@ -203,7 +204,7 @@ public class AppPluginUtil implements ApplicationContextAware {
         try {
             return executeScript(script, properties, false);
         } catch (Exception e) {
-            LogUtil.error(AppPluginUtil.class.getName(), e, "Error executing script");
+            LogUtil.error(AppPluginUtil.class.getName(), null, "Error executing script: " + describeScriptError(e));
             return null;
         }
     }
@@ -218,7 +219,7 @@ public class AppPluginUtil implements ApplicationContextAware {
             try {
                 script = BeanshellTransformer.doTransform(script);
             } catch (Exception e) {
-                LogUtil.error(AppPluginUtil.class.getName(), e, "Error transforming script, falling back to initial script");
+                LogUtil.error(AppPluginUtil.class.getName(), null, "Error transforming script, falling back to initial script: " + describeScriptError(e));
                 if (throwException) {
                     throw new RuntimeException("Error executing script");
                 }
@@ -230,21 +231,78 @@ public class AppPluginUtil implements ApplicationContextAware {
             for (Object key : properties.keySet()) {
                 interpreter.set(key.toString(), properties.get(key));
             }
-            LogUtil.debug(AppPluginUtil.class.getName(), "Executing script " + script);
+            // the script may already hold decrypted secrets from hash variables, so only its size is logged
+            LogUtil.debug(AppPluginUtil.class.getName(), "Executing script (" + (script != null ? script.length() : 0) + " characters)");
             result = interpreter.eval(script);
             return result;
         } catch (EvalError e) {
-            LogUtil.error(AppPluginUtil.class.getName(), e, "Error executing script, line number: " + e.getErrorLineNumber());
+            LogUtil.error(AppPluginUtil.class.getName(), null, "Error executing script, line number: " + e.getErrorLineNumber() + ", " + describeScriptError(e));
             if (throwException) {
                 throw new RuntimeException("Error executing script");
             }
         } catch (Exception e) {
-            LogUtil.error(AppPluginUtil.class.getName(), e, "Error executing script");
+            LogUtil.error(AppPluginUtil.class.getName(), null, "Error executing script: " + describeScriptError(e));
             if (throwException) {
                 throw new RuntimeException("Error executing script");
             }
         }
         return null;
+    }
+
+    /**
+     * Describes a script failure for the log: the exception class, its message and the class and
+     * message of its cause (for a TargetError, the exception the script code threw). BeanShell
+     * quotes the script source in its messages (for example "inline evaluation of: ``...''"), and
+     * the script may already hold secrets decrypted from hash variables, so every quoted part of a
+     * message is masked, each message is cut to a bounded length, and neither the throwable nor its
+     * stack trace is logged.
+     */
+    static String describeScriptError(Throwable e) {
+        if (e == null) {
+            return "";
+        }
+        String description = describeThrowable(e);
+        Throwable cause = e.getCause();
+        if (cause == null && e instanceof TargetError) {
+            cause = ((TargetError) e).getTarget();
+        }
+        if (cause != null && cause != e) {
+            description += " caused by " + describeThrowable(cause);
+        }
+        return description;
+    }
+
+    private static final int MAX_LOGGED_SCRIPT_ERROR_MESSAGE = 300;
+    private static final java.util.regex.Pattern QUOTED_SCRIPT_ERROR_TEXT = java.util.regex.Pattern.compile(
+            "(?s)``.*''|``.*$|\"(?:[^\"\\\\]|\\\\.)*(?:\"|$)|'(?:[^'\\\\]|\\\\.)*(?:'|$)");
+
+    private static String describeThrowable(Throwable t) {
+        String message;
+        try {
+            message = t.getMessage();
+        } catch (RuntimeException e) {
+            message = null;
+        }
+        if (message == null || message.trim().isEmpty()) {
+            return t.getClass().getName();
+        }
+        return t.getClass().getName() + ": " + maskQuotedText(message);
+    }
+
+    /**
+     * Masks quoted text in a script error message (BeanShell's ``...'' source quotes, "..." and
+     * '...' literals), removes line breaks and cuts the result to a bounded length.
+     */
+    static String maskQuotedText(String message) {
+        if (message == null) {
+            return "";
+        }
+        String masked = QUOTED_SCRIPT_ERROR_TEXT.matcher(message).replaceAll("[quoted text removed]");
+        masked = masked.replaceAll("[\\r\\n\\t]+", " ").trim();
+        if (masked.length() > MAX_LOGGED_SCRIPT_ERROR_MESSAGE) {
+            masked = masked.substring(0, MAX_LOGGED_SCRIPT_ERROR_MESSAGE) + "...";
+        }
+        return masked;
     }
     
     // least recently used (LRU) cache to hold generated styles

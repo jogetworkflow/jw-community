@@ -50,6 +50,41 @@ Follow us for the latest news and updates
 To build from source, please refer to [Build Source Code](https://kb.joget.org/jw/web/userview/jdocs/docs/DX9/joget-open-source).
 
 
+## Configuration Notes
+
+### Inlining images as Base64 (`img2base64`, wflow-commons `StringUtil.imageToBase64`)
+
+The `img2base64` escape format of hash variables (for example `#form.table.field?img2base64#`)
+replaces each `<img src="...">` that points inside this webapp with a `data:` URI. The image is
+fetched by the server from itself:
+
+- The fetch always goes to the loopback address `127.0.0.1` on the connector's own local port
+  (`request.getLocalPort()`), first over `http` and then over `https`. It is never sent to the host
+  or port taken from the request's `Host` header. The original host is only passed on as the `Host`
+  header so the same profile or tenant is resolved, together with the viewer's `JSESSIONID`.
+- Only a `src` that is a clean path inside the webapp context is fetched (no `..`, `//`, `;`,
+  backslashes, schemes or encoded dots, slashes, backslashes, semicolons or percent signs).
+- Redirects are not followed.
+- Only an HTTP `200` response with an `image/*` content type of at most 5 MB is inlined. Any other
+  response leaves the image as a URL.
+
+If the request's local port is not a plain HTTP or HTTPS connector that the server can reach on
+loopback (for example an AJP connector behind Apache httpd, or a connector bound only to a
+non-loopback address), set the JVM system property `wflow.img2base64.localUrl` to the base URL the
+server should use to reach itself, for example:
+
+```
+-Dwflow.img2base64.localUrl=http://10.0.0.5:8080
+```
+
+The value must be `http` or `https` with a host. When a valid value is set, only that URL is tried;
+an invalid value is logged and ignored, and the loopback default above is used instead. An `https`
+value is verified normally, so a self-signed certificate on that URL makes the fetch fail.
+
+The image also stays as a URL, instead of being inlined, when there is no working local URL, when
+the request has no usable `Host` header, or when the `src` contains a control character.
+
+
 ## Contributing
 
 Joget is an open source project and if you would like to contribute, please refer to [How to Contribute](https://kb.joget.org/jw/web/userview/jdocs/docs/DX9/how-to-contribute).

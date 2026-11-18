@@ -1383,6 +1383,13 @@ FormBuilder = {
                 data : {
                     "binderJson" : JSON.encode(CustomBuilder.data.properties['loadBinder'])
                 },
+                beforeSend: function (request) {
+                    //served from "/web/json/*", which is excluded from CSRFGuard, so it validates the token itself
+                    if (typeof ConnectionManager !== "undefined" && ConnectionManager !== null
+                            && ConnectionManager.tokenName !== undefined && ConnectionManager.tokenName !== null && ConnectionManager.tokenName !== "") {
+                        request.setRequestHeader(ConnectionManager.tokenName, ConnectionManager.tokenValue);
+                    }
+                },
                 success: function(data) {
                     if(data !== undefined && data !== null){
                         var options = $.parseJSON(data);

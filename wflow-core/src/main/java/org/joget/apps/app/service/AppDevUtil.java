@@ -565,7 +565,69 @@ public class AppDevUtil {
         }
         return props;
     }
-    
+
+    /**
+     * Reads the app's dev properties (designers, git settings) for a read-only check, without
+     * creating the app's project directory and without decrypting the git password. A missing
+     * properties file means no properties.
+     * @param appDef
+     * @return the stored properties, empty when there are none
+     */
+    public static Properties readAppDevPropertiesIfPresent(AppDefinition appDef) {
+        Properties props = new Properties();
+        if (appDef == null || appDef.getAppId() == null) {
+            return props;
+        }
+        File projectDir = new File(getAppDevBaseDirectory(), SecurityUtil.normalizedFileName(appDef.getAppId()));
+        File file = new File(projectDir, FILE_APP_PROPERTIES);
+        if (file.isFile()) {
+            try (FileInputStream fis = new FileInputStream(file)) {
+                props.load(fis);
+            } catch (IOException e) {
+                LogUtil.debug(AppDevUtil.class.getName(), FILE_APP_PROPERTIES + " could not be loaded for " + appDef.getAppId());
+            }
+        }
+        return props;
+    }
+
+    /**
+     * Returns the git password in the form sent to the property editor: inside the secure value
+     * envelope (encrypted when a data encryption implementation exists), so that
+     * PropertyUtil.propertiesJsonLoadProcessing masks it in the page and
+     * PropertyUtil.propertiesJsonStoreProcessing restores it when the password is not retyped.
+     * @param password the decrypted password from getAppDevProperties
+     * @return
+     */
+    public static String protectGitPassword(String password) {
+        if (password == null || password.isEmpty()) {
+            return password;
+        }
+        String protectedPassword = SecurityUtil.encrypt(password);
+        if (!SecurityUtil.hasSecurityEnvelope(protectedPassword)) {
+            // no data encryption available: the envelope alone still lets the page mask the value
+            protectedPassword = SecurityUtil.ENVELOPE + password + SecurityUtil.ENVELOPE;
+        }
+        return protectedPassword;
+    }
+
+    /**
+     * Reverses the envelope-only form of protectGitPassword (used when no data encryption is
+     * available) before the submitted password is stored. Encrypted values are returned unchanged.
+     * Without data encryption, a real password that itself starts and ends with the envelope
+     * (SecurityUtil.ENVELOPE) loses that leading and trailing envelope when stored.
+     * @param password the submitted password after PropertyUtil.propertiesJsonStoreProcessing
+     * @return
+     */
+    public static String unprotectGitPassword(String password) {
+        String envelope = SecurityUtil.ENVELOPE;
+        if (password != null && password.length() >= envelope.length() * 2
+                && password.startsWith(envelope) && password.endsWith(envelope)
+                && !SecurityUtil.hasSecurityEnvelope(password)) {
+            return password.substring(envelope.length(), password.length() - envelope.length());
+        }
+        return password;
+    }
+
     public static void setAppDevProperties(AppDefinition appDef, Properties props) throws IOException {
         String baseDir = AppDevUtil.getAppDevBaseDirectory();
         String projectDirName = SecurityUtil.normalizedFileName(appDef.getAppId());

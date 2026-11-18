@@ -24,10 +24,28 @@ import java.util.HashMap;
 import java.util.Map;
 
 public abstract class MfaAuthenticator extends ExtDefaultPlugin implements PropertyEditable {
-    
+
+    /**
+     * Server-side, thread-bound signal that OTP has just been successfully verified for a
+     * username on this request thread. It is set only around the post-login processing that
+     * runs after a valid OTP is entered (see loginUser). This replaces the previous,
+     * attacker-forgeable "request URL contains the MFA class name" exemption used to avoid
+     * re-challenging the user who just passed the OTP step.
+     */
+    private static final ThreadLocal<String> VERIFIED_OTP_USER = new ThreadLocal<String>();
+
+    /**
+     * Whether OTP has just been verified for the given username on the current request thread.
+     * @param username
+     * @return
+     */
+    public static boolean isOtpVerifiedFor(String username) {
+        return username != null && username.equals(VERIFIED_OTP_USER.get());
+    }
+
     /**
      * Return Key used to store MFA status & data
-     * @return 
+     * @return
      */
     public abstract String getKey();
     
@@ -151,9 +169,19 @@ public abstract class MfaAuthenticator extends ExtDefaultPlugin implements Prope
                 // user as the user logging in, treat it as a profile update, and skip the
                 // login info alert. #1503
                 wum.setCurrentThreadUser(WorkflowUserManager.ROLE_ANONYMOUS);
+                // Mark OTP as verified for this user on this thread so loginPostProcessing does
+                // not re-challenge the user who just passed the OTP step. This is a server-side
+                // signal, not derived from any request attribute, so it cannot be forged.
+                String previousVerifiedOtpUser = VERIFIED_OTP_USER.get();
+                VERIFIED_OTP_USER.set(username);
                 try {
                     userSecurity.loginPostProcessing(user, null, true);
                 } finally {
+                    if (previousVerifiedOtpUser == null) {
+                        VERIFIED_OTP_USER.remove();
+                    } else {
+                        VERIFIED_OTP_USER.set(previousVerifiedOtpUser);
+                    }
                     wum.setCurrentThreadUser(user);
                 }
             }
