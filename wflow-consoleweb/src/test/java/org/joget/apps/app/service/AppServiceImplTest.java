@@ -3,6 +3,7 @@ package org.joget.apps.app.service;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.commons.util.HostManager;
 import org.joget.directory.model.User;
+import org.joget.workflow.model.service.WorkflowUserManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,8 +17,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -203,6 +208,147 @@ public class AppServiceImplTest {
             TransactionSynchronizationManager.setActualTransactionActive(false);
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    /**
+     * Race guard (#1825) — updateRunningProcesses() must register the migration in
+     * processMigration BEFORE the background thread runs. The thread is held at its first
+     * step, so if the registration moves back inside run(), the controller's
+     * tryReleaseProcessUpdate() would delete the lock while migration is still pending.
+     */
+    @Test
+    public void testUpdateRunningProcesses_registersMigrationBeforeThreadRuns() throws Exception {
+        final CountDownLatch release = new CountDownLatch(1);
+        WorkflowUserManager workflowUserManager = mock(WorkflowUserManager.class);
+        // Hold the migration thread at its start, then end it without touching any DAO
+        doAnswer(invocation -> {
+            release.await(10, TimeUnit.SECONDS);
+            throw new RuntimeException("migration thread stopped by test");
+        }).when(workflowUserManager).setCurrentThreadUser(nullable(User.class));
+        appService.workflowUserManager = workflowUserManager;
+        AppUtil.setCurrentAppDefinition(appDef);
+
+        String migrationKey = TEST_PROFILE + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::1";
+        Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
+
+        try {
+            // 1. Save takes the lock and deploys, which starts the migration
+            assertTrue(appService.lockProcessUpdate(appDef));
+            appService.updateRunningProcesses("testApp", 1L, 2L);
+
+            // Assert: migration is registered although the thread has not run yet
+            assertTrue(appService.processMigration.containsKey(migrationKey), "Migration must be registered before the thread runs");
+
+            // 2. Controller's release while migration is pending
+            appService.tryReleaseProcessUpdate(appDef);
+
+            // Assert: Lock remains
+            assertTrue(Files.exists(lockPath), "Lock must remain while the migration thread has not finished");
+        } finally {
+            release.countDown();
+        }
+
+        // 3. Thread ends -> its finally-block removes the entry and releases the lock
+        long deadline = System.currentTimeMillis() + 10000;
+        while (Files.exists(lockPath) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertFalse(appService.processMigration.containsKey(migrationKey), "Thread must remove its migration entry when it ends");
+        assertFalse(Files.exists(lockPath), "Lock must be released when the migration thread ends");
+    }
+
+    /**
+     * Failed thread start (#1825) — if starting the migration thread fails with an Error (e.g.
+     * OutOfMemoryError: unable to create new native thread) inside the committed
+     * afterCompletion callback, the migration entry must be removed and the lock released.
+     * Spring swallows Throwables thrown from afterCompletion, so without this every later save
+     * is blocked and /process/builder/json returns 503, with nothing in the log.
+     */
+    @Test
+    public void testUpdateRunningProcesses_threadStartError_lockStillReleased() throws Exception {
+        final OutOfMemoryError startFailure = new OutOfMemoryError("unable to create new native thread (test)");
+        AppServiceImpl service = new AppServiceImpl(new ProcessUpdateLockManager(baseDirectory)) {
+            @Override
+            protected void startMigrationThread(Thread thread) {
+                throw startFailure;
+            }
+        };
+        service.workflowUserManager = mock(WorkflowUserManager.class);
+        AppUtil.setCurrentAppDefinition(appDef);
+
+        String migrationKey = TEST_PROFILE + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::1";
+        Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
+
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            // 1. Save takes the lock and deploys; migration start is deferred to afterCompletion
+            assertTrue(service.lockProcessUpdate(appDef));
+            service.updateRunningProcesses("testApp", 1L, 2L);
+            TransactionSynchronization synchronization = TransactionSynchronizationManager.getSynchronizations().get(0);
+
+            // 2. Transaction commits; the migration thread fails to start
+            try {
+                synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+                fail("The Error must not be swallowed");
+            } catch (OutOfMemoryError e) {
+                assertSame(startFailure, e);
+            }
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        // Assert: no migration entry is left behind
+        assertFalse(service.processMigration.containsKey(migrationKey), "Migration entry must be removed when the thread fails to start");
+
+        // 3. Controller's release
+        service.tryReleaseProcessUpdate(appDef);
+
+        // Assert: Lock is released, so the next save is not blocked
+        assertFalse(Files.exists(lockPath), "Lock must be released when the migration thread fails to start");
+        assertFalse(service.hasProcessUpdate(appDef), "Process Builder must not report an update in progress");
+    }
+
+    /**
+     * Failure before the thread is created (#1825) — the migration intent (#2277) is recorded
+     * inside afterCompletion just before the thread starts. A failure there must also remove the
+     * migration entry and release the lock; otherwise Spring swallows it and the save lock is
+     * stuck, the same way as a failed thread start.
+     */
+    @Test
+    public void testUpdateRunningProcesses_intentRecordingFailure_lockStillReleased() throws Exception {
+        final RuntimeException captureFailure = new RuntimeException("cannot capture migration user (test)");
+        AppServiceImpl service = new AppServiceImpl(new ProcessUpdateLockManager(baseDirectory)) {
+            @Override
+            protected String captureMigrationUsername() {
+                throw captureFailure;
+            }
+        };
+        service.workflowUserManager = mock(WorkflowUserManager.class);
+        AppUtil.setCurrentAppDefinition(appDef);
+
+        String migrationKey = TEST_PROFILE + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::1";
+        Path lockPath = Paths.get(processMigrationPath + "testApp_1.lock");
+
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            // 1. Save takes the lock and deploys; migration start is deferred to afterCompletion
+            assertTrue(service.lockProcessUpdate(appDef));
+            service.updateRunningProcesses("testApp", 1L, 2L);
+
+            // 2. Transaction commits; recording the intent fails before the thread is created
+            TransactionSynchronizationManager.getSynchronizations().get(0).afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        // Assert: no migration entry is left behind and the lock is released
+        assertFalse(service.processMigration.containsKey(migrationKey), "Migration entry must be removed when the migration cannot start");
+        service.tryReleaseProcessUpdate(appDef);
+        assertFalse(Files.exists(lockPath), "Lock must be released when the migration cannot start");
     }
 
     private static class RecordingAppServiceImpl extends AppServiceImpl {

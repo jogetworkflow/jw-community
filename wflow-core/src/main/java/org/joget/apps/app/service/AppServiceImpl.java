@@ -3229,12 +3229,13 @@ public class AppServiceImpl implements AppService {
      * @param migrationKey the processMigration key to clear when the thread finishes
      */
     protected void startProcessMigrationThread(final String profile, final AppDefinition appDef, final User currentUser, final String packageId, final Long fromVersion, final Long toVersion, final String migrationKey) {
-        //recorded here rather than in updateRunningProcesses, so a rolled back package save never
-        //leaves an intent behind, and before the thread starts so that a kill at any point from
-        //here on still leaves something for startup recovery to pick the migration up from
-        recordProcessMigrationIntent(appDef, packageId, fromVersion, toVersion, captureMigrationUsername());
-
         try {
+            //recorded here rather than in updateRunningProcesses, so a rolled back package save never
+            //leaves an intent behind, and before the thread starts so that a kill at any point from
+            //here on still leaves something for startup recovery to pick the migration up from.
+            //Inside the try so a failure here also releases the save lock.
+            recordProcessMigrationIntent(appDef, packageId, fromVersion, toVersion, captureMigrationUsername());
+
             Thread backgroundThread = new PluginThread(new Runnable() {
 
                 public void run() {
@@ -3267,12 +3268,23 @@ public class AppServiceImpl implements AppService {
             });
             backgroundThread.setName("JogetProcessMigration-" + packageId + "-" + fromVersion + "-" + toVersion);
             backgroundThread.setDaemon(false);
-            backgroundThread.start();
-        } catch (Exception e) {
+            startMigrationThread(backgroundThread);
+        } catch (Throwable t) {
             processMigration.remove(migrationKey);
             tryReleaseProcessUpdate(appDef);
-            LogUtil.error(getClass().getName(), e, "Error starting process migration thread");
+            LogUtil.error(getClass().getName(), t, "Error starting process migration thread");
+            if (t instanceof Error) {
+                throw (Error) t;
+            }
         }
+    }
+
+    /**
+     * Starts the process migration thread. Separated so tests can simulate a failed start.
+     * @param thread the migration thread
+     */
+    protected void startMigrationThread(Thread thread) {
+        thread.start();
     }
     
     /**
