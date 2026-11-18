@@ -30,7 +30,29 @@ public class ServerUtil {
     private static final Map<String, Runnable> cleaningTasks = new HashMap<String, Runnable>();
     private static final Map<String, Runnable> allServersCleaningTasks = new HashMap<String, Runnable>();
     protected static final String CLUSTER_PREFIX = "node::";
+
+    //Set once the container has begun shutting down, so long-running background work can stop at
+    //the next safe point instead of being cut off mid-operation when the datasource closes.
+    private static volatile boolean shuttingDown = false;
     
+    /**
+     * Flags that this server is shutting down. Safe to call more than once, and never reset:
+     * a container that has started shutting down does not come back.
+     */
+    public static void markShuttingDown() {
+        shuttingDown = true;
+    }
+
+    /**
+     * Whether this server has begun shutting down. Background work that can be resumed later
+     * should check this and stop promptly rather than fail against a closing datasource.
+     *
+     * @return true once shutdown has started
+     */
+    public static boolean isShuttingDown() {
+        return shuttingDown;
+    }
+
     public static void addServerShutdownCleaningTask(String name, Runnable runnable) {
         if (!cleaningTasks.containsKey(name)) {
             cleaningTasks.put(name, runnable);
@@ -233,6 +255,12 @@ public class ServerUtil {
         if (!unregister && !servers.contains(lServerName)) {
             servers.add(lServerName);
         } else if (unregister) {
+            //before the cleaning tasks below, so a migration thread that has seen this flag exits at
+            //its next instance boundary. Where PluginThread registers its own cleaning task (JDK 21+
+            //with java.lang opened to it), that task waits up to a minute for each live thread, and
+            //the flag ends a migration's share of that wait early.
+            markShuttingDown();
+
             if (servers.contains(lServerName)) {
                 servers.remove(lServerName);
             }

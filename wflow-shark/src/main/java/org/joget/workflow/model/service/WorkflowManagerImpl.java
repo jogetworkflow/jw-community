@@ -723,7 +723,28 @@ public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializ
      */
     public Collection<WorkflowActivity> getProcessActivityDefinitionList(String processDefId) {
         Collection<WorkflowActivity> activityList = new ArrayList<WorkflowActivity>();
+        try {
+            loadProcessActivityDefinitionList(processDefId, activityList);
+        } catch (Exception ex) {
+            LogUtil.error(getClass().getName(), ex, "");
+        }
+        return activityList;
+    }
 
+    @Override
+    public Collection<WorkflowActivity> internalGetProcessActivityDefinitionList(String processDefId) throws Exception {
+        Collection<WorkflowActivity> activityList = new ArrayList<WorkflowActivity>();
+        loadProcessActivityDefinitionList(processDefId, activityList);
+        return activityList;
+    }
+
+    /**
+     * Reads the activity definitions of a process definition into the given list.
+     * @param processDefId
+     * @param activityList receives the activity definitions; on failure it holds those read so far
+     * @throws Exception when the definition cannot be read
+     */
+    protected void loadProcessActivityDefinitionList(String processDefId, Collection<WorkflowActivity> activityList) throws Exception {
         SharkConnection sc = null;
 
         try {
@@ -768,9 +789,6 @@ public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializ
                 activityList.add(wa);
             }
 
-        } catch (Exception ex) {
-
-            LogUtil.error(getClass().getName(), ex, "");
         } finally {
             try {
                 disconnect(sc);
@@ -778,7 +796,6 @@ public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializ
                 LogUtil.error(getClass().getName(), e, "");
             }
         }
-        return activityList;
     }
 
     /**
