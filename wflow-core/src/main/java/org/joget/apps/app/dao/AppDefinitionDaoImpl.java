@@ -415,6 +415,7 @@ public class AppDefinitionDaoImpl extends AbstractVersionedObjectDao<AppDefiniti
         }
         appDef.setVersion(version);
         LogUtil.debug(getClass().getName(), "Sync app " + appDef);
+        initMissingCollections(appDef);
 
         // update plugins
         syncPlugins(appDef, newAppDef);
@@ -458,6 +459,41 @@ public class AppDefinitionDaoImpl extends AbstractVersionedObjectDao<AppDefiniti
         return appDef;
         
     }    
+
+    /**
+     * Gives every child collection of the definition an empty list where it has none: a definition saved
+     * without them (e.g. imported from a git source) would otherwise fail the sync below with a
+     * NullPointerException and leave an empty app version behind.
+     */
+    static void initMissingCollections(AppDefinition appDef) {
+        if (appDef.getPackageDefinitionList() == null) {
+            appDef.setPackageDefinitionList(new ArrayList<PackageDefinition>());
+        }
+        if (appDef.getFormDefinitionList() == null) {
+            appDef.setFormDefinitionList(new ArrayList<FormDefinition>());
+        }
+        if (appDef.getDatalistDefinitionList() == null) {
+            appDef.setDatalistDefinitionList(new ArrayList<DatalistDefinition>());
+        }
+        if (appDef.getUserviewDefinitionList() == null) {
+            appDef.setUserviewDefinitionList(new ArrayList<UserviewDefinition>());
+        }
+        if (appDef.getBuilderDefinitionList() == null) {
+            appDef.setBuilderDefinitionList(new ArrayList<BuilderDefinition>());
+        }
+        if (appDef.getEnvironmentVariableList() == null) {
+            appDef.setEnvironmentVariableList(new ArrayList<EnvironmentVariable>());
+        }
+        if (appDef.getPluginDefaultPropertiesList() == null) {
+            appDef.setPluginDefaultPropertiesList(new ArrayList<PluginDefaultProperties>());
+        }
+        if (appDef.getMessageList() == null) {
+            appDef.setMessageList(new ArrayList<Message>());
+        }
+        if (appDef.getResourceList() == null) {
+            appDef.setResourceList(new ArrayList<AppResource>());
+        }
+    }
 
     protected void syncPackageDefinition(AppDefinition appDef, AppDefinition newAppDef) {        
         // get new mappings from xml

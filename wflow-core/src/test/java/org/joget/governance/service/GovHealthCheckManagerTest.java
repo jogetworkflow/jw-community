@@ -465,7 +465,7 @@ public class GovHealthCheckManagerTest {
         release.join(20000);
         stop.join(20000);
 
-        verify(released, times(1)).cancel(true);
+        verify(released, times(1)).cancel(false);
         Assertions.assertNull(task.getScheduledFuture(), "the stopped task holds no schedule");
     }
 
@@ -493,7 +493,7 @@ public class GovHealthCheckManagerTest {
 
         verify(scheduler, times(1)).scheduleAtFixedRate(eq(task), any(Date.class), eq(300000L));
         verify(scheduler, times(1)).scheduleAtFixedRate(eq(task), eq(900000L));
-        verify(released, times(1)).cancel(true);
+        verify(released, times(1)).cancel(false);
         verify(restarted, never()).cancel(anyBoolean());
         Assertions.assertSame(restarted, task.getScheduledFuture(), "the task holds its only live schedule");
     }

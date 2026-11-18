@@ -478,11 +478,21 @@ public class GovHealthCheckManager implements SmartInitializingSingleton {
     }
     
     public String getCheckInterval() {
-        String interval = setupManager.getSettingValue(SETTING);
-        if (interval == null || interval.isEmpty()) {
-            interval = "0";
+        return normalizeCheckInterval(setupManager.getSettingValue(SETTING));
+    }
+
+    /**
+     * The check interval is a whole number of seconds; anything else (empty, negative, too long
+     * or non-numeric) is treated as "0" (disabled), so only digits are ever stored or rendered.
+     */
+    public static String normalizeCheckInterval(String interval) {
+        if (interval != null) {
+            interval = interval.trim();
+            if (interval.matches("[0-9]{1,18}")) {
+                return Long.toString(Long.parseLong(interval));
+            }
         }
-        return interval;
+        return "0";
     }
     
     public long getCheckIntervalInMs() {
@@ -493,6 +503,7 @@ public class GovHealthCheckManager implements SmartInitializingSingleton {
     }
     
     public void updateCheckInterval(String interval) {
+        interval = normalizeCheckInterval(interval);
         Setting setting = setupManager.getSettingByProperty(SETTING);
         if (setting == null) {
             setting = new Setting();
@@ -514,7 +525,9 @@ public class GovHealthCheckManager implements SmartInitializingSingleton {
                 task.setScheduledFuture(null);
             }
             if (scheduledFuture != null) {
-                scheduledFuture.cancel(true);
+                // do not interrupt a check that is already running: an interrupt during its database I/O
+                // (e.g. APM data in Glowroot's H2 store) closes that database for the rest of the JVM's life
+                scheduledFuture.cancel(false);
             }
             LogUtil.debug(GovHealthCheckManager.class.getName(), "Gov Health Checker stopped");
         }

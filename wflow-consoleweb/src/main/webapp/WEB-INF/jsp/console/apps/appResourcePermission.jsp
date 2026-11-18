@@ -26,7 +26,7 @@
     </div>
     <form id="propertiesForm" action="${pageContext.request.contextPath}/web/console/app/${appId}/${appVersion}/resource/permission/submit" class="form blockui" method="POST" style="display:none">
         <input id="permissionProperties" name="permissionProperties" type="hidden" value=""/>
-        <input id="id" name="id" type="hidden" value="${appResource.id}"/>
+        <input id="id" name="id" type="hidden" value="<c:out value="${appResource.id}"/>"/>
     </form>
     <script>
         function saveProperties(container, properties){
@@ -68,9 +68,9 @@
 
         $(document).ready(function(){
             var prop = ${properties};
-            prop['filename'] = "${appResource.id}";
-            prop['url'] = "${pageContext.request.contextPath}/web/app/${appId}/resources/${appResource.id}";
-            prop['hashvariable'] = "#appResource.${appResource.id}#";
+            prop['filename'] = "<ui:escape value="${appResource.id}" format="javascript"/>";
+            prop['url'] = "${pageContext.request.contextPath}/web/app/${appId}/resources/<ui:escape value="${appResource.id}" format="javascript"/>";
+            prop['hashvariable'] = "#appResource.<ui:escape value="${appResource.id}" format="javascript"/>#";
             prop['filesize'] = "${appResource.filesizeString}";
             
             var options = {
@@ -81,7 +81,7 @@
                         name : 'filename',
                         label : '<ui:msgEscJS key="console.app.resource.common.label.id"/>',
                         type : 'label',
-                        url : '${pageContext.request.contextPath}/web/app/${appId}/resources/${appResource.id}'
+                        url : '${pageContext.request.contextPath}/web/app/${appId}/resources/<ui:escape value="${appResource.id}" format="javascript"/>'
                     },
                     {
                         name : 'url',

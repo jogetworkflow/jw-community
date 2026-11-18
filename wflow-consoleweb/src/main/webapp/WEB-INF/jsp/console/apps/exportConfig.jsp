@@ -20,7 +20,7 @@
                         <fmt:message key="console.app.export.label.exportpluginsDisabled"/>
                         <ul>
                             <c:forEach items="${pluginList}" var="plugin">
-                                <li>${plugin}</li>
+                                <li><c:out value="${plugin}"/></li>
                             </c:forEach>
                         </ul>  
                     </div>    
@@ -42,7 +42,7 @@
                             </label>
                             <c:forEach items="${tableNameList}" var="tablename">
                                 <label>
-                                    <input type="checkbox" name="tablenames" value="${tablename}"/> ${tablename}
+                                    <input type="checkbox" name="tablenames" value="<c:out value="${tablename}"/>"/> <c:out value="${tablename}"/>
                                 </label>
                             </c:forEach>
                         </div>
@@ -57,7 +57,7 @@
                             </label>
                             <c:forEach items="${userGroups}" var="group">
                                 <label>
-                                    <input type="checkbox" name="usergroups" value="${group.id}"/> ${group.name}
+                                    <input type="checkbox" name="usergroups" value="<c:out value="${group.id}"/>"/> <c:out value="${group.name}"/>
                                 </label>
                             </c:forEach>
                         </div>

@@ -498,6 +498,11 @@ public class FileUpload extends Element implements FormBuilderPaletteElement, Fi
                         if (contentType != null) {
                             response.setContentType(contentType);
                         }
+                        // a user-uploaded file: never let it run script when opened from this server
+                        if (FileUtil.setUploadedFileSafetyHeaders(response, contentType)) {
+                            String name = java.net.URLEncoder.encode(file.getName(), "UTF-8").replaceAll("\\+", "%20");
+                            response.setHeader("Content-Disposition", "attachment; filename=" + name + "; filename*=UTF-8''" + name);
+                        }
 
                         // send output
                         int length = 0;

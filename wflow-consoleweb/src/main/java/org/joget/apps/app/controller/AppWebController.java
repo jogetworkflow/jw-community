@@ -571,8 +571,15 @@ public class AppWebController {
         }
 
         String decodedFileName = fileName;
-        File file = FileUtil.getFile(decodedFileName, tableName, primaryKeyValue);
-        streamFile(request, response, file, decodedFileName, attachment);
+        File file;
+        try {
+            file = FileUtil.getFile(decodedFileName, tableName, primaryKeyValue);
+        } catch (SecurityException e) {
+            LogUtil.warn(AppWebController.class.getName(), "Refused form file download: " + e.getMessage());
+            error404(request, response);
+            return;
+        }
+        streamFile(request, response, file, decodedFileName, attachment, true);
     }
     
     /**
@@ -661,6 +668,17 @@ public class AppWebController {
      * @throws IOException
      */
     protected void streamFile(HttpServletRequest request, HttpServletResponse response, File file, String decodedFileName, String attachment) throws IOException {
+        streamFile(request, response, file, decodedFileName, attachment, false);
+    }
+
+    /**
+     * Streams a file as {@link #streamFile(HttpServletRequest, HttpServletResponse, File, String, String)}
+     * does. When the file was uploaded by a user (a form file field), it is always served with
+     * "nosniff", and a type that could run script when opened (HTML, SVG, XML or unknown) is sent as an
+     * attachment with a sandboxing Content-Security-Policy, see
+     * {@link FileUtil#setUploadedFileSafetyHeaders(HttpServletResponse, String)}.
+     */
+    protected void streamFile(HttpServletRequest request, HttpServletResponse response, File file, String decodedFileName, String attachment, boolean uploadedByUser) throws IOException {
         if (file == null || file.isDirectory() || !file.exists()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             response.setDateHeader("Expires", System.currentTimeMillis() + 0);
@@ -675,9 +693,11 @@ public class AppWebController {
             response.setContentType(contentType);
         }
 
+        boolean downloadOnly = uploadedByUser && FileUtil.setUploadedFileSafetyHeaders(response, contentType);
+
         // Set attachment filename
         String name = URLEncoder.encode(decodedFileName, "UTF8").replaceAll("\\+", "%20");
-        if (Boolean.valueOf(attachment).booleanValue()) {
+        if (downloadOnly || Boolean.valueOf(attachment).booleanValue()) {
             response.setHeader("Content-Disposition", "attachment; filename=" + name + "; filename*=UTF-8''" + name);
         } else {
             response.setHeader("Content-Disposition", "inline; filename=" + name + "; filename*=UTF-8''" + name);

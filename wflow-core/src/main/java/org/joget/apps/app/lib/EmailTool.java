@@ -192,6 +192,14 @@ public class EmailTool extends DefaultApplicationPlugin implements PluginWebSupp
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
+        //"testmail" sends mail through a request-supplied SMTP server after resolving hash variables
+        //(e.g. environment variables) and decrypting the password, and is served from "/web/json/*",
+        //which CSRFGuard excludes; require the CSRF token so a cross-site request cannot make a logged-in
+        //admin or designer send those credentials to an attacker-chosen host (the property editor sends it)
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         
         String action = request.getParameter("action");
         if ("testmail".equals(action)) {

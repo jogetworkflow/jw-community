@@ -354,8 +354,13 @@
                             </c:if>
                             ${bodyContent}
                             <c:if test="${!empty bodyError}">
-                                <c:out value="${bodyError}" escapeXml="true"/>
-                                
+                                <%
+                                // the root cause is only shown to the app's designers
+                                pageContext.setAttribute("bodyErrorDetail", UserviewUtil.getMenuErrorDetail((Throwable) pageContext.findAttribute("bodyError")));
+                                %>
+                                <c:if test="${!empty bodyErrorDetail}">
+                                    <c:out value="${bodyErrorDetail}" escapeXml="true"/>
+                                </c:if>
                                 <h1 id="title">
                                     <fmt:message key="general.error.error500"/>
                                 </h1>

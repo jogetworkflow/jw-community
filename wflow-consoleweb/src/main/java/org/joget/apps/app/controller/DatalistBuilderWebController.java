@@ -191,11 +191,23 @@ public class DatalistBuilderWebController {
     public String preview(ModelMap map, HttpServletRequest request, HttpServletResponse response, @RequestParam("appId") String appId, @RequestParam(value = "appVersion", required = false) String appVersion, @RequestParam("id") String id, @RequestParam(required = false) String json) throws Exception {
         String view = "dbuilder/view";
 
+        // Builder preview renders a datalist (including script-capable binders) from a request-supplied
+        // definition, either the "json" parameter or the list's encoded json parameter read by
+        // parseFromJsonParameter. CSRFGuard leaves GET unprotected, so a victim designer following a
+        // cross-site link would render an attacker-supplied definition; require a valid CSRF token
+        // whenever the request carries a definition. The builder's preview is a form POST that carries
+        // the token in its body. The default table's paging, sort and export links copy every request
+        // parameter, so they carry both the definition and that token and pass this check. Links built
+        // by DataListTemplate and the filter form carry neither (the template strips the token), so
+        // they render without a definition and are left to the designer check below.
+        if (hasRequestDefinition(request, id, json) && !SecurityUtil.validateCsrfToken(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
+
         // get current app to set into thread
         AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
-        // Builder preview renders a datalist (including script-capable binders) from request-supplied
-        // JSON. Restrict to users authorized to design the app so untrusted callers cannot run scripts.
         if (appDef == null || !AppUtil.isAppEditableByCurrentUser(appDef)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return null;
@@ -301,6 +313,12 @@ public class DatalistBuilderWebController {
 
     @RequestMapping(value = "/json/console/app/(*:appId)/(~:appVersion)/builder/binder/columns", method = RequestMethod.POST)
     public void getBuilderDataColumnList(ModelMap map, Writer writer, @RequestParam("appId") String appId, @RequestParam(required = false) String appVersion, @RequestParam String id, @RequestParam String binderId, @RequestParam String binderJson, HttpServletRequest request, @RequestParam(required = false) Boolean retrieveSample, HttpServletResponse response) throws Exception {
+        // POST-only, but served from "/web/json/*", which CSRFGuard excludes, so a cross-site form
+        // POST would not be token-checked; validate the token here (the builder sends it on every XHR).
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         AppDefinition appDef = appService.getAppDefinition(appId, appVersion);
 
         // Building a binder from request JSON evaluates its column/data scripts; restrict to users
@@ -478,7 +496,13 @@ public class DatalistBuilderWebController {
     }
 
     @RequestMapping("/dbuilder/getFilterTemplate")
-    public String getBuilderFilterTemplate(ModelMap model, @RequestParam("json") String json) throws Exception {
+    public String getBuilderFilterTemplate(ModelMap model, HttpServletRequest request, HttpServletResponse response, @RequestParam("json") String json) throws Exception {
+        // Renders a filter type plugin template from request JSON; CSRFGuard leaves GET unprotected,
+        // so require a valid CSRF token (sent by the builder) to block cross-site rendering.
+        if (!SecurityUtil.validateCsrfToken(request)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
         Map<String, Object> obj = PropertyUtil.getPropertiesValueFromJson(json);
         DataListFilter filter = new DataListFilter();
         filter.setLabel(obj.get("label").toString());
@@ -522,6 +546,18 @@ public class DatalistBuilderWebController {
             }
         }
         return binder;
+    }
+
+    /**
+     * Whether the request supplies a datalist definition of its own, in the "json" parameter or in
+     * the list's encoded json parameter that {@link #parseFromJsonParameter} reads.
+     */
+    protected static boolean hasRequestDefinition(HttpServletRequest request, String id, String json) {
+        if (json != null && !json.trim().isEmpty()) {
+            return true;
+        }
+        String encodedJson = request.getParameter(new ParamEncoder(id).encodeParameterName("json"));
+        return encodedJson != null && !encodedJson.trim().isEmpty();
     }
 
     protected DataList parseFromJsonParameter(ModelMap map, DataList dataList, String id, HttpServletRequest request) {

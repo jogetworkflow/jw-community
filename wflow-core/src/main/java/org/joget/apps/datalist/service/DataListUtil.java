@@ -2,11 +2,19 @@ package org.joget.apps.datalist.service;
 
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.DatalistDefinition;
+import org.joget.apps.app.service.AppUtil;
+import org.joget.apps.workflow.security.EnhancedWorkflowUserManager;
+import org.joget.directory.model.service.DirectoryManager;
+import org.joget.workflow.model.service.WorkflowUserManager;
+import org.joget.workflow.util.WorkflowUtil;
+import org.springframework.context.ApplicationContext;
+import jakarta.servlet.http.HttpServletRequest;
 import org.joget.apps.datalist.lib.StaleCacheDataListBinder;
 import org.joget.apps.datalist.model.DataListBinder;
 import org.joget.apps.datalist.model.DataListBinderDefault;
 import org.joget.apps.datalist.model.DataListFilterQueryObject;
 import org.joget.apps.datalist.model.DataListInboxBinder;
+import org.joget.commons.util.LogUtil;
 import org.json.JSONObject;
 
 import java.util.HashSet;
@@ -142,5 +150,66 @@ public class DataListUtil {
         jsonObject.put("id", definition.getId());
 
         definition.setJson(jsonObject.toString());
+    }
+
+    /**
+     * Returns the message shown in a list when its binder fails to retrieve the rows. The
+     * underlying error (often a database message) is shown only to users who can design the
+     * current app, e.g. in the builder preview; everyone else gets the generic message, and the
+     * detail stays in the server log.
+     *
+     * @param error the binder failure
+     * @param genericMessage the message for users who cannot design the current app
+     * @return the message to show
+     */
+    public static String getBinderErrorMessage(Throwable error, String genericMessage) {
+        return getBinderErrorMessage(error, genericMessage, canCurrentUserViewErrorDetail());
+    }
+
+    static String getBinderErrorMessage(Throwable error, String genericMessage, boolean showDetail) {
+        if (showDetail && error != null) {
+            Throwable cause = error;
+            while (cause.getCause() != null && cause.getCause() != cause) {
+                cause = cause.getCause();
+            }
+            String message = cause.getMessage();
+            return (message != null && !message.trim().isEmpty()) ? message : cause.getClass().getName();
+        }
+        return genericMessage;
+    }
+
+    /**
+     * Whether the current user can design the current app, and so may see the detail of an
+     * error (e.g. a database message) when a list or page fails to render: a real system
+     * administrator, a user holding ROLE_ADMIN in the directory (who can design every app, also
+     * on deployments with a separate ROLE_SYSADMIN), or the creator / a delegated designer of this
+     * specific app.
+     *
+     * The request's ROLE_ADMIN is not trusted here, because a designer of any one app is granted
+     * it per request (and the session memo of AppUtil.isAppEditableByCurrentUser can keep such a
+     * decision); the roles are read from the directory instead. No session is created: without
+     * an existing session or a logged-in user the answer is false.
+     * @return
+     */
+    public static boolean canCurrentUserViewErrorDetail() {
+        try {
+            AppDefinition appDef = AppUtil.getCurrentAppDefinition();
+            HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+            if (appDef == null || request == null || request.getSession(false) == null) {
+                return false;
+            }
+            ApplicationContext ac = AppUtil.getApplicationContext();
+            WorkflowUserManager workflowUserManager = (WorkflowUserManager) ac.getBean("workflowUserManager");
+            String username = workflowUserManager.getCurrentUsername();
+            if (username == null || username.isEmpty() || WorkflowUserManager.ROLE_ANONYMOUS.equals(username)) {
+                return false;
+            }
+            DirectoryManager directoryManager = (DirectoryManager) ac.getBean("directoryManager");
+            return EnhancedWorkflowUserManager.isRealSystemAdminOrDirectoryAdmin(workflowUserManager, directoryManager)
+                    || EnhancedWorkflowUserManager.isDelegatedDesignerOrCreator(appDef, username, directoryManager);
+        } catch (Exception e) {
+            LogUtil.debug(DataListUtil.class.getName(), "Unable to check app designer access: " + e.getMessage());
+            return false;
+        }
     }
 }

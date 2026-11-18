@@ -85,8 +85,11 @@ public class GridInnerDataStoreBinderWrapper extends FormBinder implements FormS
     public FormRowSet store(Element element, FormRowSet rows, FormData formData) {
         this.formData = formData;
         
-        //handle deleted row inner form/grid data
-        handleDeletedRows(element, rows, formData, isDeleteGridData(), isDeleteSubformData(), isAbortProcess(), isDeleteFiles());
+        //handle deleted row inner form/grid data. The removed rows' own upload folders are deleted after the
+        //store: a row copied from a removed row takes its files during the store, so deleting them first would
+        //lose the copy. Everything else is cleaned up before the store, while the removed rows still exist.
+        Set<String> deletedIds = findDeletedRowIds(element, rows, formData);
+        cleanUpDeletedRows(deletedIds, isDeleteGridData(), isDeleteSubformData(), isAbortProcess(), isDeleteFiles(), false);
         
         if (rows != null && !rows.isEmpty()) {
             //store inner form/grid data
@@ -95,6 +98,10 @@ public class GridInnerDataStoreBinderWrapper extends FormBinder implements FormS
 
         storeBinder.store(element, rows, formData);
         
+        if (isDeleteFiles()) {
+            deleteRowFiles(deletedIds);
+        }
+
         return rows;
     } 
     
@@ -113,6 +120,13 @@ public class GridInnerDataStoreBinderWrapper extends FormBinder implements FormS
     }
     
     public void handleDeletedRows(Element element, FormRowSet rows, FormData formData, boolean deleteGrid, boolean deleteSubform, boolean abortProcess, boolean deleteFiles) {
+        cleanUpDeletedRows(findDeletedRowIds(element, rows, formData), deleteGrid, deleteSubform, abortProcess, deleteFiles, deleteFiles);
+    }
+
+    /**
+     * The ids of the rows this element loaded that are not in the submitted rows (rows removed in the grid).
+     */
+    protected Set<String> findDeletedRowIds(Element element, FormRowSet rows, FormData formData) {
         //get load binder data of this element
         FormRowSet loadedRows = formData.getLoadBinderData(element);
         //lazy load binder data if not yet loaded
@@ -144,6 +158,26 @@ public class GridInnerDataStoreBinderWrapper extends FormBinder implements FormS
             }
         }
         
+        return ids;
+    }
+
+    /**
+     * Deletes the upload folders of the given removed rows.
+     */
+    protected void deleteRowFiles(Set<String> ids) {
+        Form innerForm = dataRetriever.getInnerForm();
+        if (innerForm != null && ids != null) {
+            for (String id : ids) {
+                FileUtil.deleteFiles(innerForm, id);
+            }
+        }
+    }
+
+    /**
+     * Aborts the processes of, and deletes the inner form/grid data (and its files) of, the given removed rows.
+     * Their own upload folders are deleted only when deleteRowFiles is set.
+     */
+    protected void cleanUpDeletedRows(Set<String> ids, boolean deleteGrid, boolean deleteSubform, boolean abortProcess, boolean deleteFiles, boolean deleteRowFiles) {
         if (!ids.isEmpty()) {
             Form innerForm = dataRetriever.getInnerForm();
             if (innerForm != null) {
@@ -154,7 +188,7 @@ public class GridInnerDataStoreBinderWrapper extends FormBinder implements FormS
                     }
 
                     //delete files
-                    if (deleteFiles) {
+                    if (deleteRowFiles) {
                         FileUtil.deleteFiles(innerForm, id);
                     }
                     

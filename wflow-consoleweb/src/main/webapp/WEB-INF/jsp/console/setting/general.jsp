@@ -928,7 +928,7 @@
                         </div>
                     </span>
                 </div>
-                <c:if test="${isEnterprise}">
+                <c:if test="${isEnterprise && !isVirtualHostEnabled}">
                     <div class="main-body-row" data-header="saSettings"> 
                         <span class="row-content">
                             <div class="form-row">

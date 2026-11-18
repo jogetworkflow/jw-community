@@ -500,13 +500,18 @@ AppBuilder = {
                     }
                     if (builder.elements[j].subLabel !== undefined) {
                         itemClass = "has-sublabel";
-                        subLabel = '<span class="item-sublabel">'+builder.elements[j].subLabel+'</span>';
+                        subLabel = '<span class="item-sublabel">'+UI.escapeHTML(builder.elements[j].subLabel)+'</span>';
                     }
             
                     var actionsBtn = '<button class="item-actions-btn" aria-label="Actions"><i class="fas fa-ellipsis-vertical"></i></button>' +
                                 '<div class="item-actions-dropdown"></div>';
             
-                    var addedBuilder = '<li class="item '+itemClass+'" data-builder-type="'+builder.value+'" data-id="'+builder.elements[j].id+'"><a class="item-link" href="'+builder.elements[j].url+'" target="_self"><span class="item-label">'+builder.elements[j].label+'</span><span class="item-id">'+builder.elements[j].id+'</span>'+subLabel+'</a><div class="builder-actions">'+action+ actionsBtn + '</div></li>';
+                    var elementId = UI.escapeHTML(builder.elements[j].id);
+                    // names and urls are plain text from the server (process names are not stripped),
+                    // so they are escaped like the id; quotes too for the href attribute
+                    var elementLabel = UI.escapeHTML(builder.elements[j].label);
+                    var elementUrl = UI.escapeHTML(builder.elements[j].url).replace(/"/g, '&quot;');
+                    var addedBuilder = '<li class="item '+itemClass+'" data-builder-type="'+builder.value+'" data-id="'+elementId.replace(/"/g, '&quot;')+'"><a class="item-link" href="'+elementUrl+'" target="_self"><span class="item-label">'+elementLabel+'</span><span class="item-id">'+elementId+'</span>'+subLabel+'</a><div class="builder-actions">'+action+ actionsBtn + '</div></li>';
                     
                     $(builderDiv).find("ul").append(addedBuilder);
                 }
@@ -832,7 +837,7 @@ AppBuilder = {
                                 var builderTitle = $(item).closest(".builder-type").data("builder-type");
                                 var builderStyle = "style='background-color:" + $(item).closest(".builder-type").find(".builder-title .icon").css('color') + ";'";
 
-                                const $sub = $('<div class="sub-search usage" ' + builderStyle + '><span>' + builderIcon + " " + builderTitle.charAt(0).toUpperCase() + builderTitle.slice(1) + '</span> : <b>' + currentId + '</b><i class="fas fa-xmark remove-filter"></i></div>');
+                                const $sub = $('<div class="sub-search usage" ' + builderStyle + '><span>' + builderIcon + " " + builderTitle.charAt(0).toUpperCase() + builderTitle.slice(1) + '</span> : <b>' + UI.escapeHTML(currentId) + '</b><i class="fas fa-xmark remove-filter"></i></div>');
 
                                 $sub.find(".remove-filter").off("click").on("click", function(){
                                     $("body").removeClass("show-usages-mode");
@@ -1147,7 +1152,7 @@ AppBuilder = {
                             //delete tags
                             Nav.deleteItem(id, type);
                             
-                            CustomBuilder.showMessage($(item).attr("data-id") + get_cbuilder_msg('ubuilder.message.delete.toast.message'), "success", true);
+                            CustomBuilder.showMessage(UI.escapeHTML($(item).attr("data-id")) + get_cbuilder_msg('ubuilder.message.delete.toast.message'), "success", true);
                         }
                     }
                     
@@ -1633,7 +1638,7 @@ AppBuilder = {
 
                                     items.push({
                                         "id" : itemId,
-                                        "topic" : icon + ' <a href="'+itemUrl+'">' + itemTitle + '</a>',
+                                        "topic" : icon + ' <a href="'+UI.escapeHTML(itemUrl).replace(/"/g, '&quot;')+'">' + UI.escapeHTML(itemTitle) + '</a>',
                                         "data" : {},
                                         "direction" : "right",
                                         "children" : nodes,

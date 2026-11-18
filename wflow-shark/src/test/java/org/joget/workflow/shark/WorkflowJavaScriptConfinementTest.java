@@ -93,4 +93,94 @@ public class WorkflowJavaScriptConfinementTest {
         }
         Assertions.assertNull(Context.getCurrentContext());
     }
+
+    /** The evaluation path the engine uses for transition and deadline conditions. */
+    @Test
+    public void testEngineEvaluationPathIsConfinedUnderVirtualHost() throws Exception {
+        System.setProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST, "true");
+        File target = File.createTempFile("js-engine", ".txt");
+        Files.delete(target.toPath());
+        String expr = "(function(){var f=new java.util.Formatter('" + target.getAbsolutePath()
+                + "');f.format('%s','x');f.close();return true;})()";
+        try {
+            WorkflowJavaScriptEvaluator.evaluate(expr, new java.util.HashMap(), "p1", "a1", Boolean.class);
+            Assertions.fail("the file write must be refused");
+        } catch (RuntimeException expected) {
+            // refused by the class shutter
+        }
+        Assertions.assertFalse(target.exists());
+        java.util.Map context = new java.util.HashMap();
+        context.put("amount", Integer.valueOf(1200));
+        Assertions.assertEquals(Boolean.TRUE, WorkflowJavaScriptEvaluator.evaluate("amount > 1000", context, "p1", "a1", Boolean.class));
+        Assertions.assertNull(Context.getCurrentContext());
+    }
+
+    private static Object evalViaFactory(String expr) throws Exception {
+        return WorkflowJavaScriptEvaluator.evaluate(expr, new java.util.HashMap(), null, null, null);
+    }
+
+    private static boolean deniedViaFactory(String expr) {
+        try {
+            evalViaFactory(expr);
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    @Test
+    public void threadHoppingApisAreDenied() {
+        for (String c : new String[] {"java.util.stream.Stream", "java.util.stream.Collectors",
+                "java.util.concurrent.ForkJoinPool", "java.util.concurrent.CompletableFuture",
+                "java.util.concurrent.Executors"}) {
+            Assertions.assertFalse(org.joget.apps.app.service.ScriptClassShutter.INSTANCE.visibleToScripts(c), c);
+        }
+    }
+
+    @Test
+    public void parallelStreamHopCannotBeSetUpUnderVirtualHost() throws Exception {
+        System.setProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST, "true");
+        Assertions.assertTrue(deniedViaFactory("var l = new java.util.ArrayList(); l.add(1); l.parallelStream();"));
+    }
+
+    @Test
+    public void sandboxFactoryShuttersEveryContextItCreatesUnderVirtualHost() throws Exception {
+        System.setProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST, "true");
+        java.lang.reflect.Field field = WorkflowJavaScriptEvaluator.class.getDeclaredField("SANDBOX_FACTORY");
+        field.setAccessible(true);
+        org.mozilla.javascript.ContextFactory factory = (org.mozilla.javascript.ContextFactory) field.get(null);
+        java.lang.reflect.Method make = org.mozilla.javascript.ContextFactory.class.getDeclaredMethod("makeContext");
+        make.setAccessible(true);
+        Context cx = (Context) make.invoke(factory);
+        Assertions.assertNull(cx.getClassShutterSetter(), "factory context must already carry the shutter");
+    }
+
+    @Test
+    public void sandboxFactoryDoesNotShutterOutsideVirtualHost() throws Exception {
+        System.clearProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST);
+        java.lang.reflect.Field field = WorkflowJavaScriptEvaluator.class.getDeclaredField("SANDBOX_FACTORY");
+        field.setAccessible(true);
+        org.mozilla.javascript.ContextFactory factory = (org.mozilla.javascript.ContextFactory) field.get(null);
+        java.lang.reflect.Method make = org.mozilla.javascript.ContextFactory.class.getDeclaredMethod("makeContext");
+        make.setAccessible(true);
+        Context cx = (Context) make.invoke(factory);
+        Assertions.assertNotNull(cx.getClassShutterSetter(), "no shutter outside virtual host");
+    }
+
+    @Test
+    public void evaluateEntersThroughTheSandboxFactory() throws Exception {
+        // Without virtual host there is no shutter, so the script can read the current context's factory.
+        // evaluate() must enter through SANDBOX_FACTORY, so a script function created there captures it and runs
+        // confined even on a pool thread; entering through the global Context.enter() would lose that.
+        System.clearProperty(HostManager.SYSTEM_PROPERTY_VIRTUALHOST);
+        java.lang.reflect.Field field = WorkflowJavaScriptEvaluator.class.getDeclaredField("SANDBOX_FACTORY");
+        field.setAccessible(true);
+        Object sandboxFactory = field.get(null);
+        Object result = WorkflowJavaScriptEvaluator.evaluate(
+                "org.mozilla.javascript.Context.getCurrentContext().getFactory()",
+                new java.util.HashMap(), null, null, null);
+        Object factory = (result instanceof org.mozilla.javascript.Wrapper)
+                ? ((org.mozilla.javascript.Wrapper) result).unwrap() : result;
+        Assertions.assertSame(sandboxFactory, factory, "evaluate must run in a SANDBOX_FACTORY context");
+    }
 }

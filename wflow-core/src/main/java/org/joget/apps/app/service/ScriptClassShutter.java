@@ -44,7 +44,7 @@ public class ScriptClassShutter implements ClassShutter {
             "java.util.Formatter", "java.util.zip.", "java.util.jar.", "java.util.prefs.", "java.util.concurrent.",
             "java.util.Timer", "java.util.TimerTask", "java.util.ResourceBundle", "java.util.PropertyResourceBundle",
             "java.util.ListResourceBundle", "java.util.Locale", "java.util.TimeZone", "java.util.SimpleTimeZone",
-            "java.util.ServiceLoader", "java.util.logging.", "java.util.spi.", "java.util.random.",
+            "java.util.ServiceLoader", "java.util.logging.", "java.util.spi.", "java.util.random.", "java.util.stream.",
             "java.text.spi.", "java.time.zone.");
 
     @Override
