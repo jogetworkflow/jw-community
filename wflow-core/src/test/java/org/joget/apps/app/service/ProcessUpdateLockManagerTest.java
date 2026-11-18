@@ -11,13 +11,19 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -441,6 +447,362 @@ public class ProcessUpdateLockManagerTest {
             dir.setWritable(true);
             Files.deleteIfExists(probe);
         }
+    }
+
+    /**
+     * A claim records who made it after the token, so a later run can tell its own leftovers from
+     * a cluster peer's live lock.
+     */
+    @Test
+    public void testClaimRecordsItsOwnerAfterTheToken() throws Exception {
+        ProcessUpdateLockManager onNodeA = lockManagerOn("node-a", false);
+
+        assertTrue(onNodeA.lockProcessUpdate(appDef));
+
+        String[] lines = new String(Files.readAllBytes(lockFile()), StandardCharsets.UTF_8).split("\n");
+        assertEquals(2, lines.length);
+        assertFalse("the token is the first line", lines[0].isEmpty());
+        String[] owner = lines[1].split("\t", -1);
+        assertEquals(4, owner.length);
+        assertEquals("node-a", owner[0]);
+        assertEquals("where the process id was issued", CONTEXT, owner[1]);
+        assertEquals(Long.toString(ProcessHandle.current().pid()), owner[2]);
+        assertTrue("the recorded process is this one", ProcessUpdateLockManager.isProcessAlive(Long.valueOf(owner[2]), Long.valueOf(owner[3])));
+    }
+
+    /**
+     * Release compares tokens, so the owner line must not be read as part of one, and a lock
+     * without an owner line, as an older version writes it, still matches.
+     */
+    @Test
+    public void testTokenMatchesWithOrWithoutTheOwnerLine() throws Exception {
+        assertTrue(lockManager.lockProcessUpdate(appDef));
+        lockManager.tryReleaseProcessUpdate(appDef);
+        assertFalse("released with the owner line present", Files.exists(lockFile()));
+
+        assertTrue(lockManager.lockProcessUpdate(appDef));
+        String token = new String(Files.readAllBytes(lockFile()), StandardCharsets.UTF_8).split("\n")[0];
+        Files.write(lockFile(), token.getBytes(StandardCharsets.UTF_8));
+        lockManager.tryReleaseProcessUpdate(appDef);
+        assertFalse("released with the token alone", Files.exists(lockFile()));
+    }
+
+    /**
+     * A lock left by a previous run of this node whose process is gone is cleared, with or without
+     * a migration intent beside it, so saves are not refused until the expiry.
+     */
+    @Test
+    public void testOwnPreviousRunsLock_isCleared() throws Exception {
+        Path lockPath = leftoverLock("previous-run-token\nnode-a\t" + CONTEXT + "\t123\t456");
+        ProcessUpdateLockManager onNodeA = lockManagerOn("node-a", false);
+
+        assertEquals(1, onNodeA.clearAbandonedProcessUpdateLocks());
+
+        assertFalse(Files.exists(lockPath));
+        assertTrue("the app can be locked again straight away", onNodeA.lockProcessUpdate(appDef));
+    }
+
+    /**
+     * Another node's lock is never cleared, whatever the intent beside it says: a peer may have
+     * reclaimed it after this node's run died, and be migrating right now.
+     */
+    @Test
+    public void testAnotherNodesLock_isKept() throws Exception {
+        Path lockPath = leftoverLock("live-token\nnode-b\t" + CONTEXT + "\t123\t456");
+
+        assertEquals(0, lockManagerOn("node-a", false).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * A second server on this host with the same node name keeps its lock while its process runs.
+     */
+    @Test
+    public void testLiveProcessOfThisNode_isKept() throws Exception {
+        Path lockPath = leftoverLock("live-token\nnode-a\t" + CONTEXT + "\t123\t456");
+
+        assertEquals(0, lockManagerOn("node-a", true).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * Without a readable owner nothing is known about the lock, so it waits out the expiry. That
+     * includes a lock written by an older version, which records only its token, and one whose owner
+     * line does not say where its process id was issued.
+     */
+    @Test
+    public void testLockWithoutAReadableOwner_isKept() throws Exception {
+        for (String content : new String[] {"legacy-token", "token\nnode-a", "token\nnode-a\t" + CONTEXT + "\tnot-a-pid\t456",
+                "token\nnode-a\t" + CONTEXT + "\t123\tnot-a-time", "", "token\nnode-a\t123\t456"}) {
+            Path lockPath = leftoverLock(content);
+
+            assertEquals(content, 0, lockManagerOn("node-a", false).clearAbandonedProcessUpdateLocks());
+            assertTrue(content, Files.exists(lockPath));
+        }
+    }
+
+    /**
+     * A node without an identity matches no one, not even a lock written by another node without
+     * one: an empty name would otherwise match everywhere.
+     */
+    @Test
+    public void testEmptyNodeIdentityNeverMatches() throws Exception {
+        Path lockPath = leftoverLock("token\n\t" + CONTEXT + "\t123\t456");
+
+        assertEquals(0, lockManagerOn("", false).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * A lock touched since this JVM started may belong to a live migration and is never cleared
+     * as abandoned, even when everything else says it could be.
+     */
+    @Test
+    public void testLockTouchedSinceThisJvmStarted_isKept() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\t" + CONTEXT + "\t123\t456");
+        Files.setLastModifiedTime(lockPath, FileTime.fromMillis(System.currentTimeMillis()));
+
+        assertEquals(0, lockManagerOn("node-a", false).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * A lock this instance holds is a live operation, whatever its timestamp says.
+     */
+    @Test
+    public void testLockOwnedHere_isKept_evenWhenOld() throws Exception {
+        ProcessUpdateLockManager onNodeA = lockManagerOn("node-a", false);
+        assertTrue(onNodeA.lockProcessUpdate(appDef));
+        Files.setLastModifiedTime(lockFile(), FileTime.fromMillis(beforeThisJvmStarted()));
+
+        assertEquals(0, onNodeA.clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockFile()));
+    }
+
+    /**
+     * Every lock in the directory is judged on its own, and nothing but locks is touched.
+     */
+    @Test
+    public void testSweepJudgesEachLockAndTouchesNothingElse() throws Exception {
+        Path own = leftoverLock("token\nnode-a\t" + CONTEXT + "\t123\t456");
+        Path peers = Paths.get(processMigrationPath + "otherApp_1.lock");
+        Files.write(peers, ("token\nnode-b\t" + CONTEXT + "\t123\t456").getBytes(StandardCharsets.UTF_8));
+        Files.setLastModifiedTime(peers, FileTime.fromMillis(beforeThisJvmStarted()));
+        Path intent = Paths.get(processMigrationPath + "testApp_1_1.migration");
+        Files.write(intent, "{}".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(1, lockManagerOn("node-a", false).clearAbandonedProcessUpdateLocks());
+
+        assertFalse(Files.exists(own));
+        assertTrue(Files.exists(peers));
+        assertTrue(Files.exists(intent));
+    }
+
+    @Test
+    public void testNoLock_nothingToClear() throws Exception {
+        assertEquals(0, lockManagerOn("node-a", false).clearAbandonedProcessUpdateLocks());
+    }
+
+    /**
+     * A process id only means something where it was issued. Two containers that share a host name
+     * are both pid 1: each would see the other's live lock as "pid 1 with another start time", gone.
+     */
+    @Test
+    public void testLockFromAnotherProcessContext_isKept() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\tboot-1/pid:[2]\t123\t456");
+
+        assertEquals(0, lockManagerOn("node-a", false, "boot-1/pid:[1]", false).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * Likewise across a reboot, or between cloned machines: without a name given to this node, the
+     * lock waits for its expiry.
+     */
+    @Test
+    public void testLockFromAnotherBoot_isKeptWithoutAConfiguredName() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\tboot-0/pid:[1]\t123\t456");
+
+        assertEquals(0, lockManagerOn("node-a", false, "boot-1/pid:[1]", false).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * A name given to this node (wflow.name) says that the name is this node's alone, so a lock it
+     * wrote elsewhere, before a reboot or a container restart, is its own earlier run's.
+     */
+    @Test
+    public void testLockFromAnotherProcessContext_isClearedForAConfiguredName() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\tboot-1/pid:[2]\t123\t456");
+
+        assertEquals(1, lockManagerOn("node-a", false, "boot-1/pid:[1]", true).clearAbandonedProcessUpdateLocks());
+        assertFalse(Files.exists(lockPath));
+    }
+
+    /**
+     * Where the process id can be looked up, a live process keeps its lock, given name or not.
+     */
+    @Test
+    public void testLiveProcessInTheSameContext_isKeptEvenForAConfiguredName() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\tboot-1/pid:[1]\t123\t456");
+
+        assertEquals(0, lockManagerOn("node-a", true, "boot-1/pid:[1]", true).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * Where neither side can say where its process ids are issued (not Linux, or unreadable), the
+     * process check decides, as it did before the context was recorded.
+     */
+    @Test
+    public void testUnknownContextOnBothSides_usesTheProcessCheck() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\t\t123\t456");
+        assertEquals(0, lockManagerOn("node-a", true, "", false).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+
+        assertEquals(1, lockManagerOn("node-a", false, "", false).clearAbandonedProcessUpdateLocks());
+        assertFalse(Files.exists(lockPath));
+    }
+
+    /**
+     * An owner line that cannot be read is never cleared, not even for a node with a given name.
+     */
+    @Test
+    public void testUnparsableOwnerIsKeptEvenForAConfiguredName() throws Exception {
+        Path lockPath = leftoverLock("token\nnode-a\tboot-1/pid:[2]\tnot-a-pid\t456");
+
+        assertEquals(0, lockManagerOn("node-a", false, "boot-1/pid:[1]", true).clearAbandonedProcessUpdateLocks());
+        assertTrue(Files.exists(lockPath));
+    }
+
+    /**
+     * The real reader: it never fails, never breaks the owner line, and reads the same each time. On
+     * Linux it names the boot and the PID namespace.
+     */
+    @Test
+    public void testCurrentProcessContext() throws Exception {
+        String context = ProcessUpdateLockManager.currentProcessContext();
+
+        assertNotNull(context);
+        assertFalse(context, context.contains("\t"));
+        assertFalse(context, context.contains("\n"));
+        assertEquals(context, ProcessUpdateLockManager.currentProcessContext());
+
+        Assume.assumeTrue(Files.exists(Paths.get("/proc/self/ns/pid")));
+        assertFalse(context.isEmpty());
+        assertTrue(context, context.contains("/"));
+    }
+
+    /**
+     * The real liveness check: a running process with the recorded start time is alive, and a
+     * process that has exited is not.
+     */
+    @Test
+    public void testProcessLiveness() throws Exception {
+        ProcessHandle self = ProcessHandle.current();
+        Assume.assumeTrue(self.info().startInstant().isPresent());
+        long started = self.info().startInstant().get().toEpochMilli();
+
+        assertTrue(ProcessUpdateLockManager.isProcessAlive(self.pid(), started));
+        assertTrue("no recorded start time cannot show it is gone", ProcessUpdateLockManager.isProcessAlive(self.pid(), -1L));
+        assertFalse("a different start time means the id was reused", ProcessUpdateLockManager.isProcessAlive(self.pid(), started - TimeUnit.HOURS.toMillis(1)));
+        assertTrue("what cannot be determined counts as alive", ProcessUpdateLockManager.isProcessAlive(null, started));
+
+        Process exited = new ProcessBuilder(Paths.get(System.getProperty("java.home"), "bin", "java").toString(), "-version")
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        assertTrue(exited.waitFor(60, TimeUnit.SECONDS));
+        assertFalse(ProcessUpdateLockManager.isProcessAlive(exited.pid(), started));
+    }
+
+    /** where the process ids of these managers are issued, unless a test says otherwise */
+    private static final String CONTEXT = "boot-1/pid:[1]";
+
+    /** a node without a given name (wflow.name), its process ids issued in CONTEXT */
+    private ProcessUpdateLockManager lockManagerOn(String node, boolean ownerAlive) {
+        return lockManagerOn(node, ownerAlive, CONTEXT, false);
+    }
+
+    private ProcessUpdateLockManager lockManagerOn(String node, boolean ownerAlive, String context, boolean named) {
+        return new ProcessUpdateLockManager(baseDirectory, () -> node, (pid, startTime) -> ownerAlive, () -> context, () -> named);
+    }
+
+    private Path lockFile() {
+        return Paths.get(processMigrationPath + "testApp_1.lock");
+    }
+
+    /** a lock last touched before this JVM started, as a killed run leaves it */
+    private Path leftoverLock(String content) throws Exception {
+        Path lockPath = lockFile();
+        Files.write(lockPath, content.getBytes(StandardCharsets.UTF_8));
+        Files.setLastModifiedTime(lockPath, FileTime.fromMillis(beforeThisJvmStarted()));
+        return lockPath;
+    }
+
+    /**
+     * Intents are written through a uniquely named staging file that never outlives the write, so
+     * concurrent writers cannot truncate each other and nothing is left behind to accumulate.
+     */
+    @Test
+    public void testIntentWrite_leavesNoStagingFile() throws Exception {
+        lockManager.writeProcessMigrationIntent(appDef, "1", "{\"appId\":\"testApp\"}");
+        lockManager.writeProcessMigrationIntent(appDef, "1", "{\"appId\":\"testApp\",\"attempt\":1}");
+
+        List<String> names = new ArrayList<String>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(Paths.get(processMigrationPath))) {
+            for (Path p : files) {
+                names.add(p.getFileName().toString());
+            }
+        }
+        assertEquals("only the intent itself may remain: " + names, 1, names.size());
+        assertEquals("testApp_1_1.migration", names.get(0));
+        assertEquals("{\"appId\":\"testApp\",\"attempt\":1}",
+                new String(Files.readAllBytes(Paths.get(processMigrationPath + "testApp_1_1.migration")), StandardCharsets.UTF_8));
+    }
+
+    /**
+     * An intent recovery gives up on is set aside rather than deleted: renamed so the listing no
+     * longer picks it up, its content intact for an operator, and listed again once renamed back.
+     */
+    @Test
+    public void testIntentSetAside_isKeptButNoLongerListed() throws Exception {
+        lockManager.writeProcessMigrationIntent(appDef, "1", "{\"appId\":\"testApp\"}");
+        Path intent = Paths.get(processMigrationPath + "testApp_1_1.migration");
+
+        Path failed = lockManager.markProcessMigrationIntentFailed(intent);
+
+        assertEquals(Paths.get(processMigrationPath + "testApp_1_1.migration.failed"), failed);
+        assertFalse(Files.exists(intent));
+        assertEquals("{\"appId\":\"testApp\"}", new String(Files.readAllBytes(failed), StandardCharsets.UTF_8));
+        assertTrue(lockManager.listProcessMigrationIntents().isEmpty());
+
+        Files.move(failed, intent);
+        assertEquals(1, lockManager.listProcessMigrationIntents().size());
+    }
+
+    /**
+     * Only intent sidecars are listed: not the lock beside them, its mutex, or a staging file.
+     */
+    @Test
+    public void testIntentListing_ignoresLocksAndStagingFiles() throws Exception {
+        Files.createFile(Paths.get(processMigrationPath + "testApp_1.lock"));
+        Files.createFile(Paths.get(processMigrationPath + "testApp_1.lock.reclaiming"));
+        Files.createFile(Paths.get(processMigrationPath + "testApp_1_1.migration.tmp-abc"));
+        Files.createFile(Paths.get(processMigrationPath + "testApp_1_1.migration"));
+
+        Collection<Path> intents = lockManager.listProcessMigrationIntents();
+
+        assertEquals(1, intents.size());
+        assertEquals("testApp_1_1.migration", intents.iterator().next().getFileName().toString());
+    }
+
+    @Test
+    public void testTellsATimeBeforeThisJvmStarted() {
+        assertTrue(lockManager.isBeforeThisJvmStarted(beforeThisJvmStarted()));
+        assertFalse(lockManager.isBeforeThisJvmStarted(System.currentTimeMillis()));
+    }
+
+    private static long beforeThisJvmStarted() {
+        return ManagementFactory.getRuntimeMXBean().getStartTime() - TimeUnit.HOURS.toMillis(1);
     }
 
     private void backdateLock(Path lockPath, int hoursAgo) throws Exception {

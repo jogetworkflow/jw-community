@@ -57,11 +57,59 @@ public interface WorkflowAssignmentDao {
     
     /**
      * Migrate the process instance from one version to another version
-     * @param processId 
-     * @param newVersion 
-     * @return  
+     * @param processId
+     * @param newVersion
+     * @return true only when the instance runs on the new version. A false result does not say
+     *      whether the instance cannot be migrated or whether an error prevented the attempt;
+     *      callers that need to tell those apart, such as one deciding whether to abort the
+     *      instance, must use {@link #migrateProcessInstanceWithResult(String, String)} instead.
      */
     public boolean migrateProcessInstance(String processId, String newVersion);
+
+    /**
+     * Migrate the process instance from one version to another version, reporting why the
+     * migration did not happen when it does not.
+     * <p>
+     * Only an {@link ProcessMigrationResult#isAbortable() abortable} outcome means the instance
+     * genuinely cannot exist in the new version. {@link ProcessMigrationResult#ERROR} covers
+     * transient conditions, such as the Hibernate session being closed by a server shutdown, so
+     * the instance must be left on its current version and retried rather than aborted.
+     * </p>
+     * <p>
+     * Defaulted so that an implementation outside the platform keeps compiling; such an
+     * implementation reports only migrated or not, and therefore cannot distinguish a transient
+     * failure. Every implementation shipped with the platform overrides this.
+     * </p>
+     *
+     * @param processId
+     * @param newVersion
+     * @return the outcome of the migration attempt
+     */
+    default ProcessMigrationResult migrateProcessInstanceWithResult(String processId, String newVersion) {
+        return migrateProcessInstance(processId, newVersion) ? ProcessMigrationResult.MIGRATED : ProcessMigrationResult.MISSING_ACTIVITY;
+    }
+
+    /**
+     * Whether any process definition of the given package version is deployed in the workflow
+     * engine. A migration checks this before touching any instance: if the target version is not
+     * deployed, every instance would otherwise come back MISSING_PROCESS_DEFINITION and be aborted.
+     * <p>
+     * A failure to check must propagate rather than return false, so a caller can tell "not
+     * deployed" from "could not check".
+     * </p>
+     * <p>
+     * Defaulted to true so that an implementation outside the platform keeps compiling and its
+     * migrations are not blocked by a check it cannot answer. Every implementation shipped with
+     * the platform overrides this.
+     * </p>
+     *
+     * @param packageId
+     * @param version
+     * @return true when at least one process definition of that package version exists
+     */
+    default boolean isProcessVersionDeployed(String packageId, String version) {
+        return true;
+    }
     
     /**
      * Used to check is there any completed process in shark table
