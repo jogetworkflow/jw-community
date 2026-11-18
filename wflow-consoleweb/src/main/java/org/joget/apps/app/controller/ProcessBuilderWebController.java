@@ -199,7 +199,14 @@ public class ProcessBuilderWebController {
                             //compare mapping
                             PackageDefinition packageDef = packageDefinitionDao.loadAppPackageDefinition(appId, appDef.getVersion());
                             if (packageDef == null) {
-                                packageDef = packageDefinitionDao.createPackageDefinition(appDef, appDef.getVersion());
+                                String deployedVersion = workflowManager.getCurrentPackageVersion(appId);
+                                if (deployedVersion != null && !deployedVersion.isEmpty() && appService.findRecordedProcessVersion(appDef) == null) {
+                                    //said here, not left to the DAO to throw: an exception that crosses the DAO's transaction
+                                    //advice marks this save's transaction rollback-only, and its reason would not reach the builder
+                                    error = "App " + appId + " version " + appDef.getVersion() + " has no process package. Save a change to its process design first, then save the mappings again.";
+                                    throw new IllegalStateException(error);
+                                }
+                                packageDef = packageDefinitionDao.createPackageDefinitionForMapping(appDef);
                             }
 
                             boolean hasChanges = false;

@@ -763,6 +763,43 @@ public interface AppService {
      * @param appDef 
      */
     public boolean hasProcessUpdate(AppDefinition appDef);
+
+    /**
+     * Clear the process update locks of the current profile that a previous run of this node left
+     * behind, so that its apps' processes can be saved again without waiting for the locks to
+     * expire.
+     */
+    public default void clearAbandonedProcessUpdateLocks() {
+    }
+
+    /**
+     * The process version an app version that has lost its package row should be linked to, as far as
+     * its interrupted saves recorded one: the newest deployed version among those they were moving
+     * between.
+     *
+     * @param appDef
+     * @return the version, or null when nothing is recorded for this app version or none of it is deployed
+     */
+    public default Long findRecordedProcessVersion(AppDefinition appDef) {
+        return null;
+    }
+
+    /**
+     * Resume any process instance migration of the current profile that a previous run of this
+     * server started and did not finish, typically because it was stopped part way through.
+     * <p>
+     * Safe to call when there is nothing to resume, and safe to call before the database is
+     * configured: it simply finds no interrupted migration and returns.
+     * </p>
+     *
+     * @return true when a migration could not be resumed yet, and the call should be repeated
+     *      shortly: its process update lock is held elsewhere or it is being migrated here already,
+     *      it could not be checked, or its app has just been linked to, or moved on to, another
+     *      process version
+     */
+    public default boolean resumeInterruptedProcessMigrations() {
+        return false;
+    }
     
     /**
      * Handle AppImportExportAwarePlugins during app import 

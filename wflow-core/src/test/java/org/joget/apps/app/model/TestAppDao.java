@@ -182,6 +182,24 @@ public class TestAppDao {
         TestAppService.cleanAppSrc(TEST_APP_ID);
     }
 
+    /**
+     * Not transactional, as on a background thread: each call has its own session, and an app read
+     * by an earlier call could not be attached to a later one.
+     */
+    @Test
+    public void testLinkPackageVersionOutsideATransaction() {
+        createAppDefinition(TEST_APP_ID, TEST_APP_VERSION);
+        assertNull(packageDefinitionDao.loadAppPackageDefinition(TEST_APP_ID, TEST_APP_VERSION));
+
+        packageDefinitionDao.linkPackageVersion(TEST_APP_ID, TEST_APP_VERSION, TEST_PACKAGE_VERSION);
+        assertEquals(TEST_PACKAGE_VERSION, packageDefinitionDao.loadAppPackageDefinition(TEST_APP_ID, TEST_APP_VERSION).getVersion());
+
+        packageDefinitionDao.linkPackageVersion(TEST_APP_ID, TEST_APP_VERSION, TEST_PACKAGE_VERSION + 1);
+        assertEquals(Long.valueOf(TEST_PACKAGE_VERSION + 1), packageDefinitionDao.loadAppPackageDefinition(TEST_APP_ID, TEST_APP_VERSION).getVersion());
+
+        deleteAppDefinition(TEST_APP_ID);
+    }
+
     protected AppDefinition createAppDefinition(String id, Long version) {
         // create test app
         AppDefinition appDef = new AppDefinition();

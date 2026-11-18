@@ -654,7 +654,35 @@ public class WorkflowManagerImpl implements WorkflowManager {
      */
     public Collection<WorkflowActivity> getProcessActivityDefinitionList(String processDefId) {
         Collection<WorkflowActivity> activityList = new ArrayList<WorkflowActivity>();
+        try {
+            loadProcessActivityDefinitionList(processDefId, activityList);
+        } catch (Exception ex) {
+            LogUtil.error(getClass().getName(), ex, "");
+        }
+        return activityList;
+    }
 
+    @Override
+    public Collection<WorkflowActivity> internalGetProcessActivityDefinitionList(String processDefId) throws Exception {
+        Collection<WorkflowActivity> activityList = new ArrayList<WorkflowActivity>();
+        try {
+            loadProcessActivityDefinitionList(processDefId, activityList);
+        } catch (RuntimeException e) {
+            //thrown on as a checked exception: this method can run under transaction advice, which
+            //marks the caller's shared transaction rollback-only for a RuntimeException. The caller
+            //handles this failure, and a marked transaction would still fail when it commits.
+            throw new Exception(e);
+        }
+        return activityList;
+    }
+
+    /**
+     * Reads the activity definitions of a process definition into the given list.
+     * @param processDefId
+     * @param activityList receives the activity definitions; on failure it holds those read so far
+     * @throws Exception when the definition cannot be read
+     */
+    protected void loadProcessActivityDefinitionList(String processDefId, Collection<WorkflowActivity> activityList) throws Exception {
         SharkConnection sc = null;
 
         try {
@@ -699,9 +727,6 @@ public class WorkflowManagerImpl implements WorkflowManager {
                 activityList.add(wa);
             }
 
-        } catch (Exception ex) {
-
-            LogUtil.error(getClass().getName(), ex, "");
         } finally {
             try {
                 disconnect(sc);
@@ -709,7 +734,6 @@ public class WorkflowManagerImpl implements WorkflowManager {
                 LogUtil.error(getClass().getName(), e, "");
             }
         }
-        return activityList;
     }
 
     /**

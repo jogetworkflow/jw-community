@@ -28,7 +28,31 @@ public class ServerUtil {
     protected static Map<String, Runnable> cleaningTasks = new HashMap<String, Runnable>();
     protected static Map<String, Runnable> allServersCleaningTasks = new HashMap<String, Runnable>();
     protected static final String CLUSTER_PREFIX = "node::";
+
+    //Set once the container has begun shutting down, so long-running background work can stop
+    //at the next safe point instead of being cut off mid-operation when the datasource closes.
+    //Set from unregisterServer(), which only the enterprise license listener calls, and from
+    //ContextListener.contextDestroyed(), which covers deployments without that listener.
+    private static volatile boolean shuttingDown = false;
     
+    /**
+     * Flags that this server is shutting down. Safe to call more than once, and never reset:
+     * a container that has started shutting down does not come back.
+     */
+    public static void markShuttingDown() {
+        shuttingDown = true;
+    }
+
+    /**
+     * Whether this server has begun shutting down. Background work that can be resumed later
+     * should check this and stop promptly rather than fail against a closing datasource.
+     *
+     * @return true once shutdown has started
+     */
+    public static boolean isShuttingDown() {
+        return shuttingDown;
+    }
+
     public static void addServerShutdownCleaningTask(String name, Runnable runnable) {
         if (!cleaningTasks.containsKey(name)) {
             cleaningTasks.put(name, runnable);
@@ -218,6 +242,11 @@ public class ServerUtil {
         if (!unregister && !servers.contains(lServerName)) {
             servers.add(lServerName);
         } else if (unregister) {
+            //before the cleaning tasks below: long-running background work that checks this flag
+            //(such as a process instance migration) then exits at its next safe point rather than
+            //failing against a closing datasource
+            markShuttingDown();
+
             if (servers.contains(lServerName)) {
                 servers.remove(lServerName);
             }

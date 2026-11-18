@@ -17,15 +17,14 @@ import java.io.UnsupportedEncodingException;
 import java.io.Writer;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -35,6 +34,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -100,6 +100,7 @@ import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.ResourceBundleUtil;
 import org.joget.commons.util.SecurityUtil;
+import org.joget.commons.util.ServerUtil;
 import org.joget.commons.util.SetupManager;
 import org.joget.commons.util.StringUtil;
 import org.joget.commons.util.UuidGenerator;
@@ -117,6 +118,7 @@ import org.joget.workflow.model.WorkflowProcess;
 import org.joget.workflow.model.WorkflowProcessLink;
 import org.joget.workflow.model.WorkflowProcessResult;
 import org.joget.workflow.model.WorkflowVariable;
+import org.joget.workflow.model.dao.ProcessMigrationResult;
 import org.joget.workflow.model.dao.WorkflowProcessLinkDao;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.model.service.WorkflowUserManager;
@@ -129,12 +131,14 @@ import org.simpleframework.xml.core.Persister;
 import org.simpleframework.xml.transform.RegistryMatcher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
@@ -189,8 +193,59 @@ public class AppServiceImpl implements AppService {
     GroupDao groupDao;
     //----- Workflow use cases ------
     
-    final protected Map<String, String> processMigration = new HashMap<String, String>();
-    private final static String PROCESS_MIGRATION_PATH = "app_migration" + File.separator;
+    final protected Map<String, String> processMigration = new ConcurrentHashMap<String, String>();
+    // Cross-node file lock guarding a single app version's process update/migration; see
+    // ProcessUpdateLockManager for the locking protocol itself.
+    private final ProcessUpdateLockManager processUpdateLockManager;
+    // Intent paths whose resume is waiting, for a lock held elsewhere or for the database, so the
+    // recovery thread's retries log that once rather than every minute.
+    private final Set<String> reportedDeferredResumes = ConcurrentHashMap.newKeySet();
+    // The attempt count this JVM last wrote to each intent it failed to finish. The recovery thread
+    // retries while anything is deferred, and only a deferred intent should be tried again: one
+    // already counted waits for the next startup, unless a new save has since rewritten it.
+    private final Map<String, Integer> countedResumeAttempts = new ConcurrentHashMap<String, Integer>();
+    // Deploys that have looked at the process update lock and not yet registered their migration, counted
+    // per lock key. While one is pending the lock is not released under it. Guarded by its own monitor.
+    private final Map<String, Integer> pendingProcessDeploys = new HashMap<String, Integer>();
+    // Lock keys whose release was skipped because a deploy was pending. That deploy makes the release
+    // when it ends without a migration. Guarded by pendingProcessDeploys' monitor.
+    private final Set<String> skippedProcessUpdateReleases = new HashSet<String>();
+
+    public AppServiceImpl() {
+        this(new ProcessUpdateLockManager());
+    }
+
+    AppServiceImpl(ProcessUpdateLockManager processUpdateLockManager) {
+        this.processUpdateLockManager = processUpdateLockManager;
+    }
+
+    //A shutdown closes the datasource under the migration thread, after which every remaining
+    //instance fails identically. Stop the batch instead of grinding through the rest: what is
+    //left stays on its current process version and a later migration retries it.
+    private final static int PROCESS_MIGRATION_MAX_CONSECUTIVE_ERRORS = Math.max(1, Integer.getInteger("wflow.processMigrationMaxConsecutiveErrors", 10));
+    private final static int PROCESS_MIGRATION_PROGRESS_INTERVAL = Math.max(1, Integer.getInteger("wflow.processMigrationProgressInterval", 500));
+    private final static int PROCESS_MIGRATION_LOG_ID_SAMPLE = 20;
+
+    //field names in the migration intent sidecar; see recordProcessMigrationIntent
+    protected final static String PROCESS_MIGRATION_INTENT_APP_ID = "appId";
+    protected final static String PROCESS_MIGRATION_INTENT_APP_VERSION = "appVersion";
+    protected final static String PROCESS_MIGRATION_INTENT_PACKAGE_ID = "packageId";
+    protected final static String PROCESS_MIGRATION_INTENT_FROM_VERSION = "fromVersion";
+    //the version the migration was started towards. A resume migrates to the app's current package
+    //version instead, since the package may have moved on since; this is only read when the app
+    //has no valid version to go by. See linkAppToValidVersion.
+    protected final static String PROCESS_MIGRATION_INTENT_TO_VERSION = "toVersion";
+    protected final static String PROCESS_MIGRATION_INTENT_USERNAME = "username";
+    //when the intent was written, which tells a leftover from a save this server may still be
+    //running. See linkAppToValidVersion.
+    protected final static String PROCESS_MIGRATION_INTENT_STARTED_AT = "startedAt";
+    protected final static String PROCESS_MIGRATION_INTENT_NODE = "node";
+    protected final static String PROCESS_MIGRATION_INTENT_ATTEMPT = "attempt";
+
+    //A migration that fails for a reason a restart cannot fix would otherwise be retried on every
+    //single startup, re-walking every instance each time. Give up after a few attempts and say so,
+    //rather than looping forever.
+    private final static int PROCESS_MIGRATION_MAX_RESUME_ATTEMPTS = Math.max(1, Integer.getInteger("wflow.processMigrationMaxResumeAttempts", 3));
 
     /**
      * Retrieves the workflow process definition for a specific app version.
@@ -1880,23 +1935,60 @@ public class AppServiceImpl implements AppService {
             // get package definition
             packageDef = appDef.getPackageDefinition();
             Long packageVersion = Long.parseLong(versionStr);
-            if (packageDef == null) {
-                packageDef = packageDefinitionDao.createPackageDefinition(appDef, packageVersion);
-            } else {
-                originalVersion = packageDef.getVersion();
-                packageDefinitionDao.updatePackageDefinitionVersion(packageDef, packageVersion);
-            }
-            
-            // save to xpdl file for git commit
-            if (!AppDevUtil.isGitDisabled() && !isGitSync && appDef != null) {
-                String xpdl = AppDevUtil.getPackageXpdl(packageDef);
-                String filename = "package.xpdl";
-                String commitMessage = "Update xpdl " + appDef.getId();
-                AppDevUtil.fileSave(appDef, filename, xpdl, commitMessage);
-            }
+            boolean lockedForMigration = false;
+            boolean migrationRegistered = false;
+            String pendingDeployKey = null;
+            //the app version the lock and the pending mark are taken for, whatever appDef is set to below
+            AppDefinition lockAppDef = appDef;
+            try {
+                if (packageDef == null) {
+                    packageDef = packageDefinitionDao.createPackageDefinition(appDef, packageVersion);
+                } else {
+                    originalVersion = packageDef.getVersion();
+                    if (!Objects.equals(packageVersion, originalVersion)) {
+                        //held until the migration below ends, as a Process Builder save holds it, so
+                        //that a cluster node starting meanwhile leaves that migration alone instead
+                        //of resuming it as well. When it is held already, by a Process Builder save
+                        //or another node, the version is deployed anyway, so the migration still runs.
+                        //Pending from before the lock is looked at, so that a holder in this server that
+                        //finishes from here on leaves the lock for this deploy's migration.
+                        pendingDeployKey = beginPendingProcessDeploy(lockAppDef);
+                        lockedForMigration = lockProcessUpdate(lockAppDef);
+                        //recorded before the version changes as well as when the migration starts: the
+                        //change commits on its own, so a server killed any time after it would leave
+                        //the app on the new version and its instances on the old one, with nothing
+                        //recorded. If it dies before the change, startup finds the app still on this
+                        //version and discards the record.
+                        recordProcessMigrationIntent(appDef, packageId, originalVersion, packageVersion, captureMigrationUsername());
+                    }
+                    packageDefinitionDao.updatePackageDefinitionVersion(packageDef, packageVersion);
+                }
 
-            if (originalVersion != null && !Objects.equals(packageVersion, originalVersion)) {
-                updateRunningProcesses(packageId, originalVersion, packageVersion);
+                // save to xpdl file for git commit
+                if (!AppDevUtil.isGitDisabled() && !isGitSync && appDef != null) {
+                    String xpdl = AppDevUtil.getPackageXpdl(packageDef);
+                    String filename = "package.xpdl";
+                    String commitMessage = "Update xpdl " + appDef.getId();
+                    AppDevUtil.fileSave(appDef, filename, xpdl, commitMessage);
+                }
+
+                if (originalVersion != null && !Objects.equals(packageVersion, originalVersion)) {
+                    updateRunningProcesses(packageId, originalVersion, packageVersion);
+                    migrationRegistered = true;
+                }
+            } catch (Exception e) {
+                if (pendingDeployKey != null) {
+                    //settled once this save's transaction is over, by the version the app is really on
+                    settleFailedPackageDeploy(lockAppDef, packageId, originalVersion, packageVersion, pendingDeployKey, lockedForMigration);
+                    //the settle ends the pending mark
+                    pendingDeployKey = null;
+                }
+                throw e;
+            } finally {
+                if (pendingDeployKey != null) {
+                    //registered, so its migration releases; or an Error got past the catch, and a lock this took goes back
+                    endPendingProcessDeploy(lockAppDef, pendingDeployKey, lockedForMigration && !migrationRegistered);
+                }
             }
         }
         return packageDef;
@@ -2886,7 +2978,13 @@ public class AppServiceImpl implements AppService {
 
     /**
      * Update running processes for a package from a version to another.
-     * The update is run in a background thread.
+     * The update is run in a background thread, once the package save transaction has completed.
+     * <p>
+     * The migration marker is registered before commit so the Process Builder save lock stays
+     * held while the save is pending. The migration itself only starts once the save has settled:
+     * started any earlier, it could run against a package version the save goes on to fail before
+     * adopting.
+     * </p>
      * @param packageId
      * @param fromVersion
      * @param toVersion 
@@ -2895,76 +2993,1341 @@ public class AppServiceImpl implements AppService {
         final String profile = DynamicDataSourceManager.getCurrentProfile();
         final AppDefinition appDef = AppUtil.getCurrentAppDefinition();
         final User currentUser = workflowUserManager.getCurrentUser();
-        
-        Thread backgroundThread = new Thread(new Runnable() {
+        final String migrationKey = profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + fromVersion;
 
-            public void run() {
-                try {
-                    HostManager.setCurrentProfile(profile);
-                    AppUtil.setCurrentAppDefinition(appDef);
-                    workflowUserManager.setCurrentThreadUser(currentUser);
+        processMigration.put(migrationKey, toVersion.toString());
+        //a deploy that found the lock held goes on without it. If its holder has let go since, take it
+        //now rather than migrate unlocked. False while this server still holds it, which is the usual case
+        lockProcessUpdate(appDef);
 
-                    processMigration.put(profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + fromVersion, toVersion.toString());
-                
-                    LogUtil.info(getClass().getName(), "Updating running processes for " + packageId + " from " + fromVersion + " to " + toVersion.toString());
-
-                    Collection<String> runningProcessList = workflowAssignmentDao.getMigrateProcessInstances(packageId + "#" + fromVersion); 
-
-                    migrateProcessInstance(runningProcessList, profile, packageId, fromVersion.toString(), toVersion.toString());
-
-                    processMigration.remove(profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + fromVersion);
-                    LogUtil.info(getClass().getName(), "Completed updating running processes for " + packageId + " from " + fromVersion + " to " + toVersion.toString());
-                    removeUnusedXpdl(profile, packageId);
-                } finally {
-                    // Without this, an exception above leaves HostManager's
-                    // previousProfileStack ThreadLocal leaked -- this call site is itself
-                    // whitelisted (see MultiTenantSecurityManager.WHITELIST_RESTRICTED_CLASSES,
-                    // AppServiceImpl$2.run) so it can always run this resetProfile() call.
-                    HostManager.resetProfile();
-                    tryReleaseProcessUpdate(appDef);
-                }
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive() && TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new StartMigrationAfterCommit(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey));
+            } else {
+                startProcessMigrationThread(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey);
             }
-        });
-        backgroundThread.setDaemon(false);
-        backgroundThread.start();
+        } catch (Exception e) {
+            processMigration.remove(migrationKey);
+            tryReleaseProcessUpdate(appDef);
+            LogUtil.error(getClass().getName(), e, "Error starting process migration thread");
+        }
+    }
+
+    /**
+     * Starts the migration once the package save that triggered it has committed, and settles it
+     * through {@link #handleUncommittedPackageSave} when the save did not.
+     * <p>
+     * A named class rather than an anonymous one on purpose. MultiTenantSecurityManager's
+     * whitelist names the migration Runnable in startProcessMigrationThread by its anonymous-class
+     * ordinal, AppServiceImpl$2, and an anonymous class declared ahead of it would silently shift
+     * that Runnable to $3, leaving the whitelist entry pointing at the wrong class.
+     * </p>
+     */
+    private class StartMigrationAfterCommit implements TransactionSynchronization {
+
+        private final String profile;
+        private final AppDefinition appDef;
+        private final User currentUser;
+        private final String packageId;
+        private final Long fromVersion;
+        private final Long toVersion;
+        private final String migrationKey;
+
+        StartMigrationAfterCommit(String profile, AppDefinition appDef, User currentUser, String packageId, Long fromVersion, Long toVersion, String migrationKey) {
+            this.profile = profile;
+            this.appDef = appDef;
+            this.currentUser = currentUser;
+            this.packageId = packageId;
+            this.fromVersion = fromVersion;
+            this.toVersion = toVersion;
+            this.migrationKey = migrationKey;
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.LOWEST_PRECEDENCE;
+        }
+
+        @Override
+        public void afterCompletion(int status) {
+            if (status == TransactionSynchronization.STATUS_COMMITTED) {
+                startProcessMigrationThread(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey);
+            } else {
+                handleUncommittedPackageSave(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey);
+            }
+        }
+    }
+
+    /**
+     * Settle a deploy that failed after it recorded its migration and before it registered it, like a
+     * save that did not commit: once its transaction is over, by the version the app is really on. On
+     * the new version the migration starts; still on the old one the record is cleared; on neither the
+     * record stays for startup recovery. The lock is released only if the deploy took it, if the
+     * settle took it for a migration that then did not start, or if a release was skipped on its
+     * account while it was pending.
+     *
+     * @param appDef
+     * @param packageId
+     * @param fromVersion
+     * @param toVersion
+     * @param pendingDeployKey the deploy's pending mark, which the settle ends
+     * @param lockedForMigration whether the deploy took the process update lock itself
+     */
+    private void settleFailedPackageDeploy(AppDefinition appDef, String packageId, Long fromVersion, Long toVersion, String pendingDeployKey, boolean lockedForMigration) {
+        SettleFailedDeploy settlement = new SettleFailedDeploy(appDef, packageId, fromVersion, toVersion, pendingDeployKey, lockedForMigration);
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive() && TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionSynchronizationManager.registerSynchronization(settlement);
+                return;
+            }
+        } catch (Exception e) {
+            //settled now instead
+            LogUtil.debug(getClass().getName(), "Unable to wait for the transaction of the failed deploy of " + packageId + "; settling it now: " + e.getMessage());
+        }
+        settlement.settle();
+    }
+
+    /**
+     * Settles a failed deploy once its transaction has completed, whatever the outcome: a deploy
+     * that throws normally rolls back, while the version change commits on its own.
+     * <p>
+     * A named class, like {@link StartMigrationAfterCommit} and for its reason: an anonymous one would
+     * renumber AppServiceImpl$2.
+     * </p>
+     */
+    private class SettleFailedDeploy implements TransactionSynchronization {
+
+        private final String profile;
+        private final AppDefinition appDef;
+        private final User currentUser;
+        private final String packageId;
+        private final Long fromVersion;
+        private final Long toVersion;
+        private final String pendingDeployKey;
+        private final boolean lockedForMigration;
+
+        SettleFailedDeploy(AppDefinition appDef, String packageId, Long fromVersion, Long toVersion, String pendingDeployKey, boolean lockedForMigration) {
+            this.profile = DynamicDataSourceManager.getCurrentProfile();
+            this.appDef = appDef;
+            User user = null;
+            try {
+                user = workflowUserManager.getCurrentUser();
+            } catch (Exception e) {
+                //possibly what failed the deploy. A migration started from here then runs with no
+                //user, as a resumed one with no username does.
+                LogUtil.debug(AppServiceImpl.this.getClass().getName(), "Unable to get the current user for the migration of " + packageId + ": " + e.getMessage());
+            }
+            this.currentUser = user;
+            this.packageId = packageId;
+            this.fromVersion = fromVersion;
+            this.toVersion = toVersion;
+            this.pendingDeployKey = pendingDeployKey;
+            this.lockedForMigration = lockedForMigration;
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.LOWEST_PRECEDENCE;
+        }
+
+        @Override
+        public void afterCompletion(int status) {
+            settle();
+        }
+
+        void settle() {
+            String migrationKey = profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + fromVersion;
+            try {
+                //never handleUncommittedPackageSave, which releases the lock when no migration starts:
+                //this deploy may not have taken it, and its holder may still be working
+                settleUncommittedPackageSave(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey);
+            } finally {
+                endPendingProcessDeploy(appDef, pendingDeployKey, lockedForMigration);
+            }
+        }
+    }
+
+    /**
+     * Settle a package save whose transaction did not commit.
+     * <p>
+     * That does not mean nothing changed. The package tables' writes each commit on their own, so
+     * the version change normally survives the rollback, for example when a mapping saved after it
+     * is refused by the database. The app then runs on the new version while its instances wait on
+     * the old one, so what decides the outcome is the version the app is really on.
+     * </p>
+     *
+     * @param profile the tenant/profile that owns the app
+     * @param appDef the current app definition
+     * @param currentUser the user who triggered the package save
+     * @param packageId the package being updated
+     * @param fromVersion the package version currently used by running processes
+     * @param toVersion the package version the save was moving to
+     * @param migrationKey the processMigration key to clear when no migration starts
+     */
+    protected void handleUncommittedPackageSave(String profile, AppDefinition appDef, User currentUser, String packageId, Long fromVersion, Long toVersion, String migrationKey) {
+        if (!settleUncommittedPackageSave(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey)) {
+            tryReleaseProcessUpdate(appDef);
+        }
+    }
+
+    /**
+     * {@link #handleUncommittedPackageSave} short of releasing the lock when no migration starts,
+     * which is up to the caller: a failed deploy releases it only if it took it.
+     *
+     * @return true when the caller has no release to make: the migration was started, and releases the
+     *      lock when it ends, or it could not be started and the lock taken here for it is released.
+     *      False when the caller has to
+     */
+    private boolean settleUncommittedPackageSave(String profile, AppDefinition appDef, User currentUser, String packageId, Long fromVersion, Long toVersion, String migrationKey) {
+        boolean lockedHere = false;
+        try {
+            Long currentVersion = loadCurrentPackageVersion(appDef);
+            if (toVersion.equals(currentVersion)) {
+                LogUtil.warn(getClass().getName(), "The save of " + packageId + " did not complete, but the app is now on process version " + toVersion + ". Updating its running processes from " + fromVersion + " to match.");
+                //registered and locked as updateRunningProcesses does it, for a caller that had not got that far
+                processMigration.put(migrationKey, toVersion.toString());
+                lockedHere = lockProcessUpdate(appDef);
+                startProcessMigrationThread(profile, appDef, currentUser, packageId, fromVersion, toVersion, migrationKey);
+                return true;
+            }
+            if (fromVersion.equals(currentVersion)) {
+                clearProcessMigrationIntent(appDef, fromVersion.toString());
+            }
+            //on any other version, or none, the record stays for startup recovery to settle
+        } catch (Exception e) {
+            LogUtil.warn(getClass().getName(), "Unable to settle the save of " + packageId + " after it did not complete. Its running processes are checked again when this server next starts: " + e.getMessage());
+        }
+        processMigration.remove(migrationKey);
+        if (lockedHere) {
+            //taken above for a migration that did not start, so the caller did not hold it, and a failed
+            //deploy that did not take it would not release it. Released here, once: the caller does not
+            tryReleaseProcessUpdate(appDef);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Read the package version an app is on with a query on its package row, not from the app's
+     * cached definition, whose package list a failed save can leave on a version that never reached
+     * the database. The version is part of the row's key, so it is the row's even when the query
+     * hands back the copy of the row this session already holds.
+     *
+     * @param appDef
+     * @return the version, or null when the app has no package row
+     */
+    protected Long loadCurrentPackageVersion(AppDefinition appDef) {
+        PackageDefinition packageDef = packageDefinitionDao.loadAppPackageDefinition(appDef.getAppId(), appDef.getVersion());
+        return (packageDef != null) ? packageDef.getVersion() : null;
+    }
+
+    /**
+     * Starts the background migration of running processes to a committed package version.
+     *
+     * @param profile the tenant/profile that owns the app
+     * @param appDef the current app definition
+     * @param currentUser the user who triggered the package save
+     * @param packageId the workflow package id
+     * @param fromVersion the package version currently used by running processes
+     * @param toVersion the committed package version to migrate to
+     * @param migrationKey the processMigration key to clear when the thread finishes
+     */
+    protected void startProcessMigrationThread(final String profile, final AppDefinition appDef, final User currentUser, final String packageId, final Long fromVersion, final Long toVersion, final String migrationKey) {
+        //recorded before the thread starts, and from this thread, so that a kill -9 at any point
+        //from here on still leaves something for startup recovery to pick the migration up from.
+        //This thread also holds the right profile for the (profile specific) migration directory.
+        recordProcessMigrationIntent(appDef, packageId, fromVersion, toVersion, captureMigrationUsername());
+
+        try {
+            Thread backgroundThread = new Thread(new Runnable() {
+
+                public void run() {
+                    try {
+                        HostManager.setCurrentProfile(profile);
+                        AppUtil.setCurrentAppDefinition(appDef);
+                        workflowUserManager.setCurrentThreadUser(currentUser);
+
+                        LogUtil.info(getClass().getName(), "Updating running processes for " + packageId + " from " + fromVersion + " to " + toVersion.toString());
+
+                        Collection<String> runningProcessList = workflowAssignmentDao.getMigrateProcessInstances(packageId + "#" + fromVersion);
+
+                        if (migrateProcessInstance(runningProcessList, profile, packageId, fromVersion.toString(), toVersion.toString())) {
+                            LogUtil.info(getClass().getName(), "Completed updating running processes for " + packageId + " from " + fromVersion + " to " + toVersion.toString());
+                            clearProcessMigrationIntent(appDef, fromVersion.toString());
+                            removeUnusedXpdl(profile, packageId);
+                        } else {
+                            //the intent is deliberately left in place: startup recovery reads it to
+                            //finish the instances this run did not reach.
+                            LogUtil.warn(getClass().getName(), "Did not finish updating running processes for " + packageId + " from " + fromVersion + " to " + toVersion.toString() + ". It resumes when this server next starts.");
+                        }
+                    } finally {
+                        // Without this, an exception above leaves HostManager's
+                        // previousProfileStack ThreadLocal leaked -- this call site is itself
+                        // whitelisted (see MultiTenantSecurityManager.WHITELIST_RESTRICTED_CLASSES,
+                        // AppServiceImpl$2.run) so it can always run this resetProfile() call.
+                        HostManager.resetProfile();
+                        processMigration.remove(migrationKey);
+                        tryReleaseProcessUpdate(appDef);
+                    }
+                }
+            });
+            backgroundThread.setDaemon(false);
+            backgroundThread.start();
+        } catch (Exception e) {
+            processMigration.remove(migrationKey);
+            tryReleaseProcessUpdate(appDef);
+            LogUtil.error(getClass().getName(), e, "Error starting process migration thread");
+        }
     }
     
-    protected void migrateProcessInstance(Collection<String> runningProcesses, String profile, String packageId, String fromVersion, String toVersion) {
+    /**
+     * Migrate a batch of running process instances to a new process version.
+     *
+     * @param runningProcesses
+     * @param profile
+     * @param packageId
+     * @param fromVersion
+     * @param toVersion
+     * @return true when every instance was attempted and none was left behind by an error. False
+     *      means instances are still on their old version -- the batch stopped early because the
+     *      server is shutting down or the same error kept repeating, or individual instances
+     *      errored -- and another pass is needed.
+     */
+    protected boolean migrateProcessInstance(Collection<String> runningProcesses, String profile, String packageId, String fromVersion, String toVersion) {
+        return migrateProcessInstance(runningProcesses, profile, packageId, fromVersion, toVersion, true);
+    }
+
+    /**
+     * @param runningProcesses
+     * @param profile
+     * @param packageId
+     * @param fromVersion
+     * @param toVersion
+     * @param retryErrors whether the instances that errored are tried once more at the end of the
+     *      batch: an error can leave an instance part way moved, and the next migration of its
+     *      version may be a long time coming
+     * @return as {@link #migrateProcessInstance(Collection, String, String, String, String)}
+     */
+    private boolean migrateProcessInstance(Collection<String> runningProcesses, String profile, String packageId, String fromVersion, String toVersion, boolean retryErrors) {
         if (runningProcesses.isEmpty() || toVersion == null || (fromVersion != null && fromVersion.equals(toVersion))) {
-            return;
+            return true;
         }
         
+        //Checked before anything touches the engine, not only between instances: once shutdown has
+        //begun, every query below would run against a closing datasource -- including the review
+        //pass this method recurses into after a batch already stopped for shutdown.
+        if (isServerShuttingDown()) {
+            return false;
+        }
+
         AppDefinition appDef = AppUtil.getCurrentAppDefinition();
         String newVersion = toVersion;
-        
+
+        //Asked once, before anything is touched, because it is a question about the package and not
+        //about any one instance: if the target version is not deployed then every instance would
+        //come back MISSING_PROCESS_DEFINITION and every one of them would be aborted. That can
+        //happen when a recorded migration is resumed against a version that is no longer in the
+        //engine. Migrating nothing is always better than aborting everything.
+        if (!isTargetVersionDeployed(packageId, newVersion)) {
+            return false;
+        }
+
         Collection<String> processInstanceNeedReview = new ArrayList<String>();
+        Collection<String> processInstanceErrored = new ArrayList<String>();
         String lastMigratedProcessInstance = null;
-        
-        LogUtil.info(getClass().getName(), "Migrating Process Instance ID " + runningProcesses.toString() + " to new process version " + newVersion + ".");
+
+        int total = runningProcesses.size();
+        int migrated = 0;
+        int aborted = 0;
+        int closed = 0;
+        int skipped = 0;
+        int errors = 0;
+        int invalid = 0;
+        int processed = 0;
+        int consecutiveErrors = 0;
+        boolean stoppedEarly = false;
+        boolean exceptionLogged = false;
+
+        //Heartbeat on elapsed time rather than on a count of instances: a batch smaller than the
+        //progress interval would otherwise never touch the lock at all, and a slow one could sit
+        //longer than the expiry between touches -- either way another node reclaims the lock as
+        //abandoned and starts a second migration over the same rows. Derived from the expiry so
+        //the two cannot drift apart.
+        long heartbeatIntervalMs = getMigrationHeartbeatIntervalMs();
+        long lastHeartbeat = System.currentTimeMillis();
+        touchProcessUpdateLock(appDef);
+
+        LogUtil.info(getClass().getName(), "Migrating " + total + " process instance(s) to new process version " + newVersion + ". " + describeProcessInstances(runningProcesses));
+        if (LogUtil.isDebugEnabled(getClass().getName())) {
+            LogUtil.debug(getClass().getName(), "Migrating Process Instance ID " + runningProcesses.toString() + " to new process version " + newVersion + ".");
+        }
+
         for (String processId : runningProcesses) {
+            if (processId == null || processId.isEmpty()) {
+                //counted separately so it is not reported as an instance still awaiting migration
+                invalid++;
+                continue;
+            }
+
+            if (isServerShuttingDown()) {
+                //the datasource is about to close; stop cleanly rather than fail every remaining
+                //instance. What is left stays on its current version and is resumed on startup.
+                stoppedEarly = true;
+                LogUtil.warn(getClass().getName(), "Server is shutting down while updating running processes for " + packageId + ". Stopped after " + processed + " of " + total + " process instance(s).");
+                break;
+            }
+
+            processed++;
+
             try {
-                if (workflowAssignmentDao.migrateProcessInstance(processId, newVersion)) {
+                ProcessMigrationResult result = workflowAssignmentDao.migrateProcessInstanceWithResult(processId, newVersion);
+
+                if (ProcessMigrationResult.MIGRATED.equals(result)) {
+                    consecutiveErrors = 0;
+                    migrated++;
                     lastMigratedProcessInstance = processId;
+                } else if (result.isAbortable()) {
+                    consecutiveErrors = 0;
+                    if (workflowManager.processAbort(processId)) {
+                        aborted++;
+                        LogUtil.info(getClass().getName(), "Aborted Process Instance ID " + processId + " due to " + describeAbortReason(result) + " in new process version " + newVersion + ".");
+                    } else {
+                        //the instance stays where it is. Deliberately not counted as an error:
+                        //an abort that keeps failing would otherwise make this migration never
+                        //report completion and be retried on every single startup.
+                        skipped++;
+                        LogUtil.warn(getClass().getName(), "Failed to abort Process Instance ID " + processId + " which has " + describeAbortReason(result) + " in new process version " + newVersion + ".");
+                    }
+                } else if (ProcessMigrationResult.NOT_RUNNING.equals(result)) {
+                    //closed on its own while the migration was running, so there is nothing to
+                    //migrate and nothing to abort. Its completion bookkeeping is done by whatever
+                    //closed it; repeating it here would fire processCompleted a second time.
+                    consecutiveErrors = 0;
+                    closed++;
                 } else {
-                    workflowManager.processAbort(processId);
-                    LogUtil.info(getClass().getName(), "Aborted Process Instance ID " + processId + " due to having missing running activities in new process version " + newVersion + ".");
+                    //an error, not a missing activity. Aborting here would destroy a healthy
+                    //instance over a transient failure such as a shutdown closing the session.
+                    skipped++;
+                    errors++;
+                    consecutiveErrors++;
+                    processInstanceErrored.add(processId);
                 }
             } catch (Exception e) {
-                LogUtil.error(getClass().getName(), e, "Error updating Process Instance ID " + processId);
+                skipped++;
+                errors++;
+                consecutiveErrors++;
+                processInstanceErrored.add(processId);
+                //This can be an UnexpectedRollbackException raised after the DAO has returned, when
+                //something it called marked the shared transaction rollback-only. The instance's rows are
+                //written one statement at a time and are not undone by it, so the instance may in fact have
+                //moved: the retry at the end of the batch asks again. What the engine did in that
+                //transaction (new variables, re-created deadlines) may be lost, and is not redone.
+                //Logged in full once per batch: what fails for one instance usually fails for them all,
+                //and a stack trace for each would bury everything else.
+                if (!exceptionLogged) {
+                    exceptionLogged = true;
+                    LogUtil.error(getClass().getName(), e, "Error updating Process Instance ID " + processId);
+                } else {
+                    LogUtil.debug(getClass().getName(), "Error updating Process Instance ID " + processId + ": " + e.getMessage());
+                }
+            }
+
+            if (consecutiveErrors >= getMaxConsecutiveMigrationErrors()) {
+                //something is broken for every instance, not just this one. Grinding through the
+                //rest only produces noise and delays shutdown.
+                stoppedEarly = true;
+                LogUtil.warn(getClass().getName(), "Stopped updating running processes for " + packageId + " after " + consecutiveErrors + " consecutive errors, at " + processed + " of " + total + " process instance(s).");
+                break;
+            }
+
+            long now = System.currentTimeMillis();
+            if (now - lastHeartbeat >= heartbeatIntervalMs) {
+                lastHeartbeat = now;
+                touchProcessUpdateLock(appDef);
+            }
+
+            if (processed % PROCESS_MIGRATION_PROGRESS_INTERVAL == 0) {
+                LogUtil.info(getClass().getName(), "Updating running processes for " + packageId + ": handled " + processed + " of " + total + " process instance(s).");
             }
 
             if (processMigration.containsKey(profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + newVersion)) {
                 String tempVersion = processMigration.get(profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + newVersion);
+
+                if (!isTargetVersionDeployed(packageId, tempVersion)) {
+                    //same reasoning as the check before the loop, for the re-targeted version
+                    stoppedEarly = true;
+                    break;
+                }
+
                 if (fromVersion != null) {
                     processMigration.put(profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + fromVersion, tempVersion);
                 }
                 LogUtil.info(getClass().getName(), "New update found when updating running processes for " + packageId + " from " + fromVersion + " to " + newVersion + ". Continue update remaining running processes to " + tempVersion);
                 newVersion = tempVersion;
-                processInstanceNeedReview.add(lastMigratedProcessInstance);
+                if (lastMigratedProcessInstance != null) {
+                    processInstanceNeedReview.add(lastMigratedProcessInstance);
+                }
             }
         }
-        
-        migrateProcessInstance(processInstanceNeedReview, profile, packageId, null, newVersion);
+
+        int notAttempted = total - processed - invalid;
+        LogUtil.info(getClass().getName(), "Updated running processes for " + packageId + " to process version " + newVersion + ": " + migrated + " migrated, " + aborted + " aborted, " + closed + " already closed, " + skipped + " skipped (" + errors + " with errors), " + notAttempted + " not attempted.");
+
+        if (skipped > 0 || stoppedEarly) {
+            LogUtil.warn(getClass().getName(), (skipped + notAttempted) + " of " + total + " process instance(s) did not migrate for " + packageId + ". They stay on their current process version and are retried by a later migration.");
+        }
+
+        boolean errorsRetried = false;
+        if (retryErrors && !stoppedEarly && !processInstanceErrored.isEmpty() && !isServerShuttingDown()) {
+            //once, now: a deadlock or a lock timeout has usually passed, and an instance stopped between
+            //two of its writes would otherwise stay like that until this server next starts
+            LogUtil.info(getClass().getName(), "Retrying the " + processInstanceErrored.size() + " process instance(s) of " + packageId + " that failed to migrate to process version " + newVersion + ".");
+            errorsRetried = migrateProcessInstance(processInstanceErrored, profile, packageId, null, newVersion, false);
+        }
+
+        boolean reviewCompleted = migrateProcessInstance(processInstanceNeedReview, profile, packageId, null, newVersion, retryErrors);
+
+        //"finished" means every instance was attempted AND none was left behind by an error. An
+        //instance skipped because of an error is still on its old version, and reporting
+        //completion would clear the migration intent, leaving nothing to retry it.
+        return !stoppedEarly && (errors == 0 || errorsRetried) && reviewCompleted;
+    }
+
+    /**
+     * Whether a package version's process definitions are deployed in the workflow engine.
+     * <p>
+     * Asks the same table the per-instance migration decision reads, so a migration guarded by
+     * this never reaches an instance only to find its target definition missing. A failure
+     * propagates rather than reading as "not deployed": WorkflowManager.getProcessList swallows
+     * errors into an empty list, which would make a transient engine failure indistinguishable from
+     * a missing version.
+     * </p>
+     *
+     * @param packageId
+     * @param version
+     * @return true when at least one process definition of that package version exists
+     */
+    protected boolean isPackageVersionDeployed(String packageId, String version) {
+        if (version == null || version.isEmpty()) {
+            return false;
+        }
+        return workflowAssignmentDao.isProcessVersionDeployed(packageId, version);
+    }
+
+    /**
+     * The deployment check as the migration loop needs it: false, with the reason logged, both when
+     * the version is not deployed and when that could not be determined. Either way nothing is
+     * migrated and nothing is aborted; the migration is retried later.
+     *
+     * @param packageId
+     * @param version
+     * @return true only when the version is known to be deployed
+     */
+    private boolean isTargetVersionDeployed(String packageId, String version) {
+        try {
+            if (isPackageVersionDeployed(packageId, version)) {
+                return true;
+            }
+            LogUtil.warn(getClass().getName(), "Not updating running processes for " + packageId + ": process version " + version + " is not deployed. No process instance is aborted.");
+        } catch (Exception e) {
+            LogUtil.error(getClass().getName(), e, "Not updating running processes for " + packageId + ": unable to verify that process version " + version + " is deployed. No process instance is aborted, and the migration is retried later.");
+        }
+        return false;
+    }
+
+    /**
+     * The identity a recorded migration should resume under.
+     * <p>
+     * Not {@code getCurrentUsername()}: that returns the ROLE_SYSTEM / ROLE_ANONYMOUS sentinels
+     * rather than a real username, and replaying one of those through
+     * {@code setCurrentThreadUser(String)} on resume would resolve it as a directory user that does
+     * not exist. {@code captureUsernameForPluginThreadPropagation()} is the mechanism the platform
+     * already uses for carrying an identity onto a background thread, and returns null for the
+     * system user.
+     * </p>
+     *
+     * @return the username to resume under, or null to resume with no specific user
+     */
+    protected String captureMigrationUsername() {
+        String username = workflowUserManager.captureUsernameForPluginThreadPropagation();
+        if (username == null || username.isEmpty() || WorkflowUserManager.ROLE_ANONYMOUS.equals(username)
+                || WorkflowUserManager.ROLE_SYSTEM.equals(username)) {
+            return null;
+        }
+        return username;
+    }
+
+    /**
+     * How many consecutive errors end the batch.
+     * <p>
+     * A seam over the configured value so a test can drive the breaker without depending on the
+     * compile-time default, in the same way {@link #isServerShuttingDown()} is a seam over the
+     * shutdown flag.
+     * </p>
+     *
+     * @return the consecutive error threshold
+     */
+    protected int getMaxConsecutiveMigrationErrors() {
+        return PROCESS_MIGRATION_MAX_CONSECUTIVE_ERRORS;
+    }
+
+    /**
+     * How often a running migration refreshes its process update lock.
+     * <p>
+     * A quarter of the lock's expiry, derived from it so the two cannot drift apart: a migration
+     * that went longer than the expiry between touches would have its lock reclaimed as abandoned
+     * by another node, which would then start a second migration over the same rows. A seam, like
+     * {@link #getMaxConsecutiveMigrationErrors()}, so a test can drive it.
+     * </p>
+     *
+     * @return the heartbeat interval in milliseconds
+     */
+    protected long getMigrationHeartbeatIntervalMs() {
+        return Math.max(1000L, ProcessUpdateLockManager.getProcessUpdateLockExpiryMs() / 4);
+    }
+
+    @Override
+    public void clearAbandonedProcessUpdateLocks() {
+        try {
+            processUpdateLockManager.clearAbandonedProcessUpdateLocks();
+        } catch (Exception e) {
+            //never let recovery break startup
+            LogUtil.error(getClass().getName(), e, "Error clearing abandoned process update locks");
+        }
+    }
+
+    /**
+     * Resume every process instance migration recorded for the profile set on the calling thread
+     * that a previous run of this server started and did not finish.
+     * <p>
+     * Nothing per-instance is replayed. An instance's process row is the last thing its migration
+     * writes, and getMigrateProcessInstances selects by it, so re-asking which instances are still
+     * on the old package version returns exactly the ones left to do, including one interrupted
+     * part way through. Resuming a migration that actually completed is a no-op that costs one
+     * query.
+     * </p>
+     * <p>
+     * Only the calling thread's profile is visited. Startup recovery (ProcessMigrationRecovery)
+     * switches to each profile itself, so a caller can only ever resume its own profile's
+     * migrations.
+     * </p>
+     *
+     * @return true when at least one migration could not be resumed yet and should be tried again
+     *      shortly: its process update lock is held elsewhere or it is being migrated here already,
+     *      it could not be checked, or its app has just been linked to, or moved on to, another
+     *      process version
+     */
+    @Override
+    public boolean resumeInterruptedProcessMigrations() {
+        boolean deferred = false;
+        try {
+            for (Path intentPath : processUpdateLockManager.listProcessMigrationIntents()) {
+                if (isServerShuttingDown()) {
+                    return false;
+                }
+                try {
+                    if (resumeProcessMigration(intentPath)) {
+                        deferred = true;
+                    }
+                } catch (Exception e) {
+                    LogUtil.error(getClass().getName(), e, "Error resuming the process migration described by " + intentPath);
+                }
+            }
+        } catch (Exception e) {
+            //never let recovery break startup
+            LogUtil.error(getClass().getName(), e, "Error resuming interrupted process migrations");
+        }
+        return deferred;
+    }
+
+    /**
+     * Resume the single interrupted migration described by one intent sidecar.
+     * <p>
+     * The instances are migrated to the app's current package version, not to the version the
+     * intent records. The package may have moved on since the migration was interrupted, and
+     * its later migrations only pick up instances on the version the app was on at the time, so
+     * resuming towards the recorded version could leave these instances on a version the app
+     * has already left, or find that version already removed.
+     * </p>
+     * <p>
+     * An intent recorded since this server started is left alone. The save that recorded it
+     * settles it, by completing its migration or by leaving it for the next startup, and resuming
+     * it here as well could run a second migration of the same instances beside that save's own.
+     * </p>
+     *
+     * @param intentPath the sidecar recording what the interrupted migration was doing
+     * @return true when the migration could not be resumed yet and should be tried again shortly;
+     *      false for every other outcome, including a failed attempt, which is recorded and retried
+     *      on the next startup
+     */
+    protected boolean resumeProcessMigration(Path intentPath) {
+        JSONObject intent = parseProcessMigrationIntent(intentPath);
+
+        //optString rather than getString: getString throws on a value that is not a JSON string,
+        //which would escape this method on every startup without ever being set aside or counted
+        String appId = (intent != null) ? intent.optString(PROCESS_MIGRATION_INTENT_APP_ID, "") : "";
+        String appVersion = (intent != null) ? intent.optString(PROCESS_MIGRATION_INTENT_APP_VERSION, "") : "";
+        String packageId = (intent != null) ? intent.optString(PROCESS_MIGRATION_INTENT_PACKAGE_ID, "") : "";
+        String fromVersion = (intent != null) ? intent.optString(PROCESS_MIGRATION_INTENT_FROM_VERSION, "") : "";
+
+        if (appId.isEmpty() || appVersion.isEmpty() || packageId.isEmpty() || fromVersion.isEmpty()) {
+            //a damaged file. Nothing can be resumed from it; set it aside rather than delete it,
+            //so it can be inspected, and so it is not re-read on every start
+            String setAside = setProcessMigrationIntentAside(intentPath);
+            LogUtil.error(getClass().getName(), null, "Unable to read the process migration intent at " + intentPath + ". It is " + setAside + ".");
+            return false;
+        }
+
+        if (!isRecordedBeforeThisServerStarted(intent)) {
+            LogUtil.debug(getClass().getName(), "Leaving the process migration intent " + intentPath + " to the save of this server run that recorded it.");
+            return false;
+        }
+
+        String username = intent.optString(PROCESS_MIGRATION_INTENT_USERNAME, null);
+        int attempt = intent.optInt(PROCESS_MIGRATION_INTENT_ATTEMPT, 0);
+
+        Integer countedAttempt = countedResumeAttempts.get(intentPath.toString());
+        if (countedAttempt != null && countedAttempt == attempt) {
+            //already tried by this run. Not deferred: another attempt waits for the next startup,
+            //and the recovery thread's retries are for what could not be tried at all.
+            return false;
+        }
+
+        if (attempt >= PROCESS_MIGRATION_MAX_RESUME_ATTEMPTS) {
+            //whatever is wrong is not something another restart will fix, and re-walking every
+            //instance on each startup costs more than it can possibly achieve.
+            //Set aside with its count cleared: renaming it back, as the message below says, then starts
+            //it again with all its attempts instead of giving up at once
+            intent.put(PROCESS_MIGRATION_INTENT_ATTEMPT, 0);
+            processUpdateLockManager.writeProcessMigrationIntentAt(intentPath, intent.toString());
+            String setAside = setProcessMigrationIntentAside(intentPath);
+            LogUtil.error(getClass().getName(), null, "Giving up on the interrupted process migration for " + packageId + " from version " + fromVersion + " after " + attempt + " attempts. Its process instances stay on version " + fromVersion + ", and its intent is " + setAside + ".");
+            return false;
+        }
+
+        //Checks only, before anything is touched, so a failure here is not an attempt: most
+        //likely the database is not reachable yet, and it is retried shortly.
+        AppDefinition appDef;
+        String targetVersion;
+        boolean targetDeployed;
+        try {
+            appDef = readAppDefinitionAsItIsNow(appId, appVersion);
+            targetVersion = currentPackageVersion(appDef);
+            targetDeployed = targetVersion != null && !targetVersion.equals(fromVersion) && isPackageVersionDeployed(packageId, targetVersion);
+        } catch (Exception e) {
+            logResumeCheckFailure(intentPath, e, packageId, fromVersion);
+            return true;
+        }
+
+        if (appDef == null) {
+            LogUtil.warn(getClass().getName(), "App " + appId + " version " + appVersion + " no longer exists; discarding its process migration intent.");
+            processUpdateLockManager.deleteProcessMigrationIntent(intentPath);
+            return false;
+        }
+        if (fromVersion.equals(targetVersion)) {
+            return discardIntentOfUnchangedPackage(intentPath, appDef, packageId, fromVersion);
+        }
+        Long from = parseProcessVersion(fromVersion);
+        if (from == null) {
+            //a version Shark cannot have assigned, so this is damaged data a restart will not fix
+            String setAside = setProcessMigrationIntentAside(intentPath);
+            LogUtil.error(getClass().getName(), null, "The process migration intent for " + packageId + " records \"" + fromVersion + "\" as the version to migrate from, which is not a process version. It is " + setAside + ".");
+            return false;
+        }
+        if (targetVersion != null && Long.parseLong(targetVersion) < from) {
+            return settleMigrationToOlderVersion(intentPath, appDef, packageId, fromVersion, targetVersion);
+        }
+        if (targetVersion == null || !targetDeployed) {
+            return linkAppToValidVersion(intentPath, intent, appDef, packageId, from);
+        }
+
+        if (!lockProcessUpdate(appDef)) {
+            //another node owns it, or a migration for this app is already running here. Logged
+            //once; the recovery thread keeps retrying until the lock is free.
+            logResumeWaitingForLock(intentPath, appId);
+            return true;
+        }
+
+        //read again under the lock, as the discard and the link do: a deploy that found the lock
+        //held moves the app on regardless, and resuming towards the version read before the lock
+        //would leave the instances on one the app has already left
+        String lockedTargetVersion;
+        try {
+            lockedTargetVersion = currentPackageVersion(readAppDefinitionAsItIsNow(appId, appVersion));
+        } catch (Exception e) {
+            tryReleaseProcessUpdate(appDef);
+            logResumeCheckFailure(intentPath, e, packageId, fromVersion);
+            return true;
+        }
+        if (!targetVersion.equals(lockedTargetVersion)) {
+            //the next pass resumes towards where it is now
+            tryReleaseProcessUpdate(appDef);
+            return true;
+        }
+        reportedDeferredResumes.remove(intentPath.toString());
+
+        try {
+            Boolean completed = resumeLockedProcessMigration(appDef, packageId, fromVersion, targetVersion, username);
+            if (completed == null) {
+                //this server is already migrating from that version, through a deploy that does not
+                //take the lock; it picks these instances up itself
+                return true;
+            }
+            if (completed) {
+                LogUtil.info(getClass().getName(), "Completed the resumed process migration for " + packageId + " from " + fromVersion + " to " + targetVersion + ".");
+                processUpdateLockManager.deleteProcessMigrationIntent(intentPath);
+                return false;
+            }
+            if (isServerShuttingDown()) {
+                //stopped to let the server shut down, which another restart does fix: not an attempt
+                LogUtil.info(getClass().getName(), "The resumed process migration for " + packageId + " stopped for the server shutdown. It continues when the server next starts.");
+                return false;
+            }
+            LogUtil.warn(getClass().getName(), "The resumed process migration for " + packageId + " did not finish. It stays recorded and is attempted again on the next startup (attempt " + (attempt + 1) + " of " + PROCESS_MIGRATION_MAX_RESUME_ATTEMPTS + ").");
+        } catch (Exception e) {
+            if (isServerShuttingDown()) {
+                LogUtil.info(getClass().getName(), "The resumed process migration for " + packageId + " stopped for the server shutdown. It continues when the server next starts.");
+                return false;
+            }
+            LogUtil.error(getClass().getName(), e, "Error resuming the process migration for " + packageId + " from " + fromVersion + " to " + targetVersion + ". It is attempted again on the next startup (attempt " + (attempt + 1) + " of " + PROCESS_MIGRATION_MAX_RESUME_ATTEMPTS + ").");
+        }
+
+        //reached for any outcome short of completion other than a shutdown: count it, so a
+        //migration that can never succeed -- whether it keeps stopping or keeps throwing -- does
+        //not retry forever. By path, not by appDef: see writeProcessMigrationIntentAt.
+        intent.put(PROCESS_MIGRATION_INTENT_ATTEMPT, attempt + 1);
+        processUpdateLockManager.writeProcessMigrationIntentAt(intentPath, intent.toString());
+        countedResumeAttempts.put(intentPath.toString(), attempt + 1);
+        return false;
+    }
+
+    /**
+     * Discard an intent whose app is still on the version the migration would move off.
+     * <p>
+     * Equal is only final under the process update lock. An intent is recorded before the version
+     * changes, so seeing it without the lock can mean the save that wrote it is still running and
+     * the change is moments away. A deploy that finds the lock already held is not held off by
+     * this, but it records the intent again when its migration starts, so a discard here only
+     * matters if the server also dies in that same moment.
+     * </p>
+     *
+     * @param intentPath
+     * @param appDef
+     * @param packageId
+     * @param fromVersion the version the intent would migrate off
+     * @return true when this could not be settled yet and should be tried again shortly
+     */
+    private boolean discardIntentOfUnchangedPackage(Path intentPath, AppDefinition appDef, String packageId, String fromVersion) {
+        if (!lockProcessUpdate(appDef)) {
+            logResumeWaitingForLock(intentPath, appDef.getAppId());
+            return true;
+        }
+        try {
+            if (!fromVersion.equals(currentPackageVersion(readAppDefinitionAsItIsNow(appDef.getAppId(), appDef.getVersion().toString())))) {
+                //the version changed while the lock was being taken; the next pass resumes it
+                return true;
+            }
+            LogUtil.info(getClass().getName(), "Nothing to resume for " + packageId + " from version " + fromVersion + ": app " + appDef.getAppId() + " version " + appDef.getVersion() + " is on that version. Discarding its process migration intent.");
+            reportedDeferredResumes.remove(intentPath.toString());
+            processUpdateLockManager.deleteProcessMigrationIntent(intentPath);
+            return false;
+        } catch (Exception e) {
+            LogUtil.debug(getClass().getName(), "Unable to check the process migration intent " + intentPath + ". It is tried again shortly: " + e.getMessage());
+            return true;
+        } finally {
+            tryReleaseProcessUpdate(appDef);
+        }
+    }
+
+    /**
+     * Settle an intent whose app is on an older version than the one its instances would move off.
+     * <p>
+     * A save only ever moves an app to a newer version, so this comes from data such as a restored
+     * database or a hand-edited row. The instances are never moved back: any at an activity the
+     * older version does not have would be aborted.
+     * </p>
+     *
+     * @param intentPath
+     * @param appDef
+     * @param packageId
+     * @param fromVersion the version the intent would migrate off
+     * @param currentVersion the app's current, older, package version
+     * @return true when this could not be settled yet and should be tried again shortly
+     */
+    private boolean settleMigrationToOlderVersion(Path intentPath, AppDefinition appDef, String packageId, String fromVersion, String currentVersion) {
+        Collection<String> remaining;
+        try {
+            remaining = workflowAssignmentDao.getMigrateProcessInstances(packageId + "#" + fromVersion);
+        } catch (Exception e) {
+            logResumeCheckFailure(intentPath, e, packageId, fromVersion);
+            return true;
+        }
+        reportedDeferredResumes.remove(intentPath.toString());
+        if (remaining == null || remaining.isEmpty()) {
+            LogUtil.info(getClass().getName(), "Nothing to resume for " + packageId + " from version " + fromVersion + ": no process instances are on that version. Discarding its process migration intent.");
+            processUpdateLockManager.deleteProcessMigrationIntent(intentPath);
+            return false;
+        }
+        String setAside = setProcessMigrationIntentAside(intentPath);
+        LogUtil.error(getClass().getName(), null, "App " + appDef.getAppId() + " version " + appDef.getVersion() + " is on process version " + currentVersion + ", which is older than version " + fromVersion + " of its running processes. They are not moved back and stay on version " + fromVersion + ", and the process migration intent is " + setAside + ".");
+        return false;
+    }
+
+    /**
+     * Link an app to a process version it can run, when it has no package row or its row points to
+     * a version that is not deployed.
+     * <p>
+     * A server killed inside a version change leaves no row, since the change is a delete then an
+     * insert that each commit on their own. The deploy commits before either, so the version the
+     * save was moving to is normally still there, and the app goes to it. With more than one save
+     * of the app recorded, that is the newest of the versions they were moving to, whichever
+     * intent is looked at first: the others then resume towards it, rather than one of them
+     * taking the app back from the latest design. Otherwise it goes back to the version its
+     * instances are on. It never goes to the package's newest version: every version of an app
+     * shares one package, so that may be another app version's design.
+     * </p>
+     * <p>
+     * Anything the delete took with it, such as the mappings, cannot be restored from here.
+     * </p>
+     *
+     * @param intentPath
+     * @param intent
+     * @param appDef
+     * @param packageId
+     * @param fromVersion the version the intent would migrate off
+     * @return true when this should be looked at again shortly, which is also how the migration is
+     *      resumed once the app is linked; false when the intent was set aside
+     */
+    private boolean linkAppToValidVersion(Path intentPath, JSONObject intent, AppDefinition appDef, String packageId, Long fromVersion) {
+        String appId = appDef.getAppId();
+        String appVersion = appDef.getVersion().toString();
+
+        if (!lockProcessUpdate(appDef)) {
+            logResumeWaitingForLock(intentPath, appId);
+            return true;
+        }
+        try {
+            AppDefinition current = readAppDefinitionAsItIsNow(appId, appVersion);
+            String currentVersion = currentPackageVersion(current);
+            if (current == null || (currentVersion != null && isPackageVersionDeployed(packageId, currentVersion))) {
+                //it changed while the lock was being taken; the next pass settles it
+                return true;
+            }
+
+            Long validVersion = findValidProcessVersion(packageId, fromVersion, recordedTargetVersions(intentPath, intent));
+            if (validVersion == null) {
+                String setAside = setProcessMigrationIntentAside(intentPath);
+                LogUtil.error(getClass().getName(), null, "App " + appId + " version " + appVersion + " has no valid process version, and neither has its process migration from version " + fromVersion + " to go to. The migration is not resumed, and its intent is " + setAside + ".");
+                return false;
+            }
+
+            boolean hadNoPackage = current.getPackageDefinition() == null;
+            packageDefinitionDao.linkPackageVersion(appId, current.getVersion(), validVersion);
+            reportedDeferredResumes.remove(intentPath.toString());
+            if (hadNoPackage) {
+                LogUtil.warn(getClass().getName(), "App " + appId + " version " + appVersion + " lost its process package when a save was interrupted, and is now linked to process version " + validVersion + ". Its form, plugin and participant mappings were lost with it and have to be set up again.");
+            } else {
+                LogUtil.warn(getClass().getName(), "App " + appId + " version " + appVersion + " was on process version " + currentVersion + ", which is not deployed, and is now linked to process version " + validVersion + ".");
+            }
+            return true;
+        } catch (Exception e) {
+            logResumeCheckFailure(intentPath, e, packageId, fromVersion.toString());
+            return true;
+        } finally {
+            tryReleaseProcessUpdate(appDef);
+        }
+    }
+
+    /**
+     * @param packageId
+     * @param fromVersion the version the instances are on
+     * @param toVersions the versions the app's interrupted saves were moving to
+     * @return the version an app should be linked to after an interrupted save: the newest of those
+     *      that is a move forward and deployed, else the version the instances are on, or null when
+     *      none is deployed
+     */
+    private Long findValidProcessVersion(String packageId, Long fromVersion, Collection<Long> toVersions) {
+        List<Long> newestFirst = new ArrayList<Long>(toVersions);
+        Collections.sort(newestFirst, Collections.reverseOrder());
+        for (Long toVersion : newestFirst) {
+            if (toVersion > fromVersion && isPackageVersionDeployed(packageId, toVersion.toString())) {
+                return toVersion;
+            }
+        }
+        return isPackageVersionDeployed(packageId, fromVersion.toString()) ? fromVersion : null;
+    }
+
+    /**
+     * @param intentPath the intent being settled
+     * @param intent its content
+     * @return the versions the app's recorded saves were moving to, from this intent and from the
+     *      app's other intents that recovery acts on
+     */
+    private Collection<Long> recordedTargetVersions(Path intentPath, JSONObject intent) {
+        List<JSONObject> intents = new ArrayList<JSONObject>();
+        intents.add(intent);
+        for (Path otherPath : processUpdateLockManager.listProcessMigrationIntents()) {
+            JSONObject other = otherPath.equals(intentPath) ? null : parseProcessMigrationIntent(otherPath);
+            if (other != null && isRecordedBeforeThisServerStarted(other) && isOfTheSameApp(intent, other)) {
+                intents.add(other);
+            }
+        }
+
+        Collection<Long> toVersions = new ArrayList<Long>();
+        for (JSONObject each : intents) {
+            Long toVersion = parseProcessVersion(each.optString(PROCESS_MIGRATION_INTENT_TO_VERSION, ""));
+            if (toVersion != null) {
+                toVersions.add(toVersion);
+            }
+        }
+        return toVersions;
+    }
+
+    @Override
+    public Long findRecordedProcessVersion(AppDefinition appDef) {
+        if (appDef == null || appDef.getAppId() == null || appDef.getVersion() == null) {
+            return null;
+        }
+        String appId = appDef.getAppId();
+        String appVersion = appDef.getVersion().toString();
+
+        //every record of this app version, whichever server run wrote it: this is asked by a save, not by recovery
+        Set<Long> versions = new TreeSet<Long>(Collections.reverseOrder());
+        for (Path intentPath : processUpdateLockManager.listProcessMigrationIntents()) {
+            JSONObject intent = parseProcessMigrationIntent(intentPath);
+            if (intent == null
+                    || !appId.equals(intent.optString(PROCESS_MIGRATION_INTENT_APP_ID, ""))
+                    || !appVersion.equals(intent.optString(PROCESS_MIGRATION_INTENT_APP_VERSION, ""))
+                    || !appId.equals(intent.optString(PROCESS_MIGRATION_INTENT_PACKAGE_ID, ""))) {
+                continue;
+            }
+            for (String field : new String[] {PROCESS_MIGRATION_INTENT_TO_VERSION, PROCESS_MIGRATION_INTENT_FROM_VERSION}) {
+                Long version = parseProcessVersion(intent.optString(field, ""));
+                if (version != null) {
+                    versions.add(version);
+                }
+            }
+        }
+        for (Long version : versions) {
+            if (isPackageVersionDeployed(appId, version.toString())) {
+                return version;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param intent
+     * @param other
+     * @return true when both intents are of the same app version and package
+     */
+    private boolean isOfTheSameApp(JSONObject intent, JSONObject other) {
+        for (String field : new String[] {PROCESS_MIGRATION_INTENT_APP_ID, PROCESS_MIGRATION_INTENT_APP_VERSION, PROCESS_MIGRATION_INTENT_PACKAGE_ID}) {
+            if (!intent.optString(field, "").equals(other.optString(field, ""))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @param intentPath
+     * @return the intent, or null when it cannot be read or is not a JSON object
+     */
+    private JSONObject parseProcessMigrationIntent(Path intentPath) {
+        String raw = processUpdateLockManager.readProcessMigrationIntent(intentPath);
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return new JSONObject(raw);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * @param intent
+     * @return true when the intent was recorded before this server started, so no save of this run
+     *      can still be settling it
+     */
+    private boolean isRecordedBeforeThisServerStarted(JSONObject intent) {
+        return processUpdateLockManager.isBeforeThisJvmStarted(intent.optLong(PROCESS_MIGRATION_INTENT_STARTED_AT, 0L));
+    }
+
+    /**
+     * @param version
+     * @return the process version as a number, or null when it is not one
+     */
+    private Long parseProcessVersion(String version) {
+        try {
+            return Long.valueOf(version);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Log that an interrupted migration could not be checked, once per intent; the recovery thread
+     * retries every minute.
+     *
+     * @param intentPath
+     * @param e
+     * @param packageId
+     * @param fromVersion
+     */
+    private void logResumeCheckFailure(Path intentPath, Exception e, String packageId, String fromVersion) {
+        String message = "Unable to check the interrupted process migration for " + packageId + " from version " + fromVersion + ". It is tried again shortly.";
+        if (reportedDeferredResumes.add(intentPath.toString())) {
+            LogUtil.error(getClass().getName(), e, message);
+        } else {
+            LogUtil.debug(getClass().getName(), message);
+        }
+    }
+
+    /**
+     * Reads an app as it is now, for deciding what to do with an interrupted migration.
+     * <p>
+     * {@link #getAppDefinition(String, String)} answers from the app held on this thread when it
+     * matches, and {@link #loadAppDefinition(String, String)} puts what it reads there, so the
+     * recovery thread would otherwise see the app of its first pass on every retry, and never a
+     * package deployed since. The app already on this thread is left in place.
+     * </p>
+     *
+     * @param appId
+     * @param appVersion
+     * @return the app, or null when it is not found
+     */
+    private AppDefinition readAppDefinitionAsItIsNow(String appId, String appVersion) {
+        AppDefinition threadAppDef = AppUtil.getCurrentAppDefinition();
+        boolean threadAppDefReset = AppUtil.isAppDefinitionReset();
+        try {
+            return loadAppDefinition(appId, appVersion);
+        } finally {
+            restoreThreadAppDefinition(threadAppDef, threadAppDefReset);
+        }
+    }
+
+    /**
+     * Puts back the app a thread had, along with a pending reset of it, which setting an app
+     * clears: without it, a thread due to reload its app would keep the old one.
+     *
+     * @param appDef
+     * @param reset whether the app was due to be reloaded
+     */
+    private void restoreThreadAppDefinition(AppDefinition appDef, boolean reset) {
+        AppUtil.setCurrentAppDefinition(appDef);
+        if (reset) {
+            AppUtil.resetAppDefinition();
+        }
+    }
+
+    /**
+     * @param appDef
+     * @return the app's package version, or null when it has no app or no package
+     */
+    private String currentPackageVersion(AppDefinition appDef) {
+        return (appDef != null && appDef.getPackageDefinition() != null && appDef.getPackageDefinition().getVersion() != null) ? appDef.getPackageDefinition().getVersion().toString() : null;
+    }
+
+    /**
+     * Log that a resume is waiting for its process update lock, once per intent; the recovery
+     * thread retries every minute.
+     *
+     * @param intentPath
+     * @param appId
+     */
+    private void logResumeWaitingForLock(Path intentPath, String appId) {
+        String message = "Not resuming the process migration for " + appId + " yet: its process update lock is held elsewhere. It is tried again shortly.";
+        if (reportedDeferredResumes.add(intentPath.toString())) {
+            LogUtil.info(getClass().getName(), message);
+        } else {
+            LogUtil.debug(getClass().getName(), message);
+        }
+    }
+
+    /**
+     * Set an intent recovery has given up on aside for an operator.
+     *
+     * @param intentPath
+     * @return how the intent was disposed of, for the log
+     */
+    private String setProcessMigrationIntentAside(Path intentPath) {
+        Path failedPath = processUpdateLockManager.markProcessMigrationIntentFailed(intentPath);
+        if (failedPath == null) {
+            return "removed";
+        }
+        return "set aside as " + failedPath + " (rename it back to " + intentPath.getFileName() + " to retry it on the next startup)";
+    }
+
+    /**
+     * Run a resumed migration while holding its process update lock, releasing the lock after.
+     * <p>
+     * Registered in {@link #processMigration} for its duration, like a migration started by a
+     * save: that keeps removeUnusedXpdl away from the versions it is migrating between, lets a
+     * deploy made meanwhile re-target it, and is what tryReleaseProcessUpdate waits for. The entry
+     * is removed before the lock is released, including when a re-target has changed it, and on
+     * completion before the unused versions are removed, so that the version just moved off can go.
+     * </p>
+     *
+     * @param appDef
+     * @param packageId
+     * @param fromVersion
+     * @param toVersion the app's current package version
+     * @param username the identity to run under, or null
+     * @return true when the migration ran to completion, false when it did not, or null when it
+     *      did not start because this server is already migrating from that version
+     */
+    private Boolean resumeLockedProcessMigration(AppDefinition appDef, String packageId, String fromVersion, String toVersion, String username) {
+        String profile = DynamicDataSourceManager.getCurrentProfile();
+        String migrationKey = profile + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::" + fromVersion;
+
+        if (processMigration.putIfAbsent(migrationKey, toVersion) != null) {
+            tryReleaseProcessUpdate(appDef);
+            return null;
+        }
+
+        //put back afterwards: AppService's resume is public, and its caller may be a request
+        String callerUsername = workflowUserManager.getCurrentThreadUser();
+        AppDefinition callerAppDef = AppUtil.getCurrentAppDefinition();
+        boolean callerAppDefReset = AppUtil.isAppDefinitionReset();
+
+        try {
+            AppUtil.setCurrentAppDefinition(appDef);
+            if (username != null && !username.isEmpty()) {
+                workflowUserManager.setCurrentThreadUser(username);
+            }
+
+            LogUtil.info(getClass().getName(), "Resuming interrupted process migration for " + packageId + " from " + fromVersion + " to " + toVersion + ".");
+
+            //only the instances still on the old version come back, so this picks up exactly
+            //where the interrupted run stopped
+            Collection<String> remaining = workflowAssignmentDao.getMigrateProcessInstances(packageId + "#" + fromVersion);
+
+            if (migrateProcessInstance(remaining, profile, packageId, fromVersion, toVersion)) {
+                //finished with, and left in place it would keep the version just moved off
+                processMigration.remove(migrationKey);
+                try {
+                    removeUnusedXpdl(profile, packageId);
+                } catch (Exception e) {
+                    //cleanup only. The migration itself completed, so this must not count as an
+                    //unfinished attempt and get the intent re-recorded
+                    LogUtil.error(getClass().getName(), e, "Unable to remove unused process versions of " + packageId + " after resuming its process migration");
+                }
+                return true;
+            }
+            return false;
+        } finally {
+            processMigration.remove(migrationKey);
+            if (callerUsername != null) {
+                workflowUserManager.setCurrentThreadUser(callerUsername);
+            } else {
+                workflowUserManager.clearCurrentThreadUser();
+            }
+            restoreThreadAppDefinition(callerAppDef, callerAppDefReset);
+            tryReleaseProcessUpdate(appDef);
+        }
+    }
+
+    /**
+     * Record what this migration is about to do, so that a server stopped part way through it can
+     * resume from the same starting point instead of leaving the remaining instances behind.
+     * <p>
+     * Only the intent is stored, never per-instance progress: each instance migrates in its own
+     * committed transaction, and re-running getMigrateProcessInstances for the old version returns
+     * exactly the instances that have not moved yet. So a resume costs one file write per
+     * migration rather than a database write per instance.
+     * </p>
+     *
+     * @param appDef
+     * @param packageId
+     * @param fromVersion
+     * @param toVersion
+     * @param username the user whose identity the migration runs under
+     */
+    protected void recordProcessMigrationIntent(AppDefinition appDef, String packageId, Long fromVersion, Long toVersion, String username) {
+        String fromVersionString = fromVersion.toString();
+        try {
+            JSONObject intent = new JSONObject();
+            intent.put(PROCESS_MIGRATION_INTENT_APP_ID, appDef.getAppId());
+            intent.put(PROCESS_MIGRATION_INTENT_APP_VERSION, appDef.getVersion().toString());
+            intent.put(PROCESS_MIGRATION_INTENT_PACKAGE_ID, packageId);
+            intent.put(PROCESS_MIGRATION_INTENT_FROM_VERSION, fromVersionString);
+            intent.put(PROCESS_MIGRATION_INTENT_TO_VERSION, toVersion.toString());
+            intent.put(PROCESS_MIGRATION_INTENT_USERNAME, username);
+            intent.put(PROCESS_MIGRATION_INTENT_STARTED_AT, System.currentTimeMillis());
+            intent.put(PROCESS_MIGRATION_INTENT_NODE, processUpdateLockManager.getNodeId());
+
+            processUpdateLockManager.writeProcessMigrationIntent(appDef, fromVersionString, intent.toString());
+        } catch (Exception e) {
+            //best effort; the migration still runs, it just will not resume on its own
+            LogUtil.warn(getClass().getName(), "Unable to record the process migration intent for " + packageId + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * Mark a migration as finished so startup recovery does not pick it up again.
+     *
+     * @param appDef
+     * @param fromVersion the package version the instances were migrating off
+     */
+    protected void clearProcessMigrationIntent(AppDefinition appDef, String fromVersion) {
+        processUpdateLockManager.deleteProcessMigrationIntent(appDef, fromVersion);
+    }
+
+    /**
+     * Whether the server has begun shutting down.
+     * <p>
+     * Wraps the static flag so the migration loop has a seam tests can override.
+     * {@link ServerUtil#markShuttingDown()} is deliberately one-way -- a container that has
+     * started shutting down does not come back -- so a test must not set it.
+     * </p>
+     *
+     * @return true once shutdown has started
+     */
+    protected boolean isServerShuttingDown() {
+        return ServerUtil.isShuttingDown();
+    }
+
+    /**
+     * Describe why an instance is being aborted, for the migration log.
+     *
+     * @param result an abortable migration outcome
+     * @return a human readable reason
+     */
+    protected String describeAbortReason(ProcessMigrationResult result) {
+        if (ProcessMigrationResult.MISSING_PROCESS_DEFINITION.equals(result)) {
+            return "no matching process definition";
+        }
+        return "having missing running activities";
+    }
+
+    /**
+     * Render a bounded sample of process instance ids for logging.
+     * <p>
+     * The full collection runs to tens of thousands of ids on the deployments where migration
+     * time matters, which turns a single log line into megabytes. The complete list is still
+     * available at debug level.
+     * </p>
+     *
+     * @param processIds
+     * @return a bracketed sample, truncated with an ellipsis when there are more
+     */
+    protected String describeProcessInstances(Collection<String> processIds) {
+        StringBuilder sb = new StringBuilder("[");
+        int i = 0;
+        for (String processId : processIds) {
+            if (i >= PROCESS_MIGRATION_LOG_ID_SAMPLE) {
+                sb.append(", ...");
+                break;
+            }
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(processId);
+            i++;
+        }
+        return sb.append("]").toString();
     }
     
     protected void removeUnusedXpdl(String profile, String packageId) {
@@ -2987,8 +4350,12 @@ public class AppServiceImpl implements AppService {
             versions.remove(part[1]);
         }
 
+        //nor a version a recorded migration is moving to, by any app version and on any node: the
+        //save that deployed it may not have moved its app package to it yet
+        versions.removeAll(recordedProcessMigrationTargets(packageId));
+
         for (String v : versions) {
-            if (!processMigration.containsKey(profile + "::" + packageId + "::" + v)) {
+            if (!isPackageVersionInProcessMigration(profile, packageId, v) && !isAheadOfPackageVersions(v, allPackageVersion)) {
                 try {
                     LogUtil.debug(getClass().getName(), "Trying to remove package " + packageId + " version " + v);
                     workflowManager.processDeleteAndUnloadVersion(packageId, v);
@@ -2997,6 +4364,78 @@ public class AppServiceImpl implements AppService {
                 }
             }
         }
+    }
+
+    /**
+     * @param packageId
+     * @return the versions the package's recorded migrations, in the current profile, are moving to,
+     *      whichever app version or server run recorded them
+     */
+    private Collection<String> recordedProcessMigrationTargets(String packageId) {
+        Set<String> targets = new HashSet<String>();
+        for (Path intentPath : processUpdateLockManager.listProcessMigrationIntents()) {
+            JSONObject intent = parseProcessMigrationIntent(intentPath);
+            if (intent != null && packageId.equals(intent.optString(PROCESS_MIGRATION_INTENT_PACKAGE_ID, ""))) {
+                String toVersion = intent.optString(PROCESS_MIGRATION_INTENT_TO_VERSION, "");
+                if (!toVersion.isEmpty()) {
+                    targets.add(toVersion);
+                }
+            }
+        }
+        return targets;
+    }
+
+    /**
+     * Checks whether a Shark package version is newer than every app package of its package, or
+     * the package has no app package at all.
+     *
+     * Shark numbers versions upwards and holds a new one before its app package moves to it, and
+     * that move deletes the app package row before inserting the new one. Until the row is back,
+     * nothing else marks the version as wanted, so removing it would leave the app on a version
+     * that no longer exists. A version left here by a deploy that never finished goes in the
+     * cleanup after the next deploy, which takes the app package past it.
+     *
+     * @param version the Shark package version to check
+     * @param packageVersions the versions the app packages of this package are on
+     * @return true when the version has to be left in place
+     */
+    protected boolean isAheadOfPackageVersions(String version, Collection<Long> packageVersions) {
+        long sharkVersion;
+        try {
+            sharkVersion = Long.parseLong(version);
+        } catch (NumberFormatException e) {
+            return true;
+        }
+        for (Long packageVersion : packageVersions) {
+            if (packageVersion >= sharkVersion) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Checks whether a Shark package version is involved in an active migration.
+     *
+     * processMigration keys include app id and app version, while cleanup only knows the
+     * package id and Shark package version. This method bridges those formats and treats
+     * both the source version in the key and the target version in the value as protected.
+     *
+     * @param profile the tenant/profile that owns the package
+     * @param packageId the workflow package id
+     * @param version the Shark package version to check
+     * @return true when the version is a source or target of an active migration
+     */
+    protected boolean isPackageVersionInProcessMigration(String profile, String packageId, String version) {
+        String appKeyPrefix = profile + "::" + packageId + "_";
+        String sourceVersionSuffix = "::" + version;
+        for (Entry<String, String> entry : processMigration.entrySet()) {
+            String key = entry.getKey();
+            if (key.startsWith(appKeyPrefix) && (key.endsWith(sourceVersionSuffix) || version.equals(entry.getValue()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Modified method to return generated ID info instead of using instance variable
@@ -4285,19 +5724,7 @@ public class AppServiceImpl implements AppService {
      * @return 
      */
     public boolean lockProcessUpdate(AppDefinition appDef) {
-        try {
-            String key = SecurityUtil.normalizedFileName(appDef.getAppId() + "_" + appDef.getVersion().toString() + ".lock");
-            Path path = Paths.get(SetupManager.getBaseDirectory() + PROCESS_MIGRATION_PATH + key);
-            Files.createDirectories(path.getParent());
-
-            if (!Files.exists(path)) {
-                Files.createFile(path);
-                return true;
-            }
-        } catch (Exception e) {
-            LogUtil.warn(AppServiceImpl.class.getName(), "Fail to acquire lock for " + appDef.getAppId() + "_" + appDef.getVersion().toString() + ". Will retry again.");
-        }
-        return false;
+        return processUpdateLockManager.lockProcessUpdate(appDef);
     }
     
     /**
@@ -4306,23 +5733,71 @@ public class AppServiceImpl implements AppService {
      */
     public void tryReleaseProcessUpdate(AppDefinition appDef) {
         //should not release when process migration is running
-        String checker = DynamicDataSourceManager.getCurrentProfile() + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::";
-        for (String key : processMigration.keySet()) {
-            if (key.startsWith(checker)) {
+        String checker = processUpdateLockKey(appDef);
+        synchronized (pendingProcessDeploys) {
+            for (String key : processMigration.keySet()) {
+                if (key.startsWith(checker)) {
+                    return;
+                }
+            }
+            //nor under a deploy that has not registered its migration yet; it makes this release if it never does
+            if (pendingProcessDeploys.containsKey(checker)) {
+                skippedProcessUpdateReleases.add(checker);
                 return;
             }
+            skippedProcessUpdateReleases.remove(checker);
         }
-        
-        //remove the file to release lock
-        try {
-            String key = SecurityUtil.normalizedFileName(appDef.getAppId() + "_" + appDef.getVersion().toString() + ".lock");
-            Path path = Paths.get(SetupManager.getBaseDirectory() + PROCESS_MIGRATION_PATH + key);
-            if (Files.exists(path)) {
-                Files.deleteIfExists(path);
+
+        processUpdateLockManager.tryReleaseProcessUpdate(appDef);
+    }
+
+    /**
+     * @param appDef
+     * @return the prefix of this app version's processMigration keys, which is also what its lock is known by here
+     */
+    private String processUpdateLockKey(AppDefinition appDef) {
+        return DynamicDataSourceManager.getCurrentProfile() + "::" + appDef.getAppId() + "_" + appDef.getVersion() + "::";
+    }
+
+    /**
+     * Mark a deploy as about to look at its app version's process update lock. Until it registers
+     * its migration or ends, a holder of the lock in this server cannot release it: the deploy
+     * may have found it held and gone on without it.
+     *
+     * @param appDef
+     * @return the key to end the mark with
+     */
+    private String beginPendingProcessDeploy(AppDefinition appDef) {
+        String key = processUpdateLockKey(appDef);
+        synchronized (pendingProcessDeploys) {
+            Integer count = pendingProcessDeploys.get(key);
+            pendingProcessDeploys.put(key, (count == null) ? 1 : count + 1);
+        }
+        return key;
+    }
+
+    /**
+     * End a deploy's pending mark, making any release skipped while it was pending once the last
+     * pending deploy of the app version has ended.
+     *
+     * @param appDef
+     * @param key the key beginPendingProcessDeploy returned
+     * @param release whether the deploy took the lock itself and has no migration to release it
+     */
+    private void endPendingProcessDeploy(AppDefinition appDef, String key, boolean release) {
+        boolean owed = false;
+        synchronized (pendingProcessDeploys) {
+            Integer count = pendingProcessDeploys.get(key);
+            if (count == null || count <= 1) {
+                pendingProcessDeploys.remove(key);
+                owed = skippedProcessUpdateReleases.remove(key);
+            } else {
+                pendingProcessDeploys.put(key, count - 1);
             }
-        } catch (Exception e) {
-            LogUtil.info(AppServiceImpl.class.getName(), e.getMessage());
-        }  
+        }
+        if (release || owed) {
+            tryReleaseProcessUpdate(appDef);
+        }
     }
     
     /**
@@ -4330,9 +5805,17 @@ public class AppServiceImpl implements AppService {
      * @param appDef 
      */
     public boolean hasProcessUpdate(AppDefinition appDef) {
-        String key = SecurityUtil.normalizedFileName(appDef.getAppId() + "_" + appDef.getVersion().toString() + ".lock");
-        Path path = Paths.get(SetupManager.getBaseDirectory() + PROCESS_MIGRATION_PATH + key);
-        return Files.exists(path);
+        return processUpdateLockManager.hasProcessUpdate(appDef);
+    }
+    
+    /**
+     * Refreshes the process update lock's last-modified time so an in-progress migration is not
+     * mistaken for one abandoned by a crashed node.
+     *
+     * @param appDef the app definition whose process update lock should be refreshed
+     */
+    protected void touchProcessUpdateLock(AppDefinition appDef) {
+        processUpdateLockManager.touchProcessUpdateLock(appDef);
     }
     
     /**

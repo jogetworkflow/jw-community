@@ -45,12 +45,35 @@ public interface PackageDefinitionDao extends VersionedObjectDao<PackageDefiniti
     PackageDefinition createPackageDefinition(AppDefinition appDef, Long packageVersion);
 
     /**
+     * Create the package definition a mapping needs when its app has none: on the newest deployed
+     * process version that the app version's own interrupted saves recorded, or on the app's version
+     * when nothing is deployed for the app's package. Never on a version another app version's
+     * package definition is on.
+     * @param appDef
+     * @return
+     * @throws IllegalStateException when something is deployed and no interrupted save of this app
+     *      version recorded a deployed version: its process design has to be saved again first
+     */
+    PackageDefinition createPackageDefinitionForMapping(AppDefinition appDef);
+
+    /**
      * Update the package version for a package definition
      * @param packageDef
      * @param packageVersion
      * @return
      */
     PackageDefinition updatePackageDefinitionVersion(PackageDefinition packageDef, Long packageVersion);
+
+    /**
+     * Link an app to a process version, moving its package definition or creating one when it has
+     * none. For a caller with no session of its own, such as a background thread: the app is read
+     * and written in one transaction, so nothing read earlier has to be attached to that session.
+     * @param appId
+     * @param appVersion
+     * @param packageVersion
+     * @return
+     */
+    PackageDefinition linkPackageVersion(String appId, Long appVersion, Long packageVersion);
 
     /**
      * Add a form/URL mapping to an activity

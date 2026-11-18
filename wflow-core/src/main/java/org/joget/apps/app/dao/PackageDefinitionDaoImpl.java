@@ -6,6 +6,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import org.hibernate.query.Query;
 import org.hibernate.Session;
@@ -15,6 +16,7 @@ import org.joget.apps.app.model.PackageActivityPlugin;
 import org.joget.apps.app.model.PackageDefinition;
 import org.joget.apps.app.model.PackageParticipant;
 import org.joget.apps.app.service.AppDevUtil;
+import org.joget.apps.app.service.AppService;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.LogUtil;
 import org.joget.workflow.model.WorkflowActivity;
@@ -167,6 +169,7 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
     
     @Override
     public PackageDefinition createPackageDefinition(AppDefinition appDef, Long packageVersion) {
+        checkPackageVersionIsFree(appDef, packageVersion);
         PackageDefinition packageDef = new PackageDefinition();
         packageDef.setId(appDef.getId());
         packageDef.setVersion(packageVersion);
@@ -180,12 +183,69 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
         }
         list.add(packageDef);
         getAppDefinitionDao().saveOrUpdate(appDef);
-        
+
         return packageDef;
+    }
+
+    /**
+     * An app with a deployed process has no row after a save interrupted inside its version change.
+     * Neither the app's version nor the package's newest version says which process version it was
+     * on: the first is not a process version, and the second is normally another app version's, whose
+     * row and mappings a row created on it would take over. So the row goes only on a version this
+     * app version's own interrupted saves recorded, and without one the mapping is refused until the
+     * process design is saved again. With nothing deployed, the row goes on the app's version as
+     * before.
+     */
+    @Override
+    public PackageDefinition createPackageDefinitionForMapping(AppDefinition appDef) {
+        WorkflowManager workflowManager = (WorkflowManager) AppUtil.getApplicationContext().getBean("workflowManager");
+        String deployedVersion = workflowManager.getCurrentPackageVersion(appDef.getAppId());
+        if (deployedVersion == null || deployedVersion.isEmpty()) {
+            //never had a process deployed (or the engine could not be asked): nothing else to go by
+            return createPackageDefinition(appDef, appDef.getVersion());
+        }
+        AppService recordReader = (AppService) AppUtil.getApplicationContext().getBean("appService");
+        Long recordedVersion = recordReader.findRecordedProcessVersion(appDef);
+        if (recordedVersion == null) {
+            throw new IllegalStateException("App " + appDef.getAppId() + " version " + appDef.getVersion()
+                    + " has no process package, and no interrupted save records which process version it was moving to."
+                    + " Save its process design again before saving a mapping.");
+        }
+        return createPackageDefinition(appDef, recordedVersion);
+    }
+
+    /**
+     * @param packageId
+     * @param packageVersion
+     * @return the app version whose package row is on that process version, read from the database, or null when no row is
+     */
+    private Long findAppVersionOfPackage(String packageId, Long packageVersion) {
+        Query q = findSession().createQuery("SELECT a.version FROM " + getEntityName() + " e JOIN e.appDefinition a WHERE e.id = ?1 AND e.version = ?2");
+        q.setParameter(1, packageId);
+        q.setParameter(2, packageVersion);
+        q.setMaxResults(1);
+        List<?> results = q.list();
+        return (results != null && !results.isEmpty()) ? (Long) results.get(0) : null;
+    }
+
+    /**
+     * Every version of an app shares one package, and a package row's key is the package and its version only. A row
+     * created on, or moved to, a version another app version is on would take that app version's row and mappings.
+     *
+     * @param appDef the app version the row is for
+     * @param packageVersion
+     */
+    private void checkPackageVersionIsFree(AppDefinition appDef, Long packageVersion) {
+        Long owner = findAppVersionOfPackage(appDef.getId(), packageVersion);
+        if (owner != null && !owner.equals(appDef.getVersion())) {
+            throw new IllegalStateException("Process version " + packageVersion + " of " + appDef.getId() + " is used by app version " + owner
+                    + ", so app version " + appDef.getVersion() + " cannot be linked to it.");
+        }
     }
 
     @Override
     public PackageDefinition updatePackageDefinitionVersion(PackageDefinition packageDef, Long packageVersion) {
+        checkPackageVersionIsFree(packageDef.getAppDefinition(), packageVersion);
         WorkflowManager workflowManager = (WorkflowManager) AppUtil.getApplicationContext().getBean("workflowManager");
         Collection<WorkflowProcess> previousProcessList = workflowManager.getProcessList(packageDef.getAppDefinition().getAppId(), packageDef.getVersion().toString());
         HashSet<String> previousProcessIds = new HashSet();  
@@ -281,11 +341,21 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
     }
 
     @Override
+    public PackageDefinition linkPackageVersion(String appId, Long appVersion, Long packageVersion) {
+        AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
+        PackageDefinition packageDef = appDef.getPackageDefinition();
+        if (packageDef == null) {
+            return createPackageDefinition(appDef, packageVersion);
+        }
+        return updatePackageDefinitionVersion(packageDef, packageVersion);
+    }
+
+    @Override
     public void addAppActivityForm(String appId, Long appVersion, PackageActivityForm activityForm) {
         PackageDefinition packageDef = loadAppPackageDefinition(appId, appVersion);
         if (packageDef == null) {
             AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
-            packageDef = createPackageDefinition(appDef, appVersion);
+            packageDef = createPackageDefinitionForMapping(appDef);
         }
         addAppActivityForm(packageDef, appId, appVersion, activityForm);
         saveOrUpdate(packageDef);
@@ -295,7 +365,7 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
     public void addAppActivityForm(PackageDefinition packageDef, String appId, Long appVersion, PackageActivityForm activityForm) {
         if (packageDef == null) {
             AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
-            packageDef = createPackageDefinition(appDef, appVersion);
+            packageDef = createPackageDefinitionForMapping(appDef);
         }
         String processDefId = activityForm.getProcessDefId();
         processDefId = WorkflowUtil.getProcessDefIdWithoutVersion(processDefId);
@@ -334,7 +404,7 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
         PackageDefinition packageDef = loadAppPackageDefinition(appId, appVersion);
         if (packageDef == null) {
             AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
-            packageDef = createPackageDefinition(appDef, appVersion);
+            packageDef = createPackageDefinitionForMapping(appDef);
         }
         addAppActivityPlugin(packageDef, appId, appVersion, activityPlugin);
         saveOrUpdate(packageDef);
@@ -344,7 +414,7 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
     public void addAppActivityPlugin(PackageDefinition packageDef, String appId, Long appVersion, PackageActivityPlugin activityPlugin) {
         if (packageDef == null) {
             AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
-            packageDef = createPackageDefinition(appDef, appVersion);
+            packageDef = createPackageDefinitionForMapping(appDef);
         }
         String processDefId = activityPlugin.getProcessDefId();
         processDefId = WorkflowUtil.getProcessDefIdWithoutVersion(processDefId);
@@ -369,7 +439,7 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
         PackageDefinition packageDef = loadAppPackageDefinition(appId, appVersion);
         if (packageDef == null) {
             AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
-            packageDef = createPackageDefinition(appDef, appVersion);
+            packageDef = createPackageDefinitionForMapping(appDef);
         }
         addAppParticipant(packageDef, appId, appVersion, participant);
         saveOrUpdate(packageDef);
@@ -379,7 +449,7 @@ public class PackageDefinitionDaoImpl extends AbstractVersionedObjectDao<Package
     public void addAppParticipant(PackageDefinition packageDef, String appId, Long appVersion, PackageParticipant participant) {
         if (packageDef == null) {
             AppDefinition appDef = getAppDefinitionDao().loadVersion(appId, appVersion);
-            packageDef = createPackageDefinition(appDef, appVersion);
+            packageDef = createPackageDefinitionForMapping(appDef);
         }
         String processDefId = participant.getProcessDefId();
         processDefId = WorkflowUtil.getProcessDefIdWithoutVersion(processDefId);

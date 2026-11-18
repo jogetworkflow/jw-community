@@ -7,11 +7,16 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.hibernate.Session;
 import org.hibernate.query.Query;
 import org.joget.commons.spring.model.AbstractSpringDao;
+import org.joget.commons.util.DynamicDataSourceManager;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.StringUtil;
 import org.joget.workflow.model.WorkflowActivity;
@@ -19,6 +24,7 @@ import org.joget.workflow.model.WorkflowAssignment;
 import org.joget.workflow.model.WorkflowProcess;
 import org.joget.workflow.model.WorkflowProcessLink;
 import org.joget.workflow.model.WorkflowVariable;
+import org.joget.workflow.model.dao.ProcessMigrationResult;
 import org.joget.workflow.model.dao.WorkflowProcessLinkDao;
 import org.joget.workflow.model.service.WorkflowManager;
 import org.joget.workflow.shark.migrate.model.MigrateActivity;
@@ -41,6 +47,25 @@ public class WorkflowAssignmentDao extends AbstractSpringDao {
     public final static String ACTIVITY_ENTITY_NAME="SharkActivity";
     public final static String PROCESS_HISTORY_ENTITY_NAME="SharkProcessHistory";
     public final static String ACTIVITY_HISTORY_ENTITY_NAME="SharkActivityHistory";
+
+    //see logMigrationError: throttles the per-instance stack traces a shutdown would otherwise
+    //produce for every instance still left in a migration. Kept PER PROFILE: with one shared
+    //window, a tenant whose migration is failing continuously holds it closed and another
+    //tenant's first genuine failure is counted but never written -- losing exactly the stack
+    //trace an operator needs at the moment a second tenant starts failing.
+    private final static long MIGRATION_ERROR_LOG_INTERVAL_MS = Long.getLong("wflow.processMigrationErrorLogIntervalMs", 10000L);
+    private final static ConcurrentMap<String, MigrationErrorLogWindow> migrationErrorLogWindows = new ConcurrentHashMap<String, MigrationErrorLogWindow>();
+
+    /** Process states an instance can be migrated in: open.running, open.not_running.not_started, open.not_running.suspended. */
+    private static final String OPEN_PROCESS_STATES = "1000000, 1000002, 1000004";
+
+    /**
+     * One profile's throttle state for {@link #logMigrationError(String, Exception)}.
+     */
+    private static class MigrationErrorLogWindow {
+        private final AtomicLong lastLogTime = new AtomicLong(0);
+        private final AtomicLong suppressed = new AtomicLong(0);
+    }
     
     public Collection<WorkflowProcess> getProcesses(String packageId, String processDefId, String processId, String processName, String version, String recordId, String username, String state, String sort, Boolean desc, Integer start, Integer rows) {
         String customField = ", (select link.originProcessId from WorkflowProcessLink as link where e.processId = link.processId) as recordId";
@@ -1054,12 +1079,14 @@ public class WorkflowAssignmentDao extends AbstractSpringDao {
      */
     public Collection<String> getMigrateProcessInstances(String packageId){
         Session session = findSession();
-        String query = "SELECT e.id" + " FROM MigrateProcess e WHERE e.name like ?1 and e.state in (1000000, 1000002, 1000004) ORDER BY e.oid";
+        String query = "SELECT e.id" + " FROM MigrateProcess e WHERE e.name like ?1 escape '!' and e.state in (1000000, 1000002, 1000004) ORDER BY e.oid";
 
         Query q = session.createQuery(query);
         q.setFirstResult(0);
 
-        q.setParameter(1, packageId + "#%");
+        //escaped: unescaped, the '_' in "my_app" would also select myXapp's instances, which the
+        //migration would then abort for having no definition in this package
+        q.setParameter(1, escapeLikePattern(packageId) + "#%");
 
         return q.list();
     }
@@ -1070,112 +1097,404 @@ public class WorkflowAssignmentDao extends AbstractSpringDao {
     
     public Set<String> getUsedVersion(String packageId) {
         Session session = findSession();
-        String query = "SELECT e.processDefId" + " FROM MigrateActivity e WHERE e.processDefId like ?1";
+        String pattern = escapeLikePattern(packageId) + "#%";
+        String query = "SELECT e.processDefId" + " FROM MigrateActivity e WHERE e.processDefId like ?1 escape '!'";
 
         Query q = session.createQuery(query);
         q.setFirstResult(0);
 
-        q.setParameter(1, packageId + "#%");
+        q.setParameter(1, pattern);
 
-        return new HashSet<String>(q.list());
+        Set<String> usedVersions = new HashSet<String>(q.list());
+
+        //Process rows count too. A migrating instance has its process row written last, so one
+        //interrupted part way through has its activities on the new version while its process row
+        //still names the old one. Removing a version terminates and deletes every process on it,
+        //so the old version must still count as used until that instance is migrated.
+        Query processQuery = session.createQuery("SELECT DISTINCT e.name FROM MigrateProcess e WHERE e.name like ?1 escape '!'");
+        processQuery.setFirstResult(0);
+        processQuery.setParameter(1, pattern);
+        usedVersions.addAll(processQuery.list());
+
+        return usedVersions;
     }
     
     /**
      * Migrate the process instance from one version to another version
-     * @param processId 
-     * @param newVersion 
-     * @return  
+     * @param processId
+     * @param newVersion
+     * @return true only when the instance runs on the new version. A false result does not say
+     *      whether the instance cannot be migrated or whether an error prevented the attempt;
+     *      callers that need to tell those apart, such as one deciding whether to abort the
+     *      instance, must use {@link #migrateProcessInstanceWithResult(String, String)} instead.
      */
     public boolean migrateProcessInstance(String processId, String newVersion){
+        return ProcessMigrationResult.MIGRATED.equals(migrateProcessInstanceWithResult(processId, newVersion));
+    }
+
+    /**
+     * Migrate the process instance from one version to another version, reporting why the
+     * migration did not happen when it does not.
+     * <p>
+     * Only an {@link ProcessMigrationResult#isAbortable() abortable} outcome means the instance
+     * genuinely cannot exist in the new version. {@link ProcessMigrationResult#ERROR} covers
+     * transient conditions, such as the Hibernate session being closed by a server shutdown, so
+     * the instance must be left on its current version and retried rather than aborted.
+     * </p>
+     * <p>
+     * The platform's DAO writes are not transactional (each statement commits as it runs), so an
+     * interruption can land between any two of the writes below. They are ordered so that every
+     * such state is retried and completed: see the comment above the writes. Only the columns the
+     * migration owns are written (the rows' process definition), never a whole row read earlier, so
+     * whatever the engine changes in a row meanwhile is kept.
+     * </p>
+     * <p>
+     * Keep the "migrate" prefix on this name. The tx advice in wfengineApplicationContext.xml
+     * marks get*&#47;load* methods read-only, so renaming this to getX or loadX would silently
+     * discard the writes it performs.
+     * </p>
+     *
+     * @param processId
+     * @param newVersion
+     * @return the outcome of the migration attempt
+     */
+    public ProcessMigrationResult migrateProcessInstanceWithResult(String processId, String newVersion){
+        if (processId == null || processId.isEmpty()) {
+            return ProcessMigrationResult.ERROR;
+        }
+
         try {
             //get running process for migration
             ArrayList<MigrateProcess> processes = (ArrayList<MigrateProcess>) find("MigrateProcess", "where e.id = ? and e.state in (1000000, 1000002, 1000004)", new String[]{processId}, null, null, null, null);
 
-            if (!processes.isEmpty()) {
-                MigrateProcess process = processes.get(0);
+            if (processes.isEmpty()) {
+                //the instance closed between the work list being queried and this point, which is
+                //common during a long migration. Nothing to migrate, and nothing to abort either.
+                return ProcessMigrationResult.NOT_RUNNING;
+            }
 
-                String processDefId = process.getName().replaceAll("#[0-9]+#", "#" + newVersion + "#");
+            MigrateProcess process = processes.get(0);
 
-                if (process.getName().equalsIgnoreCase(processDefId)) {
-                    return true;
-                }
+            String processDefId = process.getName().replaceAll("#[0-9]+#", "#" + newVersion + "#");
 
-                ArrayList<MigrateProcessDefinition> definitions = (ArrayList<MigrateProcessDefinition>) find("MigrateProcessDefinition", "where e.name = ?", new String[]{processDefId}, null, null, null, null);
+            if (process.getName().equalsIgnoreCase(processDefId)) {
+                return ProcessMigrationResult.MIGRATED;
+            }
 
-                if (!definitions.isEmpty()) {
-                    MigrateProcessDefinition definition = definitions.get(0);
+            ArrayList<MigrateProcessDefinition> definitions = (ArrayList<MigrateProcessDefinition>) find("MigrateProcessDefinition", "where e.name = ?", new String[]{processDefId}, null, null, null, null);
 
-                    //get running activity for migration
-                    Collection<MigrateActivity> acts = find("MigrateActivity", "where e.processId = ? and e.state in (1000001, 1000003, 1000005)", new String[]{processId}, null, null, null, null);
+            if (definitions.isEmpty()) {
+                //the process was removed or renamed in the new package version, so this instance
+                //has nowhere to go. This is permanent, not transient: a closed session raises an
+                //exception rather than returning an empty definition list.
+                return ProcessMigrationResult.MISSING_PROCESS_DEFINITION;
+            }
 
-                    if (!acts.isEmpty()) {
-                        boolean hasMissingActivity = false;
+            MigrateProcessDefinition definition = definitions.get(0);
 
-                        WorkflowManager wm = (WorkflowManager) WorkflowUtil.getApplicationContext().getBean("workflowManager");
+            //get running activity for migration
+            Collection<MigrateActivity> acts = find("MigrateActivity", "where e.processId = ? and e.state in (1000001, 1000003, 1000005)", new String[]{processId}, null, null, null, null);
 
-                        Map<String, WorkflowActivity> currentActivities = new HashMap<String, WorkflowActivity>();
-                        Collection<WorkflowActivity> currentActivityList = wm.getProcessActivityDefinitionList(process.getName());
-                        for (WorkflowActivity act : currentActivityList) {
-                            currentActivities.put(act.getId(), act);
+            if (acts.isEmpty()) {
+                //a running instance with no running activity has nothing to carry over
+                return ProcessMigrationResult.MISSING_ACTIVITY;
+            }
+
+            boolean hasMissingActivity = false;
+
+            WorkflowManager wm = (WorkflowManager) WorkflowUtil.getApplicationContext().getBean("workflowManager");
+
+            //the throwing variant: getProcessActivityDefinitionList swallows a failure into an empty
+            //or partial list, which would read below as activities missing from the new version
+            //and get a healthy instance aborted
+            Map<String, WorkflowActivity> currentActivities = new HashMap<String, WorkflowActivity>();
+            Collection<WorkflowActivity> currentActivityList = wm.internalGetProcessActivityDefinitionList(process.getName());
+            for (WorkflowActivity act : currentActivityList) {
+                currentActivities.put(act.getId(), act);
+            }
+            Map<String, WorkflowActivity> activities = new HashMap<String, WorkflowActivity>();
+            Collection<WorkflowActivity> activityList = wm.internalGetProcessActivityDefinitionList(processDefId);
+            for (WorkflowActivity act : activityList) {
+                activities.put(act.getId(), act);
+            }
+
+            //a process this instance is running always has activities, so an empty list means the
+            //definition did not read properly rather than that the activities are gone, and that
+            //is not a reason to abort
+            if (currentActivityList.isEmpty() || activityList.isEmpty()) {
+                LogUtil.warn(WorkflowAssignmentDao.class.getName(), "No activity definitions found for " + (currentActivityList.isEmpty() ? process.getName() : processDefId) + " while migrating Process Instance ID " + processId + "; leaving it on its current version.");
+                return ProcessMigrationResult.ERROR;
+            }
+
+            for (MigrateActivity a : acts) {
+                WorkflowActivity cAct = currentActivities.get(a.getDefId());
+                WorkflowActivity nAct = activities.get(a.getDefId());
+
+                if (cAct != null && nAct != null && cAct.getType().equals(nAct.getType())) {
+                    if (a.getPerformer() != null && nAct.getType().equals(WorkflowActivity.TYPE_SUBFLOW)) {
+                        ProcessMigrationResult subflowResult = migrateProcessInstanceWithResult(a.getPerformer(), newVersion);
+                        if (ProcessMigrationResult.ERROR.equals(subflowResult)) {
+                            //a transient subflow failure does not make the parent unmigratable;
+                            //retry both in a later migration rather than abort a healthy parent
+                            return ProcessMigrationResult.ERROR;
+                        } else if (subflowResult.isAbortable()) {
+                            //a child that genuinely cannot exist in the new version blocks its
+                            //parent too, since the parent's subflow activity is waiting on it.
+                            hasMissingActivity = true;
+                            break;
                         }
-                        Map<String, WorkflowActivity> activities = new HashMap<String, WorkflowActivity>();
-                        Collection<WorkflowActivity> activityList = wm.getProcessActivityDefinitionList(processDefId);
-                        for (WorkflowActivity act : activityList) {
-                            activities.put(act.getId(), act);
-                        }
-
-                        for (MigrateActivity a : acts) {
-                            WorkflowActivity cAct = currentActivities.get(a.getDefId());
-                            WorkflowActivity nAct = activities.get(a.getDefId());
-
-                            if (cAct != null && nAct != null && cAct.getType().equals(nAct.getType())) {
-                                if (a.getPerformer() != null && nAct.getType().equals(WorkflowActivity.TYPE_SUBFLOW)) {
-                                    if (!migrateProcessInstance(a.getPerformer(), newVersion)) {
-                                        hasMissingActivity = true;
-                                        break;
-                                    }
-                                }
-                            } else {
-                                hasMissingActivity = true;
-                                break;
-                            }
-                        }
-
-                        if (!hasMissingActivity) {
-                            process.setName(processDefId);
-                            process.setProcessDefinition(definition.getOid());
-                            saveOrUpdate("MigrateProcess", process);
-
-                            //get running activity for migration
-                            Collection<MigrateActivity> allActs = find("MigrateActivity", "where e.processId = ?", new String[]{processId}, null, null, null, null);
-                            for (MigrateActivity a : allActs) {
-                                if (activities.containsKey(a.getDefId())) {
-                                    a.setProcessDefId(processDefId);
-                                    saveOrUpdate("MigrateActivity", a);
-                                }
-                            }
-
-                            //get running activity for migration
-                            Collection<MigrateAssignment> assignments = find("MigrateAssignment", "where e.processId = ?", new String[]{processId}, null, null, null, null);
-                            if (!assignments.isEmpty()) {
-                                for (MigrateAssignment a : assignments) {
-                                    a.setProcessDefId(processDefId);
-                                    saveOrUpdate("MigrateAssignment", a);
-                                }
-                            }
-                            
-                            wm.internalUpdateMigratedProcess(process, acts);
-                            
-                            return true;
-                        }
+                        //MIGRATED, or NOT_RUNNING: a child that has already closed needs no
+                        //migration and leaves nothing that stops the parent from moving
                     }
+                } else {
+                    hasMissingActivity = true;
+                    break;
                 }
             }
+
+            if (hasMissingActivity) {
+                return ProcessMigrationResult.MISSING_ACTIVITY;
+            }
+
+            //Written in this order on purpose: activities, assignments, then the process row. Each
+            //write commits on its own, so an interruption can land between any two of them. The
+            //process row's name is what getMigrateProcessInstances selects instances by: while it
+            //still names the old version the instance is picked up again and these idempotent
+            //writes are repeated, and once it names the new version every other row has already
+            //moved. getUsedVersion counts process rows for the same reason.
+
+            //Only the columns the migration owns are written, never a whole row: the rows above were read
+            //before the definitions were, and the engine keeps working meanwhile. Written back whole, an
+            //activity it closed in between would be running again.
+            Collection<MigrateActivity> allActs = find("MigrateActivity", "where e.processId = ?", new String[]{processId}, null, null, null, null);
+            for (MigrateActivity a : allActs) {
+                if (activities.containsKey(a.getDefId())) {
+                    updateActivityProcessDefId(a.getId(), processDefId);
+                }
+            }
+
+            Collection<MigrateAssignment> assignments = find("MigrateAssignment", "where e.processId = ?", new String[]{processId}, null, null, null, null);
+            for (MigrateAssignment a : assignments) {
+                updateAssignmentProcessDefId(a.getOid(), processDefId);
+            }
+
+            String fromProcessDefId = process.getName();
+            if (updateProcessDefinition(processId, fromProcessDefId, processDefId, definition.getOid()) == 0) {
+                //closed, removed or moved by someone else since it was read
+                Object[] now = readProcessNameAndState(processId);
+                if (now == null || !isOpenProcessState((Long) now[1])) {
+                    return ProcessMigrationResult.NOT_RUNNING;
+                }
+                if (processDefId.equalsIgnoreCase((String) now[0])) {
+                    //another migration moved it here, and ran the engine step for it
+                    return ProcessMigrationResult.MIGRATED;
+                }
+                LogUtil.warn(WorkflowAssignmentDao.class.getName(), "Process Instance ID " + processId + " moved from " + fromProcessDefId + " to " + now[0] + " while it was being migrated to " + processDefId + "; leaving it there.");
+                return ProcessMigrationResult.ERROR;
+            }
+
+            //after the process row: the engine loads the instance's definition from it. It gets a copy, so
+            //the row this session loaded is never changed and nothing is left for a later flush to write
+            //back. This step reports its own failures only to the log, so an interruption inside it leaves
+            //the instance on the new version without the new version's added variables, or with its
+            //deadlines deleted and not re-created.
+            MigrateProcess migrated = new MigrateProcess();
+            migrated.setId(process.getId());
+            migrated.setOid(process.getOid());
+            migrated.setState(process.getState());
+            migrated.setName(processDefId);
+            migrated.setProcessDefinition(definition.getOid());
+            wm.internalUpdateMigratedProcess(migrated, acts);
+
+            return ProcessMigrationResult.MIGRATED;
         } catch (Exception e) {
-            LogUtil.error(WorkflowAssignmentDao.class.getName(), e, processId);
+            logMigrationError(processId, e);
+            discardPendingChanges();
+            return ProcessMigrationResult.ERROR;
         }
-        
-        return false;
+    }
+
+    /**
+     * Moves one activity row to a process definition. Only that column is written.
+     *
+     * @param activityId
+     * @param processDefId
+     * @return the number of rows updated
+     */
+    protected int updateActivityProcessDefId(String activityId, String processDefId) {
+        Query q = findSession().createQuery("update MigrateActivity e set e.processDefId = ?1 where e.id = ?2");
+        q.setParameter(1, processDefId);
+        q.setParameter(2, activityId);
+        return q.executeUpdate();
+    }
+
+    /**
+     * Moves one assignment row to a process definition. Only that column is written.
+     *
+     * @param assignmentOid
+     * @param processDefId
+     * @return the number of rows updated
+     */
+    protected int updateAssignmentProcessDefId(Long assignmentOid, String processDefId) {
+        Query q = findSession().createQuery("update MigrateAssignment e set e.processDefId = ?1 where e.oid = ?2");
+        q.setParameter(1, processDefId);
+        q.setParameter(2, assignmentOid);
+        return q.executeUpdate();
+    }
+
+    /**
+     * Moves the process row. Only while it is still open and still on the definition it was read on.
+     *
+     * @param processId
+     * @param fromProcessDefId the definition the row was read on
+     * @param toProcessDefId
+     * @param definitionOid the oid of the target definition
+     * @return the number of rows updated: 0 when the row closed, went or moved since it was read
+     */
+    protected int updateProcessDefinition(String processId, String fromProcessDefId, String toProcessDefId, Long definitionOid) {
+        Query q = findSession().createQuery("update MigrateProcess e set e.name = ?1, e.processDefinition = ?2 where e.id = ?3 and e.name = ?4 and e.state in (" + OPEN_PROCESS_STATES + ")");
+        q.setParameter(1, toProcessDefId);
+        q.setParameter(2, definitionOid);
+        q.setParameter(3, processId);
+        q.setParameter(4, fromProcessDefId);
+        return q.executeUpdate();
+    }
+
+    /**
+     * The process row's definition name and state as the database has them now, not as this session
+     * loaded them.
+     *
+     * @param processId
+     * @return {name, state}, or null when there is no row
+     */
+    protected Object[] readProcessNameAndState(String processId) {
+        Query q = findSession().createQuery("select e.name, e.state from MigrateProcess e where e.id = ?1");
+        q.setParameter(1, processId);
+        List rows = q.list();
+        return (rows == null || rows.isEmpty()) ? null : (Object[]) rows.get(0);
+    }
+
+    private static boolean isOpenProcessState(Long state) {
+        return state != null && (state == 1000000L || state == 1000002L || state == 1000004L);
+    }
+
+    /**
+     * Drop whatever the failed attempt changed but did not get written, such as a row it modified
+     * just before its write failed. Left in the session, a later flush (at the latest when the call
+     * completes) could still write it, out of the order the migration relies on.
+     */
+    private void discardPendingChanges() {
+        try {
+            findSession().clear();
+        } catch (Exception e) {
+            //no usable session, so nothing pending in it either
+        }
+    }
+
+    /**
+     * Whether any process definition of the given package version is deployed in the workflow
+     * engine.
+     * <p>
+     * Reads the same table the per-instance migration decision reads, so the two cannot disagree:
+     * a migration guarded by this never reaches an instance only to find its target definition
+     * missing. Unlike WorkflowManager.getProcessList, a failure propagates instead of being
+     * swallowed into an empty result, so a caller can tell "not deployed" from "could not check".
+     * </p>
+     * <p>
+     * The package id is escaped before it goes into the LIKE pattern: '_' and '%' are wildcards,
+     * so an unescaped "my_app" would also match "myXapp" and report a version that does not exist
+     * for this package -- after which the migration would find no definition for every instance
+     * and abort all of them. '!' is the escape character rather than a backslash, which MySQL
+     * reads as a string-literal escape.
+     * </p>
+     *
+     * @param packageId
+     * @param version
+     * @return true when at least one process definition of that package version exists
+     */
+    public boolean isProcessVersionDeployed(String packageId, String version) {
+        String pattern = escapeLikePattern(packageId) + "#" + escapeLikePattern(version) + "#%";
+        Long matches = count("MigrateProcessDefinition", "where e.name like ? escape '!'", new Object[]{pattern});
+        return matches != null && matches > 0;
+    }
+
+    /**
+     * Escape a value for a LIKE pattern that declares '!' as its escape character.
+     *
+     * @param value
+     * @return the value with '!', '%' and '_' escaped
+     */
+    static String escapeLikePattern(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    /**
+     * Log a migration failure, collapsing repeats.
+     * <p>
+     * A server shutdown tears the Hibernate session out from under every instance still left in
+     * a migration, so an unthrottled log here emits one full stack trace per remaining instance
+     * -- tens of thousands of them, competing for the log lock while the server is trying to
+     * exit. Emit one stack trace per interval and count the rest. The window is time based so it
+     * recovers on its own, without the DAO needing to know where a migration batch begins.
+     * </p>
+     *
+     * @param processId
+     * @param e
+     */
+    protected void logMigrationError(String processId, Exception e) {
+        long suppressed = claimMigrationErrorLogWindow(currentProfileForLogging(), System.currentTimeMillis());
+        if (suppressed < 0) {
+            return;
+        }
+
+        String message = processId;
+        if (suppressed > 0) {
+            message = processId + " (and " + suppressed + " further migration errors not logged)";
+        }
+        LogUtil.error(WorkflowAssignmentDao.class.getName(), e, message);
+    }
+
+    /**
+     * Decide, for one profile, whether a migration error may be logged now.
+     * <p>
+     * compareAndSet so exactly one of several concurrent migrations claims the window: a plain
+     * read-then-write lets two of them both log, and lets the getAndSet below discard a count the
+     * other one had just taken.
+     * </p>
+     *
+     * @param profile the profile the error belongs to
+     * @param now the current time in milliseconds
+     * @return -1 when this error should be suppressed (it is counted instead), otherwise the number
+     *      of errors suppressed in this profile since the last one logged, to report with this one
+     */
+    static long claimMigrationErrorLogWindow(String profile, long now) {
+        MigrationErrorLogWindow window = migrationErrorLogWindows.get(profile);
+        if (window == null) {
+            migrationErrorLogWindows.putIfAbsent(profile, new MigrationErrorLogWindow());
+            window = migrationErrorLogWindows.get(profile);
+        }
+
+        long last = window.lastLogTime.get();
+        if (now - last >= MIGRATION_ERROR_LOG_INTERVAL_MS && window.lastLogTime.compareAndSet(last, now)) {
+            return window.suppressed.getAndSet(0);
+        }
+        window.suppressed.incrementAndGet();
+        return -1;
+    }
+
+    /**
+     * The profile this thread is working on, for keying the error-log throttle.
+     *
+     * @return the current profile, or an empty string when none is set
+     */
+    private static String currentProfileForLogging() {
+        String profile;
+        try {
+            profile = DynamicDataSourceManager.getCurrentProfile();
+        } catch (Exception e) {
+            profile = null;
+        }
+        return (profile == null) ? "" : profile;
     }
     
     public void saveProcessHistory(SharkProcessHistory history) {
