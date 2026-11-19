@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
  * A real administrator, a real system manager, and internal system writes must still be able to assign these roles.
  */
 public class UserDaoImplAdminRoleFilterTest {
+    private ApplicationContext originalDirectoryUtilContext;
 
     private UserDaoImpl userDao;
     private RoleDao roleDao;
@@ -46,6 +47,9 @@ public class UserDaoImplAdminRoleFilterTest {
 
     @Before
     public void setUp() {
+        // restored, not nulled: Spring injects this static once per cached test context, and later test
+        // classes in the same JVM reuse that context
+        originalDirectoryUtilContext = DirectoryUtil.getApplicationContext();
         roleDao = mock(RoleDao.class);
         for (String id : new String[]{"ROLE_ADMIN", "ROLE_SYSTEM_MANAGER", "ROLE_SYSADMIN", "ROLE_USER"}) {
             when(roleDao.getRole(id)).thenReturn(role(id));
@@ -68,7 +72,7 @@ public class UserDaoImplAdminRoleFilterTest {
 
     @After
     public void tearDown() {
-        new DirectoryUtil().setApplicationContext(null);
+        new DirectoryUtil().setApplicationContext(originalDirectoryUtilContext);
     }
 
     /** Current user: real directory roles, not a system (internal) write. */
