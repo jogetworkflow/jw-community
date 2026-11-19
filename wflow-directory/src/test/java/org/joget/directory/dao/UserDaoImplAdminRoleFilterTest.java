@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
  * reads the real roles from the UNWRAPPED directory manager, not the elevated current roles.
  */
 public class UserDaoImplAdminRoleFilterTest {
+    private ApplicationContext originalDirectoryUtilContext;
 
     private UserDaoImpl userDao;
     private RoleDao roleDao;
@@ -47,6 +48,9 @@ public class UserDaoImplAdminRoleFilterTest {
 
     @Before
     public void setUp() {
+        // restored, not nulled: Spring injects this static once per cached test context, and later test
+        // classes in the same JVM reuse that context
+        originalDirectoryUtilContext = DirectoryUtil.getApplicationContext();
         roleDao = mock(RoleDao.class);
         for (String id : new String[]{"ROLE_ADMIN", "ROLE_SYSADMIN", "ROLE_SYSTEM_MANAGER", "ROLE_USER"}) {
             when(roleDao.getRole(id)).thenReturn(role(id));
@@ -67,7 +71,7 @@ public class UserDaoImplAdminRoleFilterTest {
 
     @After
     public void tearDown() {
-        new DirectoryUtil().setApplicationContext(null);
+        new DirectoryUtil().setApplicationContext(originalDirectoryUtilContext);
     }
 
     private void currentUser(String username, String... realRoleIds) {

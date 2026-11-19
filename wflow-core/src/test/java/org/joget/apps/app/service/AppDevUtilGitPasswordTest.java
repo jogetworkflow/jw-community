@@ -7,7 +7,9 @@ import org.joget.commons.util.SecurityUtil;
 import org.joget.plugin.property.service.PropertyUtil;
 import org.json.JSONObject;
 import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.StaticApplicationContext;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -19,6 +21,7 @@ import static org.junit.Assert.assertTrue;
  * and still be stored in a form getAppDevProperties decrypts back to the real password.
  */
 public class AppDevUtilGitPasswordTest {
+    private ApplicationContext originalSecurityUtilContext;
 
     private static final String SECRET = "dummy-secret";
 
@@ -50,9 +53,16 @@ public class AppDevUtilGitPasswordTest {
         new SecurityUtil().setApplicationContext(ctx);
     }
 
+    @Before
+    public void saveContext() {
+        // restored, not nulled: Spring injects this static once per cached test context, and later test
+        // classes in the same JVM reuse that context
+        originalSecurityUtilContext = SecurityUtil.getApplicationContext();
+    }
+
     @After
     public void reset() {
-        new SecurityUtil().setApplicationContext(null);
+        new SecurityUtil().setApplicationContext(originalSecurityUtilContext);
     }
 
     /** Same JSON the controller builds for the builders page and for dev/submit's old properties. */
