@@ -1,5 +1,6 @@
 package org.joget.apps.datalist.service;
 
+import java.lang.reflect.Field;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.StaticApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -43,6 +45,14 @@ import static org.mockito.Mockito.when;
  * errors. Anonymous viewers get the generic message, and no session is created for them.
  */
 public class DataListUtilAnonymousViewerTest {
+    private ApplicationContext originalWorkflowUtilContext;
+    private ApplicationContext originalAppUtilContext;
+
+    private static Field appUtilContextField() throws ReflectiveOperationException {
+        Field f = AppUtil.class.getDeclaredField("appContext");
+        f.setAccessible(true);
+        return f;
+    }
 
     private static final String GENERIC = "Error generating the List";
     private static final String DETAIL = "Table 'jwdb.secret_table' doesn't exist";
@@ -70,7 +80,11 @@ public class DataListUtilAnonymousViewerTest {
     }
 
     @BeforeEach
-    public void setUp() {
+    public void setUp() throws Exception {
+        // restored, not nulled: Spring injects this static once per cached test context, and later test
+        // classes in the same JVM reuse that context
+        originalWorkflowUtilContext = WorkflowUtil.getApplicationContext();
+        originalAppUtilContext = (ApplicationContext) appUtilContextField().get(null);
         wum = mock(WorkflowUserManager.class);
         // the per-request elevation: every logged-in designer request reports ROLE_ADMIN
         when(wum.isCurrentUserInRole(anyString())).thenReturn(true);
@@ -116,8 +130,8 @@ public class DataListUtilAnonymousViewerTest {
         appDev.close();
         RequestContextHolder.resetRequestAttributes();
         AppUtil.setCurrentAppDefinition(null);
-        new WorkflowUtil().setApplicationContext(null);
-        new AppUtil().setApplicationContext(null);
+        new WorkflowUtil().setApplicationContext(originalWorkflowUtilContext);
+        new AppUtil().setApplicationContext(originalAppUtilContext);
     }
 
     private void requestAs(String username, AppDefinition currentApp, boolean withSession) {

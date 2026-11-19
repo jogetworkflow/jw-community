@@ -28,12 +28,16 @@ import static org.mockito.Mockito.when;
  * may be another record's row, and copying its file would disclose it.
  */
 public class FileUtilCopyRowSourceTest {
+    private ApplicationContext originalFileUtilContext;
 
     private File baseDir;
     private MockedStatic<SetupManager> setupManagerStatic;
 
     @BeforeEach
     public void setUp() throws Exception {
+        // restored, not nulled: Spring injects this static once per cached test context, and later test
+        // classes in the same JVM reuse that context
+        originalFileUtilContext = FileUtil.getApplicationContext();
         baseDir = Files.createTempDirectory("copyrow-test").toFile();
         SetupManager setupManager = mock(SetupManager.class);
         ApplicationContext context = mock(ApplicationContext.class);
@@ -58,7 +62,7 @@ public class FileUtilCopyRowSourceTest {
     public void clear() throws Exception {
         FileUtil.clearAllowedCopyRowSources();
         setupManagerStatic.close();
-        new FileUtil().setApplicationContext(null);
+        new FileUtil().setApplicationContext(originalFileUtilContext);
         delete(baseDir);
     }
 

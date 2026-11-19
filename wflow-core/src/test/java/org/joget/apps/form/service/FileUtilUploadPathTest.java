@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
  * delete recursively removed every app's uploads.
  */
 public class FileUtilUploadPathTest {
+    private ApplicationContext originalFileUtilContext;
 
     private File baseDir;
     private File uploads;
@@ -31,6 +32,9 @@ public class FileUtilUploadPathTest {
 
     @BeforeEach
     public void setUp() throws Exception {
+        // restored, not nulled: Spring injects this static once per cached test context, and later test
+        // classes in the same JVM reuse that context
+        originalFileUtilContext = FileUtil.getApplicationContext();
         baseDir = Files.createTempDirectory("fileutil-test").toFile();
         uploads = new File(baseDir, "app_formuploads");
 
@@ -47,7 +51,7 @@ public class FileUtilUploadPathTest {
     @AfterEach
     public void tearDown() throws Exception {
         setupManagerStatic.close();
-        new FileUtil().setApplicationContext(null);
+        new FileUtil().setApplicationContext(originalFileUtilContext);
         deleteRecursively(baseDir);
     }
 
