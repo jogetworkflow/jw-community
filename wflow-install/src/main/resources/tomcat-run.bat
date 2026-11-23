@@ -1,6 +1,6 @@
 chcp 65001
 
-set JAVA_HOME=.\jre21.0.13_9
+set JAVA_HOME=.\jre21.0.13.1_2
 set CATALINA_HOME=.\apache-tomcat-11.0.27
 
 REM For a list of available Java system properties for Joget, please refer to:

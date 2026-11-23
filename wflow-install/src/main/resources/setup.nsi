@@ -233,7 +233,7 @@ Section "Java 21" SecJava
 
   ${If} $INSTALL_TYPE == "${INSTALL_TYPE_FULL}"  
     ;Java Files Here
-    File /r jre21.0.13_9
+    File /r jre21.0.13.1_2
   ${EndIf}  
 
 SectionEnd
@@ -430,7 +430,7 @@ Section "Uninstall"
   RMDir /r "$SMPROGRAMS\Joget DX 9"
 
   RmDir /r "$INSTDIR\apache-ant-1.10.15"
-  RmDir /r "$INSTDIR\jre21.0.13_9"
+  RmDir /r "$INSTDIR\jre21.0.13.1_2"
   RmDir /r "$INSTDIR\apache-tomcat-11.0.27\webapps\jw"
   Delete "$INSTDIR\apache-tomcat-11.0.27\webapps\jw.war"
   Delete "$INSTDIR\build.xml"
