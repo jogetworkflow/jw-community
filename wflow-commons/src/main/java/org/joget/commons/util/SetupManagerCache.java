@@ -133,6 +133,7 @@ public class SetupManagerCache {
 
         boolean inCache = cache.containsKey(profile);
         Runnable refresh = () -> {
+            Exception failure = null;
             try {
                 // mark this thread as refreshing to prevent self-deadlock
                 THREAD_IS_REFRESHING.set(true);
@@ -142,12 +143,18 @@ public class SetupManagerCache {
                     // on server startup it is not yet cached, so we do not check setting changes
                     refreshCacheFromDataSource(profile, inCache);
                 }
-                future.complete(null);
             } catch (Exception e) {
-                future.completeExceptionally(e);
+                failure = e;
             } finally {
                 PROFILE_IS_REFRESHING.remove(profile, future);
                 THREAD_IS_REFRESHING.remove();
+            }
+            // Complete only after the single-flight entry is removed. A waiter that wakes up and
+            // evicts the profile must start a new refresh, not get this finished future back.
+            if (failure == null) {
+                future.complete(null);
+            } else {
+                future.completeExceptionally(failure);
             }
         };
 
@@ -168,8 +175,9 @@ public class SetupManagerCache {
      *
      * @param profile             the profile key
      * @param checkSettingChanges whether to check for setting changes
+     * @return the settings that were loaded and cached
      */
-    private void refreshCacheFromDataSource(String profile, boolean checkSettingChanges) {
+    private ConcurrentMap<String, Setting> refreshCacheFromDataSource(String profile, boolean checkSettingChanges) {
         assertProfileNotNull(profile);
         LogUtil.debug(getClass().getName(), "Refreshing setup cache for " + profile);
 
@@ -205,6 +213,7 @@ public class SetupManagerCache {
                 }
             }
         }
+        return settingMap;
     }
 
     /**
@@ -245,6 +254,10 @@ public class SetupManagerCache {
                     }
                 }
                 settingMap = cache.get(profile);
+                if (settingMap == null) {
+                    // evicted again since the refresh: load it directly
+                    settingMap = refreshCacheFromDataSource(profile, false);
+                }
             }
         } else {
             refreshCacheInternal(profile, true);
@@ -296,13 +309,19 @@ public class SetupManagerCache {
                     if (LogUtil.isDebugEnabled(getClass().getName()) || LogUtil.isDebugEnabled(SetupManager.class.getName())) {
                         LogUtil.error(getClass().getName(), e, Thread.currentThread().getName() + " -- error updating cache for profile " + profile);
                     }
-                    refreshCacheFromDataSource(profile, false);
+                    settingMap = refreshCacheFromDataSource(profile, false);
                 } else {
                     throw new RuntimeException(e);
                 }
             }
+            if (settingMap == null) {
+                settingMap = cache.get(profile);
+            }
+            if (settingMap == null) {
+                // evicted again since the refresh: load it directly
+                settingMap = refreshCacheFromDataSource(profile, false);
+            }
         }
-        settingMap = cache.get(profile);
         String property = setting.getProperty();
         if (setting.getValue() == null) {
             settingMap.remove(property); // remove to prevent Setting obj with null value
