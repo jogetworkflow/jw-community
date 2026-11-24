@@ -1175,6 +1175,16 @@ body#templates .filters .filter-cell.filter_0 input:focus {
     border: 1px solid #009265 !important;
     outline-color: var(--theme-sidebar-active-icon) !important;
 }
+/* Leave room for the search icon on both sides, so it does not overlap the text in LTR, RTL or on mobile */
+input#d-6451840-fn_name {
+    --datalist-filter-select-padding: 8px 32px;
+}
+@media screen and (max-width: 767px) {
+    input#d-6451840-fn_name {
+        padding-left: 32px !important;
+        padding-right: 32px !important;
+    }
+}
 body#templates #dataList_list_appList .filters {
     margin-bottom: 32px;
 }
