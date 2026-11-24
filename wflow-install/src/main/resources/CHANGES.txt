@@ -2,6 +2,102 @@ Joget DX COMMUNITY
 ====================
 For more information, please refer to https://community.joget.org
 
+9.2-BETA
+========
+9d6dd4d60 Fixed: wflow-install - Windows Installer - Bundled the Temurin 21.0.13.1_2 JRE in place of 21.0.13_9, fixing CVE-2026-114938. #2504 @9.2-SNAPSHOT
+7ee4fc60d Fixed: wflow-core, wflow-directory - Security Tests - Restored the shared Spring contexts that five tests replace instead of clearing them, so later test classes in the same JVM keep them. #2476 @9.2-SNAPSHOT
+6ffe64b60 Fixed: wflow-core, wflow-consoleweb - Process Migration - Released the process update lock and the migration record when the migration thread fails to start, including with an Error. #2388 T7499 @9.2-SNAPSHOT
+45d7d595e Fixed: wflow-commons, wflow-wfengine, wflow-shark, wflow-core, wflow-consoleweb - Process Migration - Stopped shutdowns and transient errors aborting migrating instances, resumed interrupted migrations after restart and held the update lock per deploy. #2277 T8237 @9.2-SNAPSHOT
+2e3c670ad Fixed: wflow-commons, wflow-directory, wflow-shark, wflow-core, wflow-consoleweb, wflow-plugin-base - Security - Enforced per-app designer, real-admin and CSRF checks, sandboxed risky uploads, confined file paths and XPDL JavaScript, and stopped designer role elevation. #2476 @9.2-SNAPSHOT
+18ab38d7a Modified: wflow-install - Installers - Added the app_form.tableName and wf_setup.property indexes and the wf_activity_heartbeat table to the Windows installer database files to match the SQL files. #2500 #2085 #1531 @9.2-SNAPSHOT
+156cfdfa8 Fixed: wflow-consoleweb - Startup Logging - Logged the first startup failure per root cause with its stack trace, named the database error and guarded cyclic causes. #1980 @9.2-SNAPSHOT
+69270df14 Fixed: wflow-commons, wflow-shark, wflow-core - Application Startup - Deferred governance, setting and deadline checks, stuck activity recovery and event stream listeners until startup finishes, and logged unproxied beans. #2475 @9.2-SNAPSHOT
+86f8cb940 Fixed: wflow-shark, wflow-wfengine, wflow-core - Stuck Activities Recovery - Made startup recovery, deadline checks and health checks wait for the application context to finish starting. #1531 T6996 @9.2-SNAPSHOT
+57d7941f6 Fixed: wflow-shark - Stuck Activities Recovery - Restored the heartbeat table's own character set after the collation test, so it passes on utf8mb3 and uca1400 tables. #1531 @9.2-SNAPSHOT
+61a22b99a Fixed: wflow-core, wflow-consoleweb - App Definition Cache - Shared definitions only once their loading transaction commits, detached from its session, so concurrent readers stop failing. #2280 #1980 @9.2-SNAPSHOT
+372555ff1 Modified: wflow-commons, wflow-directory, wflow-wfengine, wflow-core, wflow-consoleweb, wflow-plugin-base - Dependencies - Upgraded Spring Framework to 7.1, Spring Security to 7.2 and Hibernate, retried failed form schema updates, and moved tests to JUnit 6. #1980 @9.2-SNAPSHOT
+c37889e09 Modified: wflow-commons, wflow-consoleweb, wflow-plugin-base, wflow-shark, wflow-core, wflow-install - JDK 25 Security Manager Migration - Kept tenant isolation on Java 24+ without the Security Manager. #1422 @9.2-SNAPSHOT
+058cf43ab Modified: wflow-shark, wflow-wfengine, wflow-consoleweb, wflow-commons, wflow-install - Stuck Activities Recovery - Recovered stuck tools by node heartbeat so a live node's activities are never taken over. #1531 T6996 @9.2-SNAPSHOT
+fcbdd7a9e Added: wflow-commons, wflow-consoleweb - Datasource Profile - Encrypted plain text datasource profile passwords at startup and removed leftover plain text copies. #2212 @9.2-SNAPSHOT
+0d9080684 Fixed: wflow-core, wflow-consoleweb - List Grid Picker - Sent each picked cell's raw value and rendered markup so formatter HTML is neither stored nor executed. #2114 @9.2-SNAPSHOT
+e995e873c Fixed: wflow-consoleweb - Process Builder - Auto-applied List View property edits and kept the right tab and highlight on the clicked item. #1044 @9.2-SNAPSHOT
+39da24148 Fixed: wflow-commons, wflow-shark, wflow-wfengine - Deadline - Fixed duplicate activity creation when cluster nodes check the same deadline concurrently. #2152 @9.2-SNAPSHOT
+f74df14f8 Modified: wflow-install - Installers - Added the app_form.tableName and wf_setup.property indexes to the Windows installer database files to match the SQL files. #2500 #2085 @9.1-SNAPSHOT
+b867382c6 Fixed: wflow-core, wflow-consoleweb - Process Builder - Upgraded underscore to stop StackOverflowError on large XPDL and refused designs too deeply nested to reopen. #2416 T8471 @9.2-SNAPSHOT
+4a759f20a Fixed: wflow-consoleweb - WebSocketPluginEndpoint - Held the plugin in an AtomicReference so abrupt disconnects no longer NPE and its onClose still runs. #2214 T8140 @9.2-SNAPSHOT
+8f29642dc Fixed: wflow-core, wflow-consoleweb - Form Elements - Moved shared Date Picker, File Upload and Password Field stylesheets to head so they survive deleting the first repeater row. #1141 @9.2-SNAPSHOT
+39c9efec2 Fixed: wflow-core - Form Data Mapping - Saved field ids differing only by case independently, without losing system, workflow variable or multi-row values. #2256 T8211 @9.2-SNAPSHOT
+ab67ce62d Fixed: wflow-shark, wflow-core - List Inbox - Kept the SLA indicator and action links after reassigning an activity with Ignite cache enabled. #2300 T8227 @9.2-SNAPSHOT
+cd277cd91 Fixed: wflow-consoleweb - Horizontal Menu - Added the RTL profile button gap and removed the extra inline menu border in the Progressive theme. #2156 @9.2-SNAPSHOT
+dbf07fa57 Fixed: wflow-consoleweb - Brand Name and Tooltip - Fixed brand name, logo, tooltip and quick edit label overlaps and profile gaps in horizontal menus. #2156 @9.2-SNAPSHOT
+83df87108 Fixed: wflow-core - Form Options Cache - Fixed newly added labels shown as raw values, including forms sharing the same table, when caching is enabled. #1336 @9.2-SNAPSHOT
+f19acdbce Fixed: wflow-consoleweb, wflow-core - Datalist Filter - Fixed inconsistent filter input widths, placeholder spacing and icon alignment across themes, mobile and RTL. #1019 @9.2-SNAPSHOT
+c0c9897f2 Fixed: wflow-consoleweb - Log Viewer - Made the removal-close tests wait for close threads and writer I/O left by earlier tests, so they stop failing on Jenkins. #2280 @9.2-SNAPSHOT
+80ad4e7d1 Fixed: wflow-core, wflow-consoleweb - Export Form Data Feature - Enforced export settings on the server, limited exports to the app's own tables and locked the delegate list. #1693 @9.2-SNAPSHOT
+42799a32f Fixed: wflow-core, wflow-consoleweb, wflow-commons - Log Viewer - Stopped a stalled tenant log file or Git checkout blocking other tenants and bounded log writer opens. #2280 @9.2-SNAPSHOT
+9adef2e01 Fixed: wflow-install, wflow-core, wflow-directory - Security - Upgraded the bundled JRE to 21.0.13+9 and Jackson to 2.21.8. #2434 @9.2-SNAPSHOT
+166ab9551 Fixed: wflow-shark - Task Delegation - Saved workflow variables set by a delegated user instead of failing with "I don't own activity". #2387 T8062 @9.2-SNAPSHOT
+e763f79b8 Modified: wflow-consoleweb, wflow-core - Plugin Alerts - Changed the missing-plugin and update warnings into compact banners with a details modal and in-place install. #2343 @9.2-SNAPSHOT
+37018b580 Fixed: wflow-core - XML Parsing - Hardened XML document parsing in XPDL merge, document loading and form PDF generation. #2269 @9.2-SNAPSHOT
+86cd53ec3 Modified: wflow-plugin-base - Plugin Loading - Type-filtered lazy OSGi weaving plus getCache/per-type-map/disable cache hardenings. #2244 #2261 @9.2-SNAPSHOT
+7dd2e7522 Fixed: wflow-commons, wflow-core, wflow-shark, wflow-consoleweb - Multi-Tenant Security - Hardened tenant isolation across shared Spring beans, JVM-global installs, weaving and reflection, and removed over-blocks breaking legitimate plugins. #2261 @9.2-SNAPSHOT
+ab7c87797 Fixed: wflow-consoleweb, wflow-core - UI Builder - Showed the default theme instead of a blank theme field when an app uses a deprecated theme. #1791 @9.2-SNAPSHOT
+ba4c79c71 Fixed: wflow-consoleweb - Userview Theme - Restored overscroll-behavior to auto in embed mode so iframe scrolling passes through to the parent page. #2358 @9.2-SNAPSHOT
+6db047a5f Fixed: wflow-consoleweb - DX8 Themes - Kept Center and Right datalist column alignment in RTL; the calendar exclusions added to the RTL table text-align rule no longer raise its specificity above the datalist alignment classes. #929 @9.2-RELEASE
+3a5580dd9 Fixed: wflow-core, wflow-consoleweb - App Import - Restored plugin builder callbacks on import, clone and new version, and rolled back the app when a callback fails. #2413 @9.2-SNAPSHOT
+042fea2c5 Fixed: wflow-core - DX X-Admin Theme - Handed pending system alerts from the tab shell to the first tab so the login info banner shows. #1503 @9.2-SNAPSHOT
+5838b5ab2 Fixed: wflow-shark - Process Status - Recorded the delegated user as performer when a delegate completes an assignment. #2329 T8380 @9.2-SNAPSHOT
+663429083 Fixed: wflow-consoleweb - File Upload - Reset the empty file list margin and centered the upload icon so the drop zone placeholder is vertically centered. #2414 @9.2-SNAPSHOT
+a1f0f01ae Fixed: wflow-core, wflow-consoleweb - Popup Form - Restored the popup section title gap, centered DX9 popup titles and fixed the collapse arrow position and colour. #2408 @9.2-SNAPSHOT
+5f09db1c8 Fixed: wflow-consoleweb - Calendar Menu - Fixed RTL table text alignment rules overriding the calendar header and grid in DX8 and DX9 themes. #929 @9.2-SNAPSHOT
+f68e5f31d Fixed: wflow-core, wflow-consoleweb, wflow-directory - System Alert - Showed the login info banner in DX9 themes and after MFA login. #1503 @9.2-SNAPSHOT
+5ac8ecbb2 Fixed: wflow-consoleweb - Builder - Made Ctrl+Shift+Z redo code editors on Windows and stopped inline Rich Text paste being lost. #2258 @9.2-SNAPSHOT
+f4f0b7739 Fixed: wflow-shark - Process API - Returned workflow variables longer than 4000 characters instead of empty values. #2443 T8546 @9.2-SNAPSHOT
+c973f99a8 Fixed: wflow-consoleweb - Property Editor - Kept the undocked editor open when an autocomplete suggestion is clicked, and aligned the CSV button and RTL labels. #2419 @9.2-SNAPSHOT
+2f3626745 Fixed: wflow-core - Form Menu - Hid the Save button when write permission is Readonly, as for Disabled. #2420 @9.2-SNAPSHOT
+92b5e6b25 Fixed: wflow-core, wflow-consoleweb - Excel Export - Exported text ending in a number as text, and numbers with long prefix/postfix as numbers. #2339 T8405 @9.2-SNAPSHOT
+64d75eec2 Added: wflow-consoleweb, wflow-commons - API Whitelist - Added per-URL-pattern domain and IP whitelist rules to General Settings. #1064 @9.2-SNAPSHOT
+8637ed9ee Fixed: wflow-consoleweb - Builder - Pasted JSON-parseable clipboard text literally instead of treating it as a copied builder element or style. #2286 @9.2-SNAPSHOT
+671695701 Fixed: wflow-consoleweb - UI Builder - Fixed copy and paste of menus and categories blocked by editor focus and wrong-document paste handling. #2258 @9.2-SNAPSHOT
+1e63aa67e Fixed: wflow-core - Userview Permission - Applied the most permissive matching permission rule so App Creator plus Admin users can open the Admin page. #2243 T8185 @9.2-SNAPSHOT
+0063cb605 Fixed: wflow-consoleweb - X-Admin Theme - Made date, icon and password fields beside a left label fill the width on mobile. #1447 #2144 @9.2-SNAPSHOT
+870955834 Fixed: jw-community - Security - Upgraded Apache Tomcat to 11.0.27. #2446 @9.2-SNAPSHOT
+077511582 Fixed: wflow-consoleweb - Advanced Grid - Widened the collapsed Multi Select Box editor in the DX9 Builder theme while keeping fixed Width settings. #2347 T8414 @9.2-SNAPSHOT
+0203e35b6 Fixed: wflow-consoleweb - Admin Console - Made the sidebar menu scroll on desktop and mobile, and moved the help icon in from the edge, mirrored in RTL. #2423 @9.2-SNAPSHOT
+76954acbb Fixed: wflow-consoleweb - Compact Mode, XAdmin Theme - Aligned compact-mode values with labels and spaced XAdmin radio and checkbox options evenly. #2362 @9.2-SNAPSHOT
+adc1269b5 Fixed: wflow-core - Color Admin Theme, Plain Theme - Restored DX8 default custom colors so the Color Admin sidebar ignores the color scheme; changed the Plain default scheme. #2415 @9.2-SNAPSHOT
+6cf5b2d7c Fixed: wflow-consoleweb - English Message Bundles - Fixed spelling, grammar and punctuation in console, plugin and builder properties, and applied house style. #2364 @9.2-SNAPSHOT
+5bb2327f8 Fixed: wflow-consoleweb - Form Builder, UI Builder - Fixed unreadable ERD field labels and the double palette border below Page Components in the dark theme. #2363 @9.2-SNAPSHOT
+c81f04401 Fixed: wflow-consoleweb - Boxy Dialog - Fixed low memory warning popup RTL close button, link colors, builder z-index and Trimeda separator. #2224 @9.2-SNAPSHOT
+25bee44d8 Fixed: wflow-consoleweb - Checkbox/Radio/Select Box - Fixed checkbox and radio misalignment and Select Box text clipping at larger font sizes in DX8 and DX9 Builder themes. #1625 @9.2-SNAPSHOT
+9a8abe637 Fixed: wflow-consoleweb - Numeric Field & Datepicker Icon - Fixed clear button, numeric controls and field icons misaligned across themes, font sizes, compact mode and RTL. #2144 #2141 @9.2-SNAPSHOT
+6cf06ef3b Fixed: wflow-consoleweb - PWA - Returned a status flag from Send Test Push so a successful push shows the correct icon. #2175 @9.2-SNAPSHOT
+f5d1d9d70 Fixed: wflow-core - Data List Inbox - Kept closed tasks still marked assigned from removing the action link of other inbox records. #2370 T8434 T8445 @9.2-SNAPSHOT
+4fcadd7dc Fixed: wflow-core - Email Tool, User Notification - Logged the email context when sending an email fails so the failure can be traced. #1220 @9.2-SNAPSHOT
+e5c9587e1 Added: wflow-consoleweb, wflow-core - TinyMCE - Served TinyMCE from Tiny Cloud when an API key is configured, with CDN fallback warnings. #2044 T7914 @9.2-SNAPSHOT
+9701d80f7 Fixed: wflow-consoleweb - Rich Text Editor - Fixed the link input field bar not being visible in inline edit mode. #1520 @9.2-SNAPSHOT
+30e004973 Fixed: wflow-consoleweb - Quill Editor - Kept toolbar picker text inside its box at large font sizes and themed inline mode for dark themes. #1429 #1520 @9.2-SNAPSHOT
+772d30ade Added: wflow-consoleweb, wflow-core, wflow-directory - Session Invalidation - Logged out a user's other sessions when their password is changed. #434 T4637 @9.2-SNAPSHOT
+b1a751471 Fixed: wflow-consoleweb - Popup Dialog - Centered the close button and truncated long popup titles so they no longer overlap, with RTL support. #2371 @9.2-SNAPSHOT
+8e14f94b2 Fixed: wflow-consoleweb - Process Builder - Removed stale add-new-process handlers that left the builder loading forever after adding a process. #2374 T8451 @9.2-SNAPSHOT
+bc7496998 Fixed: wflow-consoleweb - Trimeda Theme - Floated the datalist page banner and export links to the right in RTL layouts. #2328 @9.2-SNAPSHOT
+fa3da1daa Fixed: wflow-consoleweb - Form Builder - Fixed the wrong colour on the Table Info ERD tab's Expand All and Collapse All buttons. #2363 @9.2-SNAPSHOT
+6aa04114e Fixed: wflow-consoleweb - Advanced Grid - Set a fixed Multi Select Box editor width for DX8 themes and capped the editor popup to the grid width. #2347 T8414 @9.2-SNAPSHOT
+0ea80332a Fixed: wflow-core, wflow-consoleweb - ID Generator Field - Wrapped the value in a form-cell-value container so it aligns vertically with its label. #2362 @9.2-SNAPSHOT
+4f3ce8a72 Fixed: wflow-consoleweb - DataList Export Links - Scoped the export-links DOM insertion so links no longer duplicate with multiple lists on a page. #2322 @9.2-SNAPSHOT
+a801e517f Fixed: wflow-consoleweb - Advanced Grid - Wrote values calculated in custom HTML scripts to the correct row when blank rows exist. #1908 @9.2-SNAPSHOT
+82a48b0e2 Fixed: wflow-consoleweb - Advanced Grid - Fixed column header labels not showing in the DX9 Builder Theme. #2307 @9.2-SNAPSHOT
+639181bc8 Fixed: wflow-consoleweb - Property Editor - Fixed the Group By listbox layout on small screens and RTL with narrow-mode widths and multi-select scrolling. #2301 @9.2-SNAPSHOT
+f1dd627ae Fixed: wflow-consoleweb - Dashboard - Fixed RTL header action icons overlapping the title. #2229 @9.2-SNAPSHOT
+95be8a747 Fixed: wflow-consoleweb - App Center - Fixed long app names distorting the App Center layout. #2242 @9.2-SNAPSHOT
+d7ad028f9 Fixed: wflow-consoleweb - Governance - Fixed the info box background in the dark theme so its text is readable. #2245 @9.2-SNAPSHOT
+401956c56 Fixed: wflow-consoleweb - Userview - Unescaped JS-escaped alert messages so configured line breaks are preserved. #2251 @9.2-SNAPSHOT
+899c02f64 Fixed: wflow-consoleweb - Property Assistant - Fixed the property assistant icon overlapping the file picker field on desktop, tablet and mobile. #2231 @9.2-SNAPSHOT
+9d9e10963 Fixed: wflow-core - Text Field - Fixed number formatting not being applied to text fields after focus out. #1976 @9.2-SNAPSHOT
+31fb35969 Fixed: wflow-consoleweb - App Center - Fixed the empty task section in the DX9 App Center. #1691 @9.2-SNAPSHOT
+86446fd95 Fixed: wflow-commons, wflow-core, wflow-consoleweb, wflow-directory, wflow-shark - Security - Closed anonymous RCE via /setup bypass, builder previews and fail-open nonce, plus workflow ID and sort SQL injection. #2470 T8591 @9.2-SNAPSHOT
+b7cd841e5 Modified: jw-community - Create 9.2-SNAPSHOT branch. @9.2-SNAPSHOT
+
 9.1.2
 =====
 cc60f1377 Fixed: wflow-commons, wflow-core - Security - Security hardening for multitenant deployment. #2261 @9.1-SNAPSHOT
