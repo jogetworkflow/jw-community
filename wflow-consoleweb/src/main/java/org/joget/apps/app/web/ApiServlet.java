@@ -4,13 +4,17 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+
 import javax.servlet.ServletConfig;
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
 import org.joget.apps.app.model.CustomBuilder;
 import org.joget.apps.app.service.CustomBuilderUtil;
+import org.joget.apps.form.service.FormService;
+import org.joget.commons.util.FileStore;
 import org.joget.commons.util.HostManager;
 import org.springframework.web.context.support.SpringBeanAutowiringSupport;
 
@@ -27,6 +31,10 @@ public class ApiServlet extends HttpServlet {
     public void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         // reset profile and set hostname
         HostManager.initHost();
+        
+        // drop files left on this thread by an earlier request
+        FileStore.clear();
+        request.setAttribute(FormService.DIRECT_SUBMISSION, Boolean.TRUE);
         
         CustomBuilder api = CustomBuilderUtil.getBuilder("api");
         

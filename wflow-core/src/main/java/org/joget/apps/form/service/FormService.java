@@ -1,7 +1,9 @@
 package org.joget.apps.form.service;
 
 import java.util.Map;
+
 import javax.servlet.http.HttpServletRequest;
+
 import org.joget.apps.form.model.Element;
 import org.joget.apps.form.model.Form;
 import org.joget.apps.form.model.FormData;
@@ -15,6 +17,8 @@ public interface FormService {
     String PREFIX_FOREIGN_KEY_EDITABLE = "fke_";
     String PREVIEW_MODE = "_PREVIEW_MODE";
     String INCLUDE_META_DATA = "_INCLUDE_META_DATA";
+    /** Request attribute set by endpoints that receive a submission for a single form, so that every file uploaded in the request belongs to that form. */
+    String DIRECT_SUBMISSION = "_DIRECT_SUBMISSION";
 
     /**
      * Creates an element object from a JSON definition

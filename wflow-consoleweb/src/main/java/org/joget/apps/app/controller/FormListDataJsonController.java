@@ -116,6 +116,7 @@ public class FormListDataJsonController {
         // retrieve form
         FormData formData = new FormData();
         formData.setPrimaryKeyValue(primaryKeyValue);
+        request.setAttribute(FormService.DIRECT_SUBMISSION, Boolean.TRUE);
         formData = formService.retrieveFormDataFromRequest(formData, request);
         Form form = appService.viewDataForm(appDef.getId(), appDef.getVersion().toString(), formId, null, null, null, "window", formData, null, null);
         if (form == null) {
