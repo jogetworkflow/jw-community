@@ -316,6 +316,32 @@ public class AppServiceImplImportTest {
     }
 
     @Test
+    public void testCustomFormDataTableCacheIsClearedBeforeItIsInitialized() throws Exception {
+        // a custom table dropped since it was last loaded is only recreated when its cached
+        // session factory and mapping file are discarded first
+        BuilderDefinition table = builderDefinition("app_fd_x_pd", CustomFormDataTableUtil.TYPE);
+        imported.getBuilderDefinitionList().add(table);
+
+        appService.importAppDefinition(imported, 1L, null);
+
+        verify(appService.formDataDao, times(1)).clearFormTableCache("x_pd");
+        org.mockito.InOrder order = Mockito.inOrder(appService.formDataDao);
+        order.verify(appService.formDataDao).clearFormTableCache("x_pd");
+        order.verify(appService.formDataDao).loadWithoutTransaction("x_pd", "x_pd", "xyz123");
+    }
+
+    @Test
+    public void testCustomFormDataTableCacheIsNotClearedForOtherDefinitions() throws Exception {
+        // no "app_fd_" prefix, and the prefix on a definition that is not a custom table
+        imported.getBuilderDefinitionList().add(builderDefinition("x_pd", CustomFormDataTableUtil.TYPE));
+        imported.getBuilderDefinitionList().add(builderDefinition("app_fd_y_pd", "other"));
+
+        appService.importAppDefinition(imported, 1L, null);
+
+        verify(appService.formDataDao, never()).clearFormTableCache(anyString());
+    }
+
+    @Test
     public void testCloneReportsTheErrorWhenTheImportRollsBack() throws Exception {
         // Clone App: createAppDefinition imports a copy of the source app; an ImportAppException
         // (callback, git or form data table failure) is reported instead of saving an empty app

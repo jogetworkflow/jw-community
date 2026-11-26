@@ -4636,6 +4636,14 @@ public class AppServiceImpl implements AppService {
                     o.setDateCreated(date);
                     o.setDateModified(date);
 
+                    if (CustomFormDataTableUtil.TYPE.equals(o.getType()) && o.getId() != null
+                            && o.getId().startsWith(FormDataDaoImpl.FORM_PREFIX_TABLE_NAME)) {
+                        String tableName = o.getId().substring(FormDataDaoImpl.FORM_PREFIX_TABLE_NAME.length());
+                        // clear the cached table mapping, like for the form tables above, so that the
+                        // table is recreated if it was dropped since it was last loaded
+                        formDataDao.clearFormTableCache(tableName);
+                    }
+
                     // callback, git file and custom table init run after the cascading save - see below
                     LogUtil.debug(getClass().getName(), "Added " + o.getType() + " " + o.getId());
                 }
