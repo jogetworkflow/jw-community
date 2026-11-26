@@ -56,6 +56,7 @@ import org.eclipse.jgit.transport.RemoteRefUpdate;
 import org.eclipse.jgit.transport.TrackingRefUpdate;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import org.eclipse.jgit.storage.file.WindowCacheConfig;
 import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.util.FS_POSIX;
 import org.eclipse.jgit.util.FS_Win32;
@@ -201,6 +202,8 @@ public class AppDevUtil {
             LogUtil.info(AppDevUtil.class.getName(), "Git feature is disabled.");
         }
 
+        installGitWindowCacheConfig();
+
         int maxCacheEntries;
         int defaultCacheSize = 50;
         if (HostManager.isVirtualHostEnabled()) {
@@ -267,6 +270,24 @@ public class AppDevUtil {
             LogUtil.info(AppDevUtil.class.getName(), "Git GC scheduled: interval=" + gcIntervalHours + "h, initialDelay=" + (gcInitialDelay / 60000) + "min");
         } else {
             LogUtil.info(AppDevUtil.class.getName(), "Git GC is disabled.");
+        }
+    }
+
+    /**
+     * When a repository is closed, JGit purges its pack files from the shared WindowCache in
+     * blocks of 1024 table slots, but only for (tableSize / 1024) whole blocks. With the default
+     * config (10MB limit, 8KB windows) the table has 3200 slots, so slots 3072-3199 are never
+     * purged and ~4% of closed packs keep their file handle open. On Windows that open handle
+     * locks the pack file and the temporary git working directory cannot be deleted.
+     * A 16MB limit gives 5120 slots (exactly 5 blocks), so every closed pack is released.
+     */
+    protected static void installGitWindowCacheConfig() {
+        try {
+            WindowCacheConfig cfg = new WindowCacheConfig();
+            cfg.setPackedGitLimit(16 * WindowCacheConfig.MB);
+            cfg.install();
+        } catch (Exception e) {
+            LogUtil.warn(AppDevUtil.class.getName(), "Failed to install Git window cache config: " + e.getMessage());
         }
     }
 
