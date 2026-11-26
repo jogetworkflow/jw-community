@@ -35,6 +35,7 @@ import org.joget.apps.datalist.model.DataListCollection;
 import org.joget.apps.datalist.model.DataListFilter;
 import org.joget.apps.datalist.model.DataListFilterQueryObject;
 import org.joget.apps.datalist.model.DataListFilterTypeDefault;
+import org.joget.apps.datalist.service.DataListUtil;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.PagingUtils;
 import org.joget.commons.util.StringUtil;
@@ -476,15 +477,15 @@ public class JsonApiDatalistBinder extends DataListBinderDefault {
      */
     public static Attribute createAttribute(final String query, final String lowercaseQuery, List<String> sampleKeys, Map<String, Object> sample, Map<String, Attribute> attrs) {
         //find the name
-        String attrname = "";
-        
-        for (String key : sampleKeys) {
-            if (query.contains(key)) {
-                attrname = key;
-                break;
-            }
-        }
+        String attrname = findColumn(query, sampleKeys);
         final String name = attrname;
+        
+        //the condition compares the column through DataListUtil.ignoreWhitespaceColumn, so remove the same whitespace from the stored value
+        final boolean ignoreWhitespace = DataListUtil.isIgnoreWhitespaceColumn(query, name);
+        if (ignoreWhitespace) {
+            attrname += "_nows";
+        }
+        
         Class type = String.class;
         if (sample.containsKey(name)) {
             type = sample.get(name).getClass();
@@ -501,15 +502,19 @@ public class JsonApiDatalistBinder extends DataListBinderDefault {
             attrname += "_date";
         }
         
-        //reuse created attribute for better performance
-        if (attrs.containsKey(attrname)) {
-            return attrs.get(attrname);
+        //reuse created attribute for better performance, keyed by suffixes + ":" + name so a key that ends like a suffix, e.g. "code_lower", gets its own attribute
+        String cacheKey = attrname.substring(name.length()) + ":" + name;
+        if (attrs.containsKey(cacheKey)) {
+            return attrs.get(cacheKey);
         }
         
         Attribute<Map, Object> attr = new SimpleAttribute<Map, Object>(Map.class, type, attrname) {
             @Override
             public Object getValue(Map map, QueryOptions queryOptions) {
                 Object value = map.containsKey(name) ? map.get(name) : null;
+                if (ignoreWhitespace && value instanceof String) {
+                    value = DataListUtil.removeWhitespace((String) value);
+                }
                 if (value != null) {
                     if (lowercaseQuery.contains("lower(?)")) {
                         value = value.toString().toLowerCase();
@@ -553,9 +558,78 @@ public class JsonApiDatalistBinder extends DataListBinderDefault {
             }
         };
         
-        attrs.put(attrname, attr);
+        attrs.put(cacheKey, attr);
         
         return attr;
+    }
+    
+    /**
+     * Finds the sample key used as the column in the query, trying the keys in order. A key in a column position (at the
+     * start of the query, or after "(" or ",") is preferred, so that a key that is also a SQL keyword, e.g. "like" in
+     * "lower(code) like lower(?)", is not taken as the column.
+     * @param query
+     * @param sampleKeys
+     * @return the key, or an empty string if no key is used in the query
+     */
+    protected static String findColumn(String query, List<String> sampleKeys) {
+        for (boolean columnPosition : new boolean[]{true, false}) {
+            for (String key : sampleKeys) {
+                if (hasColumn(query, key, columnPosition)) {
+                    return key;
+                }
+            }
+        }
+        return "";
+    }
+    
+    /**
+     * Checks whether the query uses the key as a whole name that is not a function name, e.g. "place" is not a column
+     * in "lower(replace(code, ' ', '')) like lower(?)" and neither is "replace"
+     * @param query
+     * @param key
+     * @param columnPosition only counts the key at the start of the query, or after "(" or "," and any whitespace
+     * @return 
+     */
+    protected static boolean hasColumn(String query, String key, boolean columnPosition) {
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        int index = query.indexOf(key);
+        while (index != -1) {
+            int end = index + key.length();
+            boolean wholeName = (index == 0 || !isNameChar(query.charAt(index - 1))) && (end == query.length() || !isNameChar(query.charAt(end)));
+            if (wholeName && nextChar(query, end) != '(' && (!columnPosition || previousChar(query, index) == '(' || previousChar(query, index) == ',')) {
+                return true;
+            }
+            index = query.indexOf(key, index + 1);
+        }
+        return false;
+    }
+    
+    private static boolean isNameChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+    
+    /**
+     * The nearest non-whitespace character before the index, "(" at the start of the query
+     */
+    private static char previousChar(String query, int index) {
+        int i = index - 1;
+        while (i >= 0 && Character.isWhitespace(query.charAt(i))) {
+            i--;
+        }
+        return (i >= 0) ? query.charAt(i) : '(';
+    }
+    
+    /**
+     * The nearest non-whitespace character from the index, a space at the end of the query
+     */
+    private static char nextChar(String query, int index) {
+        int i = index;
+        while (i < query.length() && Character.isWhitespace(query.charAt(i))) {
+            i++;
+        }
+        return (i < query.length()) ? query.charAt(i) : ' ';
     }
     
     /**

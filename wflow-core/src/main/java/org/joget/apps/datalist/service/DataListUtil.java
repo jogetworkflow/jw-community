@@ -21,8 +21,48 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public class DataListUtil {
+
+    // removes spaces, tabs, CR & LF from a column; the characters are literals because char()/chr() differ between databases.
+    // only ASCII whitespace is removed so that the SQL literals & the Java pattern match the same characters on any database
+    // charset; other whitespace such as U+00A0 & U+3000 is kept
+    private static final String IGNORE_WHITESPACE_PREFIX = "replace(replace(replace(replace(";
+    private static final String IGNORE_WHITESPACE_SUFFIX = ", ' ', ''), '\t', ''), '\r', ''), '\n', '')";
+    private static final Pattern IGNORE_WHITESPACE_PATTERN = Pattern.compile("[ \\t\\r\\n]");
+
+    /**
+     * Wraps a column in a filter condition so that the database ignores the same whitespace as {@link #removeWhitespace}.
+     *
+     * @param column the column name or expression
+     * @return the column expression with spaces, tabs, carriage returns and line feeds removed
+     */
+    public static String ignoreWhitespaceColumn(String column) {
+        return IGNORE_WHITESPACE_PREFIX + column + IGNORE_WHITESPACE_SUFFIX;
+    }
+
+    /**
+     * Checks whether a filter condition compares the column with whitespace ignored, for binders that filter in memory
+     * instead of running the condition on a database.
+     *
+     * @param query the filter condition
+     * @param column the column name or expression
+     * @return true if the condition contains the column wrapped by {@link #ignoreWhitespaceColumn}
+     */
+    public static boolean isIgnoreWhitespaceColumn(String query, String column) {
+        return query != null && column != null && !column.isEmpty() && query.contains(ignoreWhitespaceColumn(column));
+    }
+
+    /**
+     * Removes the same whitespace as {@link #ignoreWhitespaceColumn} removes on the database side.
+     *
+     * @param value the value
+     * @return the value without spaces, tabs, carriage returns and line feeds, or null if the value is null
+     */
+    public static String removeWhitespace(String value) {
+        return (value != null) ? IGNORE_WHITESPACE_PATTERN.matcher(value).replaceAll("") : null;
+    }
 
     /**
      * Returns a hash as required for {@link StaleCacheDataListBinder} to be used as a unique identifier.

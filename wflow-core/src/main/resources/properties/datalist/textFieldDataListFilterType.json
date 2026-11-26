@@ -24,6 +24,17 @@
                 ]
             },
             {
+                "name"  :   "ignoreWhitespace",
+                "label" :   "@@datalist.tfdlft.ignoreWhitespace@@",
+                "type"  :   "checkbox",
+                "options" : [ 
+                    { 
+                        "value" : "true",
+                        "label" : "" 
+                    } 
+                ]
+            },
+            {
                 "name"  :   "searchFields",
                 "label" :   "@@datalist.tfdlft.searchFields@@",
                 "type"  :   "MultiSelect",
