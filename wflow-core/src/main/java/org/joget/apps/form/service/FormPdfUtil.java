@@ -369,6 +369,11 @@ public class FormPdfUtil {
      */
     public static String cleanFormHtml(String html, Boolean showAllSelectOptions) {
         HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+
+        //remove script and style early
+        html = html.replaceAll("(?s)<script[^>]*>.*?</script>", "");
+        html = html.replaceAll("(?s)<style[^>]*>.*?</style>", "");
+
         //remove hidden field
         html = html.replaceAll("<input[^>]*type=\"hidden\"[^>]*>", "");
         html = html.replaceAll("<input[^>]*type=\'hidden\'[^>]*>", "");
