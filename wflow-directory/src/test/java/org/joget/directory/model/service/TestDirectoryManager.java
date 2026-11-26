@@ -1,6 +1,7 @@
 package org.joget.directory.model.service;
 
 import org.joget.directory.model.Group;
+import org.joget.directory.model.Grade;
 import org.joget.directory.model.Department;
 import org.joget.directory.model.User;
 import org.joget.directory.model.Organization;
@@ -16,6 +17,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import org.joget.directory.dao.DepartmentDao;
 import org.joget.directory.dao.EmploymentDao;
+import org.joget.directory.dao.GradeDao;
 import org.joget.directory.dao.GroupDao;
 import org.joget.directory.dao.OrganizationDao;
 import org.joget.directory.dao.UserDao;
@@ -33,7 +35,9 @@ class TestDirectoryManager {
     public static final String TEST_ORGANIZATION = "TEST_ORGANIZATION";
     public static final String TEST_DEPARTMENT_PARENT = "TEST_DEPARTMENT_PARENT";
     public static final String TEST_DEPARTMENT_CHILD = "TEST_DEPARTMENT_CHILD";
+    public static final String TEST_DEPARTMENT_OTHER = "TEST_DEPARTMENT_OTHER";
     public static final String TEST_GROUP = "TEST_GROUP";
+    public static final String TEST_GRADE = "TEST_GRADE";
     public static final String TEST_USER = "TEST_USER";
     public static final String TEST_DEPARTMENT_PARENT_HOD = "TEST_DEPARTMENT_PARENT_HOD";
     public static final String TEST_DEPARTMENT_CHILD_HOD = "TEST_DEPARTMENT_CHILD_HOD";
@@ -57,7 +61,10 @@ class TestDirectoryManager {
     
     @Autowired
     private GroupDao groupDao;
-    
+
+    @Autowired
+    private GradeDao gradeDao;
+
     @BeforeEach
     public void setUp() {
         clean(); //make sure it is clean before start testing
@@ -192,7 +199,194 @@ class TestDirectoryManager {
         Organization testOrg = organizationDao.getOrganization(TEST_ORGANIZATION);
         assertTrue(testOrg == null, "false");
     }
-    
+
+    @Test
+    @Rollback(true)
+    public void testDeleteOrganizationWithEmployeeInTwoDepartments() {
+        // a user in two departments of the organization has two employments in it
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithEmployeeInTwoDepartments: assign user to two departments");
+        assignDepartmentToOrganization(TEST_DEPARTMENT_PARENT, null);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_CHILD, null);
+        addEmployment(TEST_USER, null, null);
+        employmentDao.assignUserToOrganization(TEST_USER, TEST_ORGANIZATION);
+        employmentDao.assignUserToDepartment(TEST_USER, TEST_DEPARTMENT_PARENT);
+        employmentDao.assignUserToDepartment(TEST_USER, TEST_DEPARTMENT_CHILD);
+        assertTrue(findEmployments(TEST_USER).size() == 2);
+
+        // delete organization in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithEmployeeInTwoDepartments: delete organization");
+        assertTrue(organizationDao.deleteOrganization(TEST_ORGANIZATION));
+        assertTrue(organizationDao.getOrganization(TEST_ORGANIZATION) == null);
+
+        // one employment is kept, no longer linked to the organization
+        Collection<Employment> employments = findEmployments(TEST_USER);
+        assertTrue(employments.size() == 1 && employments.iterator().next().getOrganizationId() == null);
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteDepartmentWithSubDepartment() {
+        // the sub-department has an employee who is also its HOD
+        LogUtil.info(getClass().getName(), "testDeleteDepartmentWithSubDepartment: assign HOD to sub-department");
+        assignDepartmentToOrganization(TEST_DEPARTMENT_PARENT, null);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_CHILD, TEST_DEPARTMENT_PARENT);
+        addEmployment(TEST_DEPARTMENT_CHILD_HOD, null, null);
+        employmentDao.assignUserToOrganization(TEST_DEPARTMENT_CHILD_HOD, TEST_ORGANIZATION);
+        employmentDao.assignUserToDepartment(TEST_DEPARTMENT_CHILD_HOD, TEST_DEPARTMENT_CHILD);
+        employmentDao.assignUserAsDepartmentHOD(TEST_DEPARTMENT_CHILD_HOD, TEST_DEPARTMENT_CHILD);
+
+        // delete the parent department in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteDepartmentWithSubDepartment: delete parent department");
+        assertTrue(departmentDao.deleteDepartment(TEST_DEPARTMENT_PARENT));
+        assertTrue(directoryManager.getDepartmentById(TEST_DEPARTMENT_PARENT) == null);
+        assertTrue(directoryManager.getDepartmentById(TEST_DEPARTMENT_CHILD) == null);
+
+        // the HOD's employment is kept, no longer linked to the sub-department
+        Collection<Employment> employments = findEmployments(TEST_DEPARTMENT_CHILD_HOD);
+        assertTrue(employments.size() == 1 && employments.iterator().next().getDepartmentId() == null);
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteOrganizationWithReportToInThreeDepartments() {
+        // the user and the user it reports to each have three employments in the organization, two of each are deleted
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithReportToInThreeDepartments: assign users to three departments");
+        addDepartment(TEST_DEPARTMENT_OTHER);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_PARENT, null);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_CHILD, null);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_OTHER, null);
+        for (String username : new String[]{TEST_USER, TEST_USER_HOD}) {
+            addEmployment(username, null, null);
+            employmentDao.assignUserToOrganization(username, TEST_ORGANIZATION);
+            employmentDao.assignUserToDepartment(username, TEST_DEPARTMENT_PARENT);
+            employmentDao.assignUserToDepartment(username, TEST_DEPARTMENT_CHILD);
+            employmentDao.assignUserToDepartment(username, TEST_DEPARTMENT_OTHER);
+            assertTrue(findEmployments(username).size() == 3);
+        }
+        employmentDao.assignUserReportTo(TEST_USER, TEST_USER_HOD);
+
+        // delete organization in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithReportToInThreeDepartments: delete organization");
+        assertTrue(organizationDao.deleteOrganization(TEST_ORGANIZATION));
+        assertTrue(organizationDao.getOrganization(TEST_ORGANIZATION) == null);
+
+        // each user keeps one employment and the report to is kept between them
+        assertTrue(findEmployments(TEST_USER).size() == 1);
+        assertTrue(findEmployments(TEST_USER_HOD).size() == 1);
+        Collection<User> userHodList = directoryManager.getUserHod(TEST_USER);
+        assertTrue(userHodList.size() == 1 && TEST_USER_HOD.equals(userHodList.iterator().next().getUsername()));
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteOrganizationWithEmployee() {
+        // assign the user's only employment, which is kept (not deleted) when the organization is deleted
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithEmployee: assign user to organization");
+        addEmployment(TEST_USER, null, null);
+        employmentDao.assignUserToOrganization(TEST_USER, TEST_ORGANIZATION);
+        assertTrue(employmentDao.getTotalEmployments(null, TEST_ORGANIZATION, null, null) == 1);
+
+        // delete organization in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithEmployee: delete organization");
+        assertTrue(organizationDao.deleteOrganization(TEST_ORGANIZATION));
+        assertTrue(organizationDao.getOrganization(TEST_ORGANIZATION) == null);
+
+        // employment is kept but no longer linked to the organization
+        Collection<Employment> employments = findEmployments(TEST_USER);
+        assertTrue(employments.size() == 1 && employments.iterator().next().getOrganizationId() == null);
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteOrganizationWithGroup() {
+        // the organization has a group and an employee
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithGroup: assign group and user to organization");
+        Group group = groupDao.getGroup(TEST_GROUP);
+        group.setOrganization(organizationDao.getOrganization(TEST_ORGANIZATION));
+        groupDao.updateGroup(group);
+        assertTrue(groupDao.getGroup(TEST_GROUP).getOrganization() != null);
+        addEmployment(TEST_USER, null, null);
+        employmentDao.assignUserToOrganization(TEST_USER, TEST_ORGANIZATION);
+
+        // delete organization in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithGroup: delete organization");
+        assertTrue(organizationDao.deleteOrganization(TEST_ORGANIZATION));
+        assertTrue(organizationDao.getOrganization(TEST_ORGANIZATION) == null);
+
+        // the group is kept but no longer linked to the organization
+        group = groupDao.getGroup(TEST_GROUP);
+        assertTrue(group != null && group.getOrganization() == null);
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteOrganizationWithNestedDepartments() {
+        // three levels of departments, the employee is in the lowest one
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithNestedDepartments: assign user to sub-sub-department");
+        addDepartment(TEST_DEPARTMENT_OTHER);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_PARENT, null);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_CHILD, TEST_DEPARTMENT_PARENT);
+        assignDepartmentToOrganization(TEST_DEPARTMENT_OTHER, TEST_DEPARTMENT_CHILD);
+        addEmployment(TEST_USER, null, null);
+        employmentDao.assignUserToOrganization(TEST_USER, TEST_ORGANIZATION);
+        employmentDao.assignUserToDepartment(TEST_USER, TEST_DEPARTMENT_OTHER);
+
+        // delete organization in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteOrganizationWithNestedDepartments: delete organization");
+        assertTrue(organizationDao.deleteOrganization(TEST_ORGANIZATION));
+        assertTrue(organizationDao.getOrganization(TEST_ORGANIZATION) == null);
+        for (String id : new String[]{TEST_DEPARTMENT_PARENT, TEST_DEPARTMENT_CHILD, TEST_DEPARTMENT_OTHER}) {
+            assertTrue(directoryManager.getDepartmentById(id) == null);
+        }
+
+        // the employment is kept but no longer linked to the organization
+        Collection<Employment> employments = findEmployments(TEST_USER);
+        assertTrue(employments.size() == 1 && employments.iterator().next().getOrganizationId() == null);
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteDepartmentWithEmployee() {
+        // the user's only employment is in the department
+        LogUtil.info(getClass().getName(), "testDeleteDepartmentWithEmployee: assign user to department");
+        assignDepartmentToOrganization(TEST_DEPARTMENT_PARENT, null);
+        addEmployment(TEST_USER, null, null);
+        employmentDao.assignUserToOrganization(TEST_USER, TEST_ORGANIZATION);
+        employmentDao.assignUserToDepartment(TEST_USER, TEST_DEPARTMENT_PARENT);
+
+        // delete department in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteDepartmentWithEmployee: delete department");
+        assertTrue(departmentDao.deleteDepartment(TEST_DEPARTMENT_PARENT));
+        assertTrue(directoryManager.getDepartmentById(TEST_DEPARTMENT_PARENT) == null);
+
+        // the employment is kept in the organization, no longer linked to the department
+        Collection<Employment> employments = findEmployments(TEST_USER);
+        Employment employment = employments.iterator().next();
+        assertTrue(employments.size() == 1 && employment.getDepartmentId() == null && TEST_ORGANIZATION.equals(employment.getOrganizationId()));
+    }
+
+    @Test
+    @Rollback(true)
+    public void testDeleteGradeWithEmployee() {
+        // the user's only employment has the grade
+        LogUtil.info(getClass().getName(), "testDeleteGradeWithEmployee: assign user to grade");
+        addGrade(TEST_GRADE);
+        addEmployment(TEST_USER, null, null);
+        employmentDao.assignUserToOrganization(TEST_USER, TEST_ORGANIZATION);
+        employmentDao.assignUserToGrade(TEST_USER, TEST_GRADE);
+        assertTrue(TEST_GRADE.equals(findEmployments(TEST_USER).iterator().next().getGradeId()));
+
+        // delete grade in a single attempt
+        LogUtil.info(getClass().getName(), "testDeleteGradeWithEmployee: delete grade");
+        assertTrue(gradeDao.deleteGrade(TEST_GRADE));
+        assertTrue(gradeDao.getGrade(TEST_GRADE) == null);
+
+        // the employment is kept in the organization, no longer linked to the grade
+        Collection<Employment> employments = findEmployments(TEST_USER);
+        Employment employment = employments.iterator().next();
+        assertTrue(employments.size() == 1 && employment.getGradeId() == null && TEST_ORGANIZATION.equals(employment.getOrganizationId()));
+    }
+
     protected void addOrganization(String id) {
         LogUtil.info(getClass().getName(), "addOrganization");
         Organization organization = new Organization();
@@ -238,6 +432,20 @@ class TestDirectoryManager {
         employmentDao.updateEmployment(employment);
     }
 
+    protected void assignDepartmentToOrganization(String departmentId, String parentId) {
+        LogUtil.info(getClass().getName(), "assignDepartmentToOrganization");
+        Department department = directoryManager.getDepartmentById(departmentId);
+        department.setOrganization(organizationDao.getOrganization(TEST_ORGANIZATION));
+        if (parentId != null) {
+            department.setParent(directoryManager.getDepartmentById(parentId));
+        }
+        departmentDao.updateDepartment(department);
+    }
+
+    protected Collection<Employment> findEmployments(String username) {
+        return employmentDao.findEmployments("where e.userId = ?", new String[]{username}, null, null, null, null);
+    }
+
     protected void deleteOrganization(String id) {
         LogUtil.info(getClass().getName(), "deleteOrganization");
         organizationDao.deleteOrganization(id);
@@ -246,6 +454,23 @@ class TestDirectoryManager {
     protected void deleteDepartment(String id) {
         LogUtil.info(getClass().getName(), "deleteDepartment");
         departmentDao.deleteDepartment(id);
+    }
+
+    protected void addGrade(String id) {
+        LogUtil.info(getClass().getName(), "addGrade");
+        Grade grade = new Grade();
+        grade.setId(id);
+        grade.setName(id);
+        grade.setDescription(id);
+        grade.setOrganization(organizationDao.getOrganization(TEST_ORGANIZATION));
+        gradeDao.addGrade(grade);
+    }
+
+    protected void deleteGrade(String id) {
+        LogUtil.info(getClass().getName(), "deleteGrade");
+        if (gradeDao.getGrade(id) != null) {
+            gradeDao.deleteGrade(id);
+        }
     }
 
     protected void deleteGroup(String id) {
@@ -264,6 +489,8 @@ class TestDirectoryManager {
         deleteUser(TEST_DEPARTMENT_CHILD_HOD);
         deleteUser(TEST_USER_HOD);
         deleteGroup(TEST_GROUP);
+        deleteGrade(TEST_GRADE);
+        deleteDepartment(TEST_DEPARTMENT_OTHER);
         deleteDepartment(TEST_DEPARTMENT_CHILD);
         deleteDepartment(TEST_DEPARTMENT_PARENT);
         deleteOrganization(TEST_ORGANIZATION);

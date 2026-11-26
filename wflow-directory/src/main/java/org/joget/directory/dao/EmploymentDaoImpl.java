@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -427,7 +428,9 @@ public class EmploymentDaoImpl extends AbstractSpringDao implements EmploymentDa
             if (user != null && user.getEmployments() != null && user.getEmployments().size() > 0 && organization != null) {
                 //always keep 1, delete the others;
                 int size = user.getEmployments().size();
-                for (Employment e : (Set<Employment>) user.getEmployments()) {
+                Iterator<Employment> it = ((Set<Employment>) user.getEmployments()).iterator();
+                while (it.hasNext()) {
+                    Employment e = it.next();
                     if (organization.getId().equals(e.getOrganizationId())) {
                         
                         //Unassign HOD
@@ -439,11 +442,15 @@ public class EmploymentDaoImpl extends AbstractSpringDao implements EmploymentDa
                         
                         if (size > 1) {
                             delete("Employment", e);
+                            it.remove();
                             size--;
                         } else {
                             e.setOrganizationId(null);
                             e.setDepartmentId(null);
                             e.setGradeId(null);
+                            e.setOrganization(null);
+                            e.setDepartment(null);
+                            e.setGrade(null);
                             e.getHods().clear();
                             saveOrUpdate("Employment", e);
                         }
@@ -531,8 +538,10 @@ public class EmploymentDaoImpl extends AbstractSpringDao implements EmploymentDa
                     }
                     if (sameOrg > 1) {
                         delete("Employment", found);
+                        user.getEmployments().remove(found);
                     } else {
                         found.setDepartmentId(null);
+                        found.setDepartment(null);
                         found.getHods().clear();
                         saveOrUpdate("Employment", found);
                     }
@@ -564,6 +573,7 @@ public class EmploymentDaoImpl extends AbstractSpringDao implements EmploymentDa
                         isNull = employment;
                     } else if (grade.getOrganization().getId().equals(employment.getOrganizationId())) {
                         employment.setGradeId(grade.getId());
+                        employment.setGrade(grade);
                         saveOrUpdate("Employment", employment);
                         isUpdated = true;
                     }
@@ -616,9 +626,11 @@ public class EmploymentDaoImpl extends AbstractSpringDao implements EmploymentDa
                     if (gradeId.equals(e.getGradeId())) {
                         if (size > 1 && e.getDepartmentId() == null) {
                             delete("Employment", e);
+                            user.getEmployments().remove(e);
                             size--;
                         } else {
                             e.setGradeId(null);
+                            e.setGrade(null);
                             saveOrUpdate("Employment", e);
                         }
                     }
@@ -836,11 +848,15 @@ public class EmploymentDaoImpl extends AbstractSpringDao implements EmploymentDa
                             EmploymentReportTo ert = e.getEmploymentReportTo();
                             ert.setSubordinate(o);
                             employmentReportToDao.updateEmploymentReportTo(ert);
+                            o.setEmploymentReportTo(ert);
                         }
                         if (e.getSubordinates() != null && !e.getSubordinates().isEmpty()) {
                             for (EmploymentReportTo ert : (Set<EmploymentReportTo>) e.getSubordinates()) {
                                 ert.setReportTo(o);
                                 employmentReportToDao.updateEmploymentReportTo(ert);
+                                if (o.getSubordinates() != null) {
+                                    o.getSubordinates().add(ert);
+                                }
                             }
                         }
                         

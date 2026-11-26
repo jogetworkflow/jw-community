@@ -1,6 +1,7 @@
 package org.joget.directory.dao;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.joget.commons.spring.model.AbstractSpringDao;
@@ -80,14 +81,21 @@ public class OrganizationDaoImpl extends AbstractSpringDao implements Organizati
                 Set<Employment> employments = organization.getEmployments();
                 
                 if (employments != null) {
+                    // unassign each user once, a single call handles all the user's employments in the organization
+                    Set<String> userIds = new LinkedHashSet<String>();
                     for (Employment employment : employments) {
-                        getEmploymentDao().unassignUserFromOrganization(employment.getUserId(), id);
+                        userIds.add(employment.getUserId());
+                    }
+                    for (String userId : userIds) {
+                        getEmploymentDao().unassignUserFromOrganization(userId, id);
                     }
                     employments.clear();
                 }
                 
                 if (groups != null) {
-                    organization.getGroups().removeAll(groups);
+                    for (Group group : groups) {
+                        group.setOrganization(null);
+                    }
                 }
 
                 if (departments != null) {
