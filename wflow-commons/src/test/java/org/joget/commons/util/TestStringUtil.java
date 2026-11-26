@@ -1,5 +1,6 @@
 package org.joget.commons.util;
 
+import java.util.Locale;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.test.context.ContextConfiguration;
@@ -375,5 +376,34 @@ public class TestStringUtil {
     @Test
     public void testEscapeImg2Base64() throws Exception {
         //todo
+    }
+
+    @Test
+    public void testNumberFormat() throws Exception {
+        assertNumberFormatCases();
+    }
+
+    @Test
+    public void testNumberFormat_independentOfDefaultLocale() throws Exception {
+        // numberFormat() results must stay the same even on servers whose default locale uses a comma decimal separator
+        Locale original = Locale.getDefault();
+        try {
+            for (String language : new String[]{"fr", "de", "pt"}) {
+                Locale.setDefault(new Locale(language, language.equals("pt") ? "PT" : language.toUpperCase()));
+                assertNumberFormatCases();
+            }
+        } finally {
+            Locale.setDefault(original);
+        }
+    }
+
+    private void assertNumberFormatCases() throws Exception {
+        Assert.isTrue("5.000.000,00".equals(StringUtil.numberFormat("5000000", "EURO", "", "", true, "2")), "EURO style with thousand separator and decimals");
+        Assert.isTrue("500,000,000.00".equals(StringUtil.numberFormat("500000000", "", "", "", true, "2")), "US style with thousand separator and decimals");
+        Assert.isTrue("-1.234,50".equals(StringUtil.numberFormat("-1234,5", "EURO", "", "", true, "2")), "EURO style negative number");
+        Assert.isTrue("-1,234.50".equals(StringUtil.numberFormat("-1234.5", "", "", "", true, "2")), "US style negative number");
+        Assert.isTrue("1,234,567".equals(StringUtil.numberFormat("1234567", "", "", "", true, "0")), "thousand separator with zero decimals");
+        Assert.isTrue("$ 1,000.00 USD".equals(StringUtil.numberFormat("1000", "", "$", "USD", true, "2")), "prefix and postfix");
+        Assert.isTrue("1234567,89".equals(StringUtil.numberFormat("1234567,89", "EURO", "", "", false, "2")), "EURO style without thousand separator");
     }
 }
