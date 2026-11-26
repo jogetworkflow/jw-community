@@ -447,6 +447,8 @@ public class FormServiceImpl implements FormService {
         // handle multipart files
         Map<String, MultipartFile[]> fileMap = FileStore.getFileMap();
         if (fileMap != null && !fileMap.isEmpty()) {
+            HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+            boolean directSubmission = request != null && Boolean.TRUE.equals(request.getAttribute(FormService.DIRECT_SUBMISSION));
             Set<String> fieldIds = new HashSet<String>();
             for (String param : formData.getRequestParams().keySet()) {
                 fieldIds.add(param);
@@ -459,7 +461,7 @@ public class FormServiceImpl implements FormService {
             List<String> processedKeys = new ArrayList<String>();
 
             for (String paramName : fileMap.keySet()) {
-                if (fieldIds.contains(paramName)) {
+                if (directSubmission || fieldIds.contains(paramName)) {
                     try {
                         MultipartFile[] files = FileStore.getFiles(paramName);
                         List<String> paths = new ArrayList<String>();
