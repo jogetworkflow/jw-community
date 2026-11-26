@@ -61,7 +61,17 @@
             function startProcess(){
                 UI.confirm('<ui:msgEscJS key="client.app.run.process.label.start.confirm"/>', 
                     () => {
-                        document.getElementById('processForm').submit();
+                        var form = document.getElementById('processForm');
+                        // The form may be loaded dynamically after CSRFGuard's initial injection.
+                        var token = form.elements.namedItem(ConnectionManager.tokenName);
+                        if (!token) {
+                            token = document.createElement('input');
+                            token.type = 'hidden';
+                            token.name = ConnectionManager.tokenName;
+                            form.appendChild(token);
+                        }
+                        token.value = ConnectionManager.tokenValue;
+                        form.submit();
                     },
                     {
                         confirmButtonLabel : '<ui:msgEscJS key="client.app.run.process.label.start"/>',
