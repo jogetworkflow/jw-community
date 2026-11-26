@@ -1,5 +1,6 @@
 package org.joget.commons.util;
 
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
@@ -375,5 +376,34 @@ class TestStringUtil {
     @Test
     void testEscapeImg2Base64() throws Exception {
         //todo
+    }
+
+    @Test
+    void testNumberFormat() throws Exception {
+        assertNumberFormatCases();
+    }
+
+    @Test
+    void testNumberFormat_independentOfDefaultLocale() throws Exception {
+        // numberFormat() results must stay the same even on servers whose default locale uses a comma decimal separator
+        Locale original = Locale.getDefault();
+        try {
+            for (String language : new String[]{"fr", "de", "pt"}) {
+                Locale.setDefault(new Locale(language, language.equals("pt") ? "PT" : language.toUpperCase()));
+                assertNumberFormatCases();
+            }
+        } finally {
+            Locale.setDefault(original);
+        }
+    }
+
+    private void assertNumberFormatCases() throws Exception {
+        assertEquals("5.000.000,00", StringUtil.numberFormat("5000000", "EURO", "", "", true, "2"), "EURO style with thousand separator and decimals");
+        assertEquals("500,000,000.00", StringUtil.numberFormat("500000000", "", "", "", true, "2"), "US style with thousand separator and decimals");
+        assertEquals("-1.234,50", StringUtil.numberFormat("-1234,5", "EURO", "", "", true, "2"), "EURO style negative number");
+        assertEquals("-1,234.50", StringUtil.numberFormat("-1234.5", "", "", "", true, "2"), "US style negative number");
+        assertEquals("1,234,567", StringUtil.numberFormat("1234567", "", "", "", true, "0"), "thousand separator with zero decimals");
+        assertEquals("$ 1,000.00 USD", StringUtil.numberFormat("1000", "", "$", "USD", true, "2"), "prefix and postfix");
+        assertEquals("1234567,89", StringUtil.numberFormat("1234567,89", "EURO", "", "", false, "2"), "EURO style without thousand separator");
     }
 }

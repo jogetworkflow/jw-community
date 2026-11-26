@@ -8,6 +8,8 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.security.MessageDigest;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -1585,7 +1587,7 @@ public class StringUtil {
                 decimalFormat += "0";
             }
         }
-        DecimalFormat df = new DecimalFormat(decimalFormat);
+        DecimalFormat df = new DecimalFormat(decimalFormat, new DecimalFormatSymbols(Locale.US));
         String integerStr = df.format(Math.abs(number));
         
         int start = integerStr.length();
