@@ -68,7 +68,12 @@ AppBuilder = {
             return false;
         });
         $("#builder_canvas").off("click", ".addnew");
-        $("#builder_canvas").on("click", ".addnew", function(){
+        $("#builder_canvas").on("click", ".addnew", function(e){
+            //let the browser open the link in a new tab/window
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.which > 1) {
+                e.stopPropagation();
+                return;
+            }
             HelpGuide.hide();
             
             var type = $(this).data("builder-type");
@@ -90,6 +95,7 @@ AppBuilder = {
         });
         
         AppBuilder.view = getUrlParam('view');
+        AppBuilder.addNew = decodeURIComponent(getUrlParam('addNew'));
         
         CustomBuilder.cachedAjax({
             type: "POST",
@@ -478,7 +484,8 @@ AppBuilder = {
             if (builder.value === "app") {
                 continue;
             }
-            var builderDiv = $('<div class="builder-type builder-' + builder.value + '" data-builder-type="' + builder.value + '"><div class="builder-title"><span class="icon" style="color: ' + builder.color + '" ><i class="' + builder.icon + '"></i></span> ' + builder.label + ' <a class="addnew" data-builder-type="' + builder.value + '" title="' + get_cbuilder_msg("cbuilder.addnew") + '"><i class="las la-plus"></i></a></div><div class="ul-wrapper"><ul></ul></div></div>');
+            var addNewUrl = CustomBuilder.contextPath + '/web/console/app' + CustomBuilder.appPath + '/builders?addNew=' + encodeURIComponent(builder.value);
+            var builderDiv = $('<div class="builder-type builder-' + builder.value + '" data-builder-type="' + builder.value + '"><div class="builder-title"><span class="icon" style="color: ' + builder.color + '" ><i class="' + builder.icon + '"></i></span> ' + builder.label + ' <a class="addnew" data-builder-type="' + builder.value + '" href="' + addNewUrl + '" title="' + get_cbuilder_msg("cbuilder.addnew") + '"><i class="las la-plus"></i></a></div><div class="ul-wrapper"><ul></ul></div></div>');
             
             if (builder.elements && builder.elements.length > 0) {
                 for (var j in builder.elements) {
@@ -716,6 +723,49 @@ AppBuilder = {
         
         Nav.refresh();
         AppBuilder.resizeBuilders();
+        
+        if (AppBuilder.addNew !== undefined && AppBuilder.addNew !== "") {
+            var addNewType = AppBuilder.addNew;
+            AppBuilder.addNew = "";
+            
+            //remove the param from the URL so a refresh doesn't open the popup again
+            var cleanUrl = window.location.href.replace(/([?&])addNew=[^&#]*&?/, "$1").replace(/[?&](#|$)/, "$1");
+            history.replaceState(history.state, "", cleanUrl);
+            
+            var isPopupCssReady = function() {
+                var probe = $('<div class="boxy-wrapper" style="visibility:hidden"></div>').appendTo(document.body);
+                var ready = probe.css("position") === "absolute";
+                probe.remove();
+                return ready;
+            };
+            //if the popup had to open before its stylesheet, center it again once the stylesheet is applied
+            var recenterWhenReady = function() {
+                if (!isPopupCssReady()) {
+                    window.requestAnimationFrame(recenterWhenReady);
+                    return;
+                }
+                if (JPopup.dialogboxes["navCreateNewDialog"]) {
+                    UI.adjustPopUpDialog(JPopup.dialogboxes["navCreateNewDialog"]);
+                }
+            };
+            var openAddNew = function(tries) {
+                if (!isPopupCssReady() && tries < 600) {
+                    window.requestAnimationFrame(function(){
+                        openAddNew(tries + 1);
+                    });
+                    return;
+                }
+                $("#builder_canvas .addnew").filter(function(){
+                    return $(this).data("builder-type") === addNewType;
+                }).trigger("click");
+                if (!isPopupCssReady()) {
+                    recenterWhenReady();
+                }
+            };
+            window.requestAnimationFrame(function(){
+                openAddNew(0);
+            });
+        }
         
         $(window).off("resize.appbuilder");
         $(window).on("resize.appbuilder",  AppBuilder.resizeBuilders);
