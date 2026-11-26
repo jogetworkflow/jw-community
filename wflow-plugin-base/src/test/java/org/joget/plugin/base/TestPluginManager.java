@@ -694,4 +694,64 @@ public class TestPluginManager {
             return installCount.get();
         }
     }
+    // ---- isPluginClassResolvable (#2181) ----
+
+    public static abstract class AbstractResolvablePlugin extends SampleAuditTrailPlugin {
+    }
+
+    /** A PluginManager built without running its constructor, so it has no OSGi container. */
+    private PluginManager pluginManagerWithoutOsgi() {
+        PluginManager pm = new org.springframework.objenesis.ObjenesisStd().newInstance(PluginManager.class);
+        org.springframework.util.Assert.isNull(pm.getOsgiContainer(), "expected no OSGi container");
+        return pm;
+    }
+
+    @Test
+    public void testIsPluginClassResolvableClasspathPlugin() {
+        org.springframework.util.Assert.isTrue(pluginManager.isPluginClassResolvable(SampleAuditTrailPlugin.class.getName()), "classpath plugin with OSGi running");
+        org.springframework.util.Assert.isTrue(pluginManagerWithoutOsgi().isPluginClassResolvable(SampleAuditTrailPlugin.class.getName()), "classpath plugin with no OSGi container");
+    }
+
+    @Test
+    public void testIsPluginClassResolvableNullOsgiContainerNoNpe() {
+        PluginManager pm = pluginManagerWithoutOsgi();
+        org.springframework.util.Assert.isTrue(!pm.isPluginClassResolvable("org.joget.qa.DoesNotExistPlugin"), "unknown class");
+    }
+
+    @Test
+    public void testGetPluginNullOsgiContainerNoNpe() {
+        PluginManager pm = pluginManagerWithoutOsgi();
+        org.springframework.util.Assert.isNull(pm.getPlugin("org.joget.qa.DoesNotExistPlugin2181"), "getPlugin with no OSGi container must not throw");
+        org.springframework.util.Assert.notNull(pm.getPlugin(SampleAuditTrailPlugin.class.getName()), "getPlugin falls back to the classpath");
+    }
+
+    @Test
+    public void testIsPluginClassResolvableRejectsAbstract() {
+        org.springframework.util.Assert.isTrue(!pluginManagerWithoutOsgi().isPluginClassResolvable(AbstractResolvablePlugin.class.getName()), "abstract class");
+    }
+
+    @Test
+    public void testIsPluginClassResolvableRejectsNonPlugin() {
+        org.springframework.util.Assert.isTrue(!pluginManagerWithoutOsgi().isPluginClassResolvable("java.lang.String"), "java.lang.String");
+    }
+
+    @Test
+    public void testIsPluginClassResolvableRejectsBlankNullAndBlacklisted() {
+        PluginManager pm = pluginManagerWithoutOsgi();
+        org.springframework.util.Assert.isTrue(!pm.isPluginClassResolvable(null), "null");
+        org.springframework.util.Assert.isTrue(!pm.isPluginClassResolvable("null"), "\"null\"");
+        org.springframework.util.Assert.isTrue(!pm.isPluginClassResolvable("NULL"), "\"NULL\"");
+        org.springframework.util.Assert.isTrue(!pm.isPluginClassResolvable("  "), "blank");
+        pm.setBlackList(new java.util.HashSet<String>(java.util.Collections.singleton(SampleAuditTrailPlugin.class.getName())));
+        org.springframework.util.Assert.isTrue(!pm.isPluginClassResolvable(SampleAuditTrailPlugin.class.getName()), "blacklisted");
+    }
+
+
+    /** Reviewer item 1: getPluginClass (behind getPluginResourceURL / getPluginMessageBundle) must not NPE with no OSGi container. */
+    @Test
+    public void testGetPluginResourceUrlNullOsgiContainerNoNpe() {
+        PluginManager pm = pluginManagerWithoutOsgi();
+        org.springframework.util.Assert.isNull(pm.getPluginResourceURL("org.joget.qa.DoesNotExistPlugin2181b", "/x.json"), "unknown plugin resource");
+    }
+
 }

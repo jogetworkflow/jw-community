@@ -2286,9 +2286,9 @@ public class AppUtil implements ApplicationContextAware {
         found.remove("org.joget.apps.userview.model.UserviewPermission");
 
         for (String p : found) {
-            if (p.contains(".") && 
+            if (p.contains(".") &&
                     ((isOsgi && osgiplugins.contains(p)) || //exist but it is osgi
-                    (isMissing && !plugins.contains(p)))) { //not exist
+                    (isMissing && !plugins.contains(p) && !pluginManager.isPluginClassResolvable(p)))) { //not exist
                 // Skip the Theme Builder check as the Theme Builder uses a combination of classname and themeID.
                 if(!p.startsWith("org.joget.plugin.enterprise.BuilderTheme")){
                     foundPlugins.add(p);
