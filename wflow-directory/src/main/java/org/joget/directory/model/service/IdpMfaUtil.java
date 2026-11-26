@@ -12,6 +12,34 @@ import org.springframework.util.ClassUtils;
 public class IdpMfaUtil {
 
     /**
+     * Request attribute that marks a login which gives the user a session but is not the login form, such as a
+     * password change or a confirmed session. Only server code can set it, so a client cannot fake it.
+     */
+    public static final String REQUEST_ATTRIBUTE_SESSION_LOGIN = IdpMfaUtil.class.getName() + ".SESSION_LOGIN";
+
+    /**
+     * Marks the request as a login that gives the user a session, so the forced MFA setup applies to it too.
+     * Call it before authenticating, and only for a user who is not logged in yet.
+     *
+     * @param request the current request; ignored if null
+     */
+    public static void markSessionLogin(HttpServletRequest request) {
+        if (request != null) {
+            request.setAttribute(REQUEST_ATTRIBUTE_SESSION_LOGIN, Boolean.TRUE);
+        }
+    }
+
+    /**
+     * Checks if the request was marked with {@link #markSessionLogin(HttpServletRequest)}.
+     *
+     * @param request the current request; may be null
+     * @return true if the request was marked
+     */
+    public static boolean isSessionLogin(HttpServletRequest request) {
+        return request != null && Boolean.TRUE.equals(request.getAttribute(REQUEST_ATTRIBUTE_SESSION_LOGIN));
+    }
+
+    /**
      * Gets the callback URL of the IdP plugin. The callback URL has a fixed syntax and this method should be used to
      * obtain it.
      *

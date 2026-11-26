@@ -145,6 +145,7 @@
         <security:intercept-url pattern="/web/idp/*/managedService" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/mfa" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/mfa/*" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
+        <security:intercept-url pattern="/web/mfa/setup/*" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_ANONYMOUS', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/mfa/link/*" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/mfa/unlink/*" access="hasAnyRole('ROLE_ADMIN', 'ROLE_APP_DESIGNER', 'ROLE_USER', 'ROLE_SYSTEM_MANAGER', 'ROLE_APP_CREATOR')" />
         <security:intercept-url pattern="/web/mfa/admin/**" access="hasAnyRole('ROLE_ADMIN', 'ROLE_SYSTEM_MANAGER')" />

@@ -16,6 +16,7 @@ import org.joget.plugin.property.model.PropertyEditable;
 import org.joget.plugin.property.service.PropertyUtil;
 import org.joget.workflow.model.service.WorkflowUserManager;
 import org.joget.workflow.util.WorkflowUtil;
+import org.json.JSONObject;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
 
@@ -187,7 +188,8 @@ public abstract class MfaAuthenticator extends ExtDefaultPlugin implements Prope
             }
         }
 
-        return "<script>parent.window.location = '"+getRedirectUrl()+"';</script>";
+        // the address comes from the saved request or the referer, so quote it as a JavaScript string
+        return "<script>parent.window.location = " + JSONObject.quote(getRedirectUrl()) + ";</script>";
     }
     
     protected String getRedirectUrl() {
