@@ -3562,7 +3562,12 @@ window._CustomBuilder = {
             });
 
             $("#builder-menu ul").off("click", ".addnew a");
-            $("#builder-menu ul").on("click", ".addnew a", function(){
+            $("#builder-menu ul").on("click", ".addnew a", function(e){
+                //let the browser open the link in a new tab/window, without the quick nav handler cancelling it
+                if (e.ctrlKey || e.metaKey || e.shiftKey || e.which > 1) {
+                    e.stopPropagation();
+                    return;
+                }
                 var type = $(this).data("type");
                 if (type === "process") {
                     if ($(this).closest("ul").find("li.item").length > 0) {
@@ -3618,7 +3623,7 @@ window._CustomBuilder = {
         for (var i in data) {
             var builder = data[i];
             var li = $('<li class="builder-icon menu-'+builder.value+'"><span tooltip-position="right" title="'+builder.label+'" style="background: '+builder.color+';color: '+builder.color+'"><i class="'+builder.icon+'"></i></span><ul></ul></li>');
-            $(li).find("ul").append('<li class="header"><span class="header-label">'+builder.label+'</span> <span class="addnew"><a data-type="'+builder.value+'"><i class="las la-plus"></i> '+get_cbuilder_msg("cbuilder.addnew")+'</a></span></li>');
+            $(li).find("ul").append('<li class="header"><span class="header-label">'+builder.label+'</span> <span class="addnew"><a data-type="'+builder.value+'" href="'+CustomBuilder.contextPath+'/web/console/app'+CustomBuilder.appPath+'/builders?addNew='+encodeURIComponent(builder.value)+'"><i class="las la-plus"></i> '+get_cbuilder_msg("cbuilder.addnew")+'</a></span></li>');
             CustomBuilder.builderTypes.push(builder.value);
             if (builder.elements) {
                 for (var j in builder.elements) {
