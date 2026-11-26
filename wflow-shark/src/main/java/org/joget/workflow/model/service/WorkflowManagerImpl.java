@@ -9,6 +9,10 @@ import com.lutris.dods.builder.generator.query.NonUniqueQueryException;
 import com.lutris.dods.builder.generator.query.QueryException;
 import java.text.SimpleDateFormat;
 import java.lang.reflect.Field;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.*;
 
 import javax.naming.InitialContext;
@@ -5316,6 +5320,8 @@ public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializ
         SharkConnection sc = null;
 
         try {
+            removeDuplicateAssignments(activityId);
+
             sc = connect(username);
             WMSessionHandle sessionHandle = sc.getSessionHandle();
             WfResource res = sc.getResource(username);
@@ -5369,6 +5375,117 @@ public class WorkflowManagerImpl implements SharkWorkflowManager, SmartInitializ
         }
     }
     
+    /**
+     * The engine expects one assignment per activity and assignee, but SHKAssignmentsTable only
+     * enforces uniqueness on (Activity, TheResource). Duplicates for the same activity and
+     * ResourceId make every engine lookup of that assignment fail with NonUniqueQueryException.
+     * Keep the row whose TheResource is the resource of that ResourceId (else the oldest row),
+     * remove the rest and point the kept row to the right resource.
+     * Every change is audited, even if the cleanup fails partway.
+     * @param activityId
+     */
+    protected void removeDuplicateAssignments(String activityId) {
+        List<String> changes = new ArrayList<String>();
+        DataSource ds = (DataSource) WorkflowUtil.getApplicationContext().getBean("setupDataSource");
+        try (Connection con = ds.getConnection()) {
+            removeDuplicateAssignments(con, activityId, changes);
+        } catch (Exception e) {
+            LogUtil.error(getClass().getName(), e, "Failed to remove duplicate assignments of activity " + activityId);
+        } finally {
+            if (!changes.isEmpty()) {
+                WorkflowUtil.addAuditTrail(this.getClass().getName(), "removeDuplicateAssignments", activityId + ": " + String.join("; ", changes), new Class[]{String.class}, new Object[]{activityId}, null);
+            }
+        }
+    }
+
+    /**
+     * Remove the duplicate assignments of an activity, see {@link #removeDuplicateAssignments(String)}.
+     * Whether two ResourceId are the same user is decided by the database (its collation), the same
+     * as in the engine's lookup of an assignment, so variants that differ only in case, trailing space
+     * or accents are cleaned only where the engine would also treat them as one user.
+     * @param con
+     * @param activityId
+     * @param changes receives a description of each removed or corrected assignment as it is made
+     * @throws SQLException
+     */
+    static void removeDuplicateAssignments(Connection con, String activityId, List<String> changes) throws SQLException {
+        List<String> resourceIds = new ArrayList<String>();
+        try (PreparedStatement ps = con.prepareStatement("SELECT ResourceId FROM SHKAssignmentsTable WHERE ActivityId = ? GROUP BY ResourceId HAVING COUNT(*) > 1")) {
+            ps.setString(1, activityId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    resourceIds.add(rs.getString(1));
+                }
+            }
+        }
+        for (String resourceId : resourceIds) {
+            // rows of {oid, Activity, TheResource, oid of the resource of ResourceId (0 if none)}
+            List<long[]> rows = new ArrayList<long[]>();
+            try (PreparedStatement ps = con.prepareStatement("SELECT a.oid, a.Activity, a.TheResource, r.oid FROM SHKAssignmentsTable a LEFT JOIN SHKResourcesTable r ON r.Username = a.ResourceId WHERE a.ActivityId = ? AND a.ResourceId = ? ORDER BY a.oid")) {
+                ps.setString(1, activityId);
+                ps.setString(2, resourceId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        rows.add(new long[]{rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)});
+                    }
+                }
+            }
+            if (rows.size() < 2) {
+                continue;
+            }
+            long[] keep = rows.get(0);
+            for (long[] row : rows) {
+                if (row[3] != 0 && row[2] == row[3]) {
+                    keep = row;
+                    break;
+                }
+            }
+            for (long[] row : rows) {
+                if (row != keep) {
+                    int deleted;
+                    try (PreparedStatement ps = con.prepareStatement("DELETE FROM SHKAssignmentsTable WHERE oid = ?")) {
+                        ps.setLong(1, row[0]);
+                        deleted = ps.executeUpdate();
+                    }
+                    // nothing to record if a concurrent request already removed it
+                    if (deleted > 0) {
+                        String change = "Removed duplicate assignment " + row[0] + " of " + resourceId;
+                        changes.add(change);
+                        LogUtil.warn(WorkflowManagerImpl.class.getName(), change + " for activity " + activityId);
+                    }
+                }
+            }
+            if (keep[3] != 0 && keep[2] != keep[3]) {
+                // (Activity, TheResource) is unique, do not correct if another assignment of the activity already uses that resource
+                boolean used = false;
+                try (PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM SHKAssignmentsTable WHERE Activity = ? AND TheResource = ?")) {
+                    ps.setLong(1, keep[1]);
+                    ps.setLong(2, keep[3]);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        used = rs.next() && rs.getLong(1) > 0;
+                    }
+                }
+                if (used) {
+                    LogUtil.warn(WorkflowManagerImpl.class.getName(), "Resource of assignment " + keep[0] + " of " + resourceId + " for activity " + activityId + " not corrected, the resource is used by another assignment");
+                } else {
+                    int corrected;
+                    try (PreparedStatement ps = con.prepareStatement("UPDATE SHKAssignmentsTable SET TheResource = ? WHERE oid = ? AND TheResource <> ?")) {
+                        ps.setLong(1, keep[3]);
+                        ps.setLong(2, keep[0]);
+                        ps.setLong(3, keep[3]);
+                        corrected = ps.executeUpdate();
+                    }
+                    // nothing to record if a concurrent request already corrected it
+                    if (corrected > 0) {
+                        String change = "Corrected resource of assignment " + keep[0] + " of " + resourceId;
+                        changes.add(change);
+                        LogUtil.warn(WorkflowManagerImpl.class.getName(), change + " for activity " + activityId);
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Set workflow variable value based on activity instance ID. This only works when the current user is assigned to the activity.
      * @param activityId
