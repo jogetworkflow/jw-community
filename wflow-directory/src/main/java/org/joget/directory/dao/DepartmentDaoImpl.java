@@ -58,8 +58,11 @@ public class DepartmentDaoImpl extends AbstractSpringDao implements DepartmentDa
                 Set<Employment> employments = department.getEmployments();
 
                 if (childs != null) {
-                    for (Department child : childs) {
-                        delete("Department", child);
+                    // detach the sub-departments first, then delete each with its own HOD, employees and sub-departments
+                    List<Department> children = new ArrayList<Department>(childs);
+                    childs.clear();
+                    for (Department child : children) {
+                        deleteDepartment(child.getId());
                     }
                 }
 
