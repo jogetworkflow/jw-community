@@ -30,6 +30,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.io.*;
+import java.lang.reflect.Modifier;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
@@ -1098,7 +1099,7 @@ public class PluginManager implements ApplicationContextAware {
         if (allClasspathPlugins == null) {
             scanAllClasspathPlugins();
         }
-        
+
         // Filter the pre-built allClasspathPlugins master cache by type.
         Map<String, Plugin> pluginMap = new HashMap<String, Plugin>();
         for (Plugin plugin : allClasspathPlugins.values()) {
@@ -1849,42 +1850,101 @@ public class PluginManager implements ApplicationContextAware {
      */
     private Class getPluginClass(String name) {
         if ((blackList != null && blackList.contains(name)) ||
-                !(name != null && name.trim().length() > 0 
+                !(name != null && name.trim().length() > 0
                 && !"null".equalsIgnoreCase(name))) {
             return null;
         }
-        
-        //get OSGI first
-        if (!getCache().getNoOsgiPluginClassCache().contains(name)) {
-            try {
-                Class clazz = getCache().getOsgiPluginClassCache().get(name);
-                if (clazz == null) {
-                    BundleContext context = getOsgiContainer().getBundleContext();
 
-                    ServiceReference sr = context.getServiceReference(name);
-                    if (sr != null) {
-                        clazz = sr.getBundle().loadClass(name);
-                        getCache().getOsgiPluginClassCache().put(name, clazz);
-                        context.ungetService(sr);
-                    }
-                }
-                
-                if (clazz != null) {
-                    return clazz;
-                }
-            } catch (ClassNotFoundException ex) {
-                LogUtil.warn(PluginManager.class.getName(), "Plugin " + name + " could not be retrieved. Error : " + ex.getMessage());
-            }    
+        //get OSGI first
+        try {
+            Class clazz = resolveOsgiPluginClass(name);
+            if (clazz != null) {
+                return clazz;
+            }
+        } catch (ClassNotFoundException ex) {
+            LogUtil.warn(PluginManager.class.getName(), "Plugin " + name + " could not be retrieved. Error : " + ex.getMessage());
         }
-        
+
         //try get classpath plugin
         Plugin plugin = loadClassPathPlugin(name);
         return (plugin != null) ? plugin.getClass() : null;
     }
-    
+
+    /**
+     * Resolves a plugin class from the OSGI container without instantiating it, guarding against
+     * the failed to start container or has since been shut down.
+     *
+     * @param name Class name of the plugin to resolve
+     * @return the resolved Class, or null if it isn't currently registered in a running OSGI container
+     */
+    private Class resolveOsgiPluginClass(String name) throws ClassNotFoundException {
+        if (getCache().getNoOsgiPluginClassCache().contains(name)) {
+            return null;
+        }
+
+        Class clazz = getCache().getOsgiPluginClassCache().get(name);
+        if (clazz != null) {
+            return clazz;
+        }
+
+        Felix osgiContainer = getOsgiContainer();
+        if (osgiContainer == null) {
+            return null;
+        }
+        BundleContext context = osgiContainer.getBundleContext();
+        if (context == null) {
+            return null;
+        }
+
+        ServiceReference sr = context.getServiceReference(name);
+        if (sr != null) {
+            clazz = sr.getBundle().loadClass(name);
+            getCache().getOsgiPluginClassCache().put(name, clazz);
+            context.ungetService(sr);
+        }
+        return clazz;
+    }
+
+    /**
+     * Checks whether a plugin class can be resolved, either through the OSGI container or the
+     * classpath, without instantiating it.
+     * Cheaper to use purely as an existence check (e.g. to validate app definitions in bulk).
+     *
+     * @param name Class name of the plugin to check
+     * @return true if the class can be resolved, false otherwise
+     */
+    public boolean isPluginClassResolvable(String name) {
+        if ((blackList != null && blackList.contains(name)) ||
+                !(name != null && name.trim().length() > 0
+                && !"null".equalsIgnoreCase(name))) {
+            return false;
+        }
+
+        //check OSGI first
+        try {
+            if (resolveOsgiPluginClass(name) != null) {
+                return true;
+            }
+        } catch (ClassNotFoundException ex) {
+            LogUtil.warn(PluginManager.class.getName(), "Plugin " + name + " could not be retrieved. Error : " + ex.getMessage());
+        }
+
+        //try get classpath plugin without instantiating the class
+        try {
+            Class clazz = Class.forName(name, false, PluginManager.class.getClassLoader());
+            if (!Plugin.class.isAssignableFrom(clazz) || Modifier.isAbstract(clazz.getModifiers())) {
+                return false;
+            }
+            clazz.getDeclaredConstructor(); // no accessible no-arg constructor
+            return true;
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
     /**
      * Returns a plugin by type and name, from either the OSGI container and the classpath.
-     * 
+     *
      * @param pluginType
      * @param name name of the required plugin
      * @return
@@ -1892,7 +1952,7 @@ public class PluginManager implements ApplicationContextAware {
     public Plugin getPluginByTypeAndName(Class pluginType, String name) {
         if (pluginType != null && name != null && !name.isEmpty()) {
             Map<String, Plugin> pluginMap = getPluginsByClass(pluginType);
-            
+
             Plugin plugin = pluginMap.get(name);
             if (plugin != null) {
                 return getPlugin(ClassUtils.getUserClass(plugin).getName());
@@ -1910,20 +1970,7 @@ public class PluginManager implements ApplicationContextAware {
         Plugin plugin = null;
         if (!getCache().getNoOsgiPluginClassCache().contains(name)) {
             try {
-                Class clazz = getCache().getOsgiPluginClassCache().get(name);
-                if (clazz == null) {
-                    Felix osgiContainer = getOsgiContainer();
-                    if (osgiContainer != null) {
-                        BundleContext context = osgiContainer.getBundleContext();
-
-                        ServiceReference sr = context.getServiceReference(name);
-                        if (sr != null) {
-                            clazz = sr.getBundle().loadClass(name);
-                            getCache().getOsgiPluginClassCache().put(name, clazz);
-                            context.ungetService(sr);
-                        }
-                    }
-                }
+                Class clazz = resolveOsgiPluginClass(name);
 
                 if (clazz != null) {
                     Object obj = clazz.newInstance();
