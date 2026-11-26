@@ -12,12 +12,15 @@ import javax.sql.DataSource;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.ResourceBundleUtil;
+import org.joget.commons.util.StringUtil;
 import org.joget.directory.model.User;
 import org.joget.directory.model.service.DirectoryUtil;
 import org.joget.governance.model.GovHealthCheckAbstract;
 import org.joget.governance.model.GovHealthCheckResult;
 
 public class ProcessDataIntegrityCheck extends GovHealthCheckAbstract {
+
+    private static final int MAX_DETAILS = 20;
 
     @Override
     public String getName() {
@@ -69,6 +72,7 @@ public class ProcessDataIntegrityCheck extends GovHealthCheckAbstract {
 
         checkOid(result, ds);
         checkUsers(result, ds);
+        checkAssignments(result, ds);
         
         return result;
     }
@@ -133,6 +137,34 @@ public class ProcessDataIntegrityCheck extends GovHealthCheckAbstract {
             }
         } catch (Exception e) {
             LogUtil.error(getClassName(), e, "");
+        }
+    }
+    
+    private void checkAssignments(GovHealthCheckResult result, DataSource ds) {
+        try (Connection con = ds.getConnection()) {
+            // more than one assignment of the same user to an activity breaks the engine lookup of that assignment
+            addAssignmentDetails(result, con, "select ActivityId, ResourceId from SHKAssignmentsTable group by ActivityId, ResourceId having count(*) > 1", "processDataCheck.assignmentDuplicate");
+            
+            // assignment pointing to the resource of another user
+            addAssignmentDetails(result, con, "select distinct a.ActivityId, a.ResourceId from SHKAssignmentsTable a join SHKResourcesTable r on r.oid = a.TheResource where r.Username <> a.ResourceId", "processDataCheck.assignmentResource");
+        } catch (Exception e) {
+            LogUtil.error(getClassName(), e, "");
+        }
+    }
+    
+    private void addAssignmentDetails(GovHealthCheckResult result, Connection con, String sql, String messageKey) throws Exception {
+        try (PreparedStatement pstmt = con.prepareStatement(sql); ResultSet rs = pstmt.executeQuery()) {
+            int count = 0;
+            while (rs.next()) {
+                if (count < MAX_DETAILS) {
+                    result.setStatus(GovHealthCheckResult.Status.FAIL);
+                    result.addDetail(ResourceBundleUtil.getMessage(messageKey, new String[]{StringUtil.escapeString(rs.getString(2), StringUtil.TYPE_HTML, null), StringUtil.escapeString(rs.getString(1), StringUtil.TYPE_HTML, null)}));
+                }
+                count++;
+            }
+            if (count > MAX_DETAILS) {
+                result.addDetail(ResourceBundleUtil.getMessage("processDataCheck.assignmentMore", new String[]{Integer.toString(count - MAX_DETAILS)}));
+            }
         }
     }
     
