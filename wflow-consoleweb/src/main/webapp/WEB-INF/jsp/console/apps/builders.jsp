@@ -75,6 +75,7 @@
                 "exportApp" : "AppBuilder.exportApp",
                 "overviewViewBeforeClosed" : "AppBuilder.overviewViewBeforeClosed",
                 "overviewMapViewInit" : "AppBuilder.overviewMapViewInit",
+                "propertiesViewInit" : "AppBuilder.propertiesViewInit",
                 "marketplaceReloadPalette" : "AppBuilder.marketplaceReloadPalette"
             }
         },

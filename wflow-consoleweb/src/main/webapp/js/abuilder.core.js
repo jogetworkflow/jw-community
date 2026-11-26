@@ -1180,10 +1180,26 @@ AppBuilder = {
         var builderProperties = CustomBuilder.getBuilderProperties();
         builderProperties = $.extend(builderProperties, properties);
         CustomBuilder.update();
+    },
 
-        //Bind save event to button
-        $(container).find(".page-button-save").off("click").on("click", function(){
-            CustomBuilder.save();
+    /*
+     * Show the properties view and bind its save button to save the app
+     */
+    propertiesViewInit: function(view) {
+        CustomBuilder.propertiesViewInit(view);
+
+        //bound after the property editor is rendered on view show
+        $(view).on("builder-view-show", function(){
+            //apply the latest field values before saving, every click
+            $(view).find(".page-button-save").off("click").on("click", function(){
+                var editor = $(view).data("editor");
+                editor.validation(function(data) {
+                    editor.saveCallback(data);
+                    CustomBuilder.save();
+                }, function(errors) {
+                    editor.saveFailureCallback(errors);
+                });
+            });
         });
     },
     
