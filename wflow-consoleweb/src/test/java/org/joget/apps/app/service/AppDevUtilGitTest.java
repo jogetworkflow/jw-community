@@ -2,12 +2,15 @@ package org.joget.apps.app.service;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.URIish;
 import org.joget.apps.app.dao.GitCommitHelper;
@@ -1187,6 +1190,78 @@ public class AppDevUtilGitTest {
     }
 
     // ---- Helper ----
+
+    // ---- installGitWindowCacheConfig ----
+
+    @Test
+    public void testClosedRepoPacksReleasedFromWindowCache() throws Exception {
+        // Each repo's pack lands in a pseudo-random WindowCache slot. With JGit's default config ~4% of
+        // slots are never purged on close, so 150 repos would leave at least one pack open ~99.8% of the time.
+        File baseDir = createTempDir("git-window-cache");
+        try {
+            List<File> repoDirs = new ArrayList<>();
+            for (int i = 0; i < 150; i++) {
+                File repoDir = new File(baseDir, "repo" + i);
+                repoDirs.add(repoDir);
+                Git repoGit = AppDevUtil.gitInit(repoDir);
+                try {
+                    FileUtils.writeStringToFile(new File(repoDir, "form.json"), "{\"id\":\"form" + i + "\"}", "UTF-8");
+                    repoGit.add().addFilepattern("form.json").call();
+                    RevCommit commit = repoGit.commit().setAuthor("test", "test@test.com").setMessage("commit " + i).call();
+                    repoGit.gc().call();
+                    // read from the pack so it is loaded into the WindowCache
+                    ObjectId treeId = commit.getTree().getId();
+                    repoGit.getRepository().open(treeId).getBytes();
+                } finally {
+                    repoGit.close();
+                }
+            }
+
+            List<String> openPacks = findCachedPacks(baseDir);
+            assertTrue("Pack files still held open after close: " + openPacks, openPacks.isEmpty());
+
+            for (File repoDir : repoDirs) {
+                FileUtils.deleteDirectory(repoDir);
+                assertFalse(repoDir.exists());
+            }
+        } finally {
+            FileUtils.deleteQuietly(baseDir);
+        }
+    }
+
+    /**
+     * Lists pack files under baseDir that still have windows in JGit's global WindowCache,
+     * i.e. that still hold an open file handle.
+     */
+    private List<String> findCachedPacks(File baseDir) throws Exception {
+        Class<?> windowCacheClass = Class.forName("org.eclipse.jgit.internal.storage.file.WindowCache");
+        Field cacheField = windowCacheClass.getDeclaredField("cache");
+        cacheField.setAccessible(true);
+        Field tableField = windowCacheClass.getDeclaredField("table");
+        tableField.setAccessible(true);
+        java.util.concurrent.atomic.AtomicReferenceArray<?> table = (java.util.concurrent.atomic.AtomicReferenceArray<?>) tableField.get(cacheField.get(null));
+
+        List<String> packs = new ArrayList<>();
+        String basePath = baseDir.getAbsolutePath();
+        for (int i = 0; i < table.length(); i++) {
+            for (Object entry = table.get(i); entry != null; ) {
+                Field refField = entry.getClass().getDeclaredField("ref");
+                refField.setAccessible(true);
+                Object ref = refField.get(entry);
+                java.lang.reflect.Method getPack = ref.getClass().getMethod("getPack");
+                getPack.setAccessible(true);
+                Object pack = getPack.invoke(ref);
+                File packFile = (File) pack.getClass().getMethod("getPackFile").invoke(pack);
+                if (packFile.getAbsolutePath().startsWith(basePath)) {
+                    packs.add(packFile.getAbsolutePath() + " (slot " + i + ")");
+                }
+                Field nextField = entry.getClass().getDeclaredField("next");
+                nextField.setAccessible(true);
+                entry = nextField.get(entry);
+            }
+        }
+        return packs;
+    }
 
     private File createTempDir(String prefix) throws IOException {
         File dir = File.createTempFile(prefix, "");
