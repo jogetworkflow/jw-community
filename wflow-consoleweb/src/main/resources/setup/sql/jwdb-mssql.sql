@@ -2075,6 +2075,8 @@ PRIMARY KEY CLUSTERED
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON [PRIMARY]
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
 ;
+CREATE NONCLUSTERED INDEX [idx_wf_audit_trail_timestamp] ON [wf_audit_trail] ([timestamp] ASC) ON [PRIMARY]
+;
 /****** Object:  Table [wf_process_link]    Script Date: 05/29/2019 10:16:22 ******/
 SET ANSI_NULLS ON
 ;

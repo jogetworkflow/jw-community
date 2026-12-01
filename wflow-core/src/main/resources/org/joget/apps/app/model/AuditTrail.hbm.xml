@@ -11,6 +11,13 @@
         <property name="clazz" type="string"/>
         <property name="method" type="string"/>
         <property name="message" type="text"/>
-        <property name="timestamp" type="timestamp"/>
+        <!--
+          Indexed because the Audit Trail listing orders by timestamp and filters on a timestamp
+          range, and wf_audit_trail is never purged. Without it every page view read and sorted
+          the whole table (45 s on a 1.46M-row table, #2488).
+          Declared here rather than only in the install scripts so hbm2ddl (auto=update) on
+          reportSessionFactory creates it on upgrade as well as on fresh install, on every dialect.
+        -->
+        <property name="timestamp" type="timestamp" index="idx_wf_audit_trail_timestamp"/>
     </class>
 </hibernate-mapping>

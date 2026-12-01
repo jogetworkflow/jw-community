@@ -1731,6 +1731,8 @@ CREATE TABLE wf_audit_trail (
     appversion character varying(510) DEFAULT NULL::character varying
 );
 
+CREATE INDEX idx_wf_audit_trail_timestamp ON wf_audit_trail USING btree ("timestamp");
+
 
 --
 -- TOC entry 321 (class 1259 OID 18097)
