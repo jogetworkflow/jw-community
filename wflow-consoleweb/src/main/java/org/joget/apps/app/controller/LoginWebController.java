@@ -54,6 +54,13 @@ public class LoginWebController {
         if (isBackendLicense()) {
             return "login";
         }
+
+        if (request.getParameter("login_error") != null && request.getParameter("embed") == null) {
+            String referer = request.getHeader("referer");
+            if (referer != null && referer.contains("/web/login") && referer.matches("(?i).*[?&]embed=true(&.*)?$")) {
+                return "redirect:/web/login?login_error=1&embed=true";
+            }
+        }
         
         SavedRequest savedRequest = new HttpSessionRequestCache().getRequest(request, response);
         String savedUrl = "";
@@ -116,7 +123,9 @@ public class LoginWebController {
                 savedUrl = savedUrl.replace("/web/embed/ulogin/", "");
                 embed = true;
             }
-            
+            if (Boolean.parseBoolean(request.getParameter("embed"))) {
+                embed = true;
+            }
             String[] urlKey = savedUrl.split("/");
             String appId = urlKey[0];
             String userviewId = urlKey[1];
@@ -177,15 +186,17 @@ public class LoginWebController {
         if (!savedUrl.contains("/web/console")) {
             UserviewDefinition userviewDef = userviewService.getDefaultUserview();
             if (userviewDef != null) {
+                boolean embed = Boolean.parseBoolean(request.getParameter("embed"));
                 AppDefinition appDef = userviewDef.getAppDefinition();
                 AppUtil.setCurrentAppDefinition(appDef);
                 map.addAttribute("appId", appDef.getId());
                 map.addAttribute("appDefinition", appDef);
                 map.addAttribute("appVersion", appDef.getVersion());
+                map.addAttribute("embed", embed);
                 UserviewDefinition userview = userviewDefinitionDao.loadById(userviewDef.getId(), appDef);
                 if (userview != null) {
                     String json = userview.getJson();
-                    Userview userviewObject = userviewService.createUserview(json, null, false, request.getContextPath(), request.getParameterMap(), null, false);
+                    Userview userviewObject = userviewService.createUserview(json, null, false, request.getContextPath(), request.getParameterMap(), null, embed);
                     UserviewThemeProcesser processer = new UserviewThemeProcesser(userviewObject, request);
                     map.addAttribute("userview", userviewObject);
                     map.addAttribute("processer", processer);
