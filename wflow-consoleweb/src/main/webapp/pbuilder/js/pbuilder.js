@@ -1947,6 +1947,11 @@ ProcessBuilder = {
              }
         });
 
+        // Clear lane links left over from the previously opened process
+        ProcessBuilder.lf.on('graph:rendered', () => {
+            ProcessBuilder.clearStaleGroupEntries();
+        });
+
         // Handle adding a new node from the drag-and-drop menu
         ProcessBuilder.lf.on('node:dnd-add', ({ data }) => {
             ProcessBuilder.renderLFNode(data);
@@ -8984,6 +8989,31 @@ ProcessBuilder = {
             CustomBuilder.loadJson(ProcessBuilder.currentProcessData, false);
         }
         ProcessBuilder.selectElementById(copiedObj.id);
+    },
+
+    /**
+     * Removes lane links left over from a previously opened process.
+     * Without this, pasting a block from another process, or renaming a node to an ID
+     * used in another process, fails and leaves the design invalid.
+     */
+    clearStaleGroupEntries: function () {
+        const lf = ProcessBuilder.lf;
+        const extensions = lf && lf.extension;
+        if (!extensions) {
+            return;
+        }
+        const exists = id => !!lf.getNodeModelById(id);
+        ['group', 'dynamicGroup'].forEach(name => {
+            const map = extensions[name] && extensions[name].nodeGroupMap;
+            if (!(map instanceof Map)) {
+                return;
+            }
+            Array.from(map.entries()).forEach(([nodeId, groupId]) => {
+                if (!exists(nodeId) || !exists(groupId)) {
+                    map.delete(nodeId);
+                }
+            });
+        });
     },
 
     /*
