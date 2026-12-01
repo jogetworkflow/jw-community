@@ -2,12 +2,9 @@ package org.joget.apps.userview.model;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.joget.apps.app.service.AppPluginUtil;
 import org.joget.apps.userview.service.UserviewCache;
-import org.joget.apps.userview.service.UserviewUtil;
 import org.joget.apps.util.DefaultPropertyValuesCache;
 import org.joget.commons.util.StringUtil;
 import org.joget.commons.util.UuidGenerator;
@@ -69,50 +66,16 @@ public abstract class PageComponent extends ExtElement {
         if ("true".equals(userview.getParamString("isBuilder"))) {
             return false;
         }
-        if (userview.getSatisfiedPermissionKeys().isEmpty()) {
-            // a hidden parent component also hides this component when it is rendered on its own as an ajax component
-            for (PageComponent c = this; c != null; c = c.getParent()) {
-                if (c.getPropertyString("hidden").equalsIgnoreCase("true")) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        Set<String> reachableKeys = getReachablePermissionKeys();
-        if (reachableKeys.isEmpty()) {
-            // no satisfied rule reaches this component, e.g. every rule hides one of its parent components
-            return true;
-        }
-        if (getProperties().containsKey("permission_rules")) {
+        if (Permission.DEFAULT.equals(userview.getPermissionKey())) {
+            return getPropertyString("hidden").equalsIgnoreCase("true");
+        } else if (getProperties().containsKey("permission_rules")) {
             Map<String, Object> permissionRules = (Map<String, Object>) getProperty("permission_rules");
-            Map<String, Object> ruleObj = UserviewUtil.resolveEffectiveRule(permissionRules, reachableKeys);
-            if (ruleObj != null) {
+            if (permissionRules != null && permissionRules.containsKey(userview.getPermissionKey())) {
+                Map<String, Object> ruleObj = (Map<String, Object>)permissionRules.get(userview.getPermissionKey());
                 return "true".equalsIgnoreCase((String) ruleObj.get("hidden"));
             }
         }
         return false;
-    }
-
-    /**
-     * Returns the satisfied permission keys under which this component can be rendered: those under which the
-     * current menu is reachable, minus those under which any parent component is hidden. The component cannot be
-     * rendered when the set is empty
-     * @return
-     */
-    protected Set<String> getReachablePermissionKeys() {
-        List<PageComponent> ancestors = new ArrayList<PageComponent>();
-        for (PageComponent p = getParent(); p != null; p = p.getParent()) {
-            ancestors.add(0, p);
-        }
-        Set<String> keys = userview.getCurrentPermissionKeys();
-        if (keys == null) {
-            keys = userview.getSatisfiedPermissionKeys();
-        }
-        for (PageComponent ancestor : ancestors) {
-            Object rules = ancestor.getProperty("permission_rules");
-            keys = UserviewUtil.getVisibleKeys((rules instanceof Map) ? (Map<String, Object>) rules : null, keys);
-        }
-        return keys;
     }
     
     public String render() {

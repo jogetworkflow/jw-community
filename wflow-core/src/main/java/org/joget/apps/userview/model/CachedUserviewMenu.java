@@ -490,10 +490,6 @@ public class CachedUserviewMenu extends UserviewMenu {
         if (isBuilder) {
             return delegate.render();
         } else {
-            // cached content may come from another user or from before a parent component was hidden, so check the permission first
-            if (isPermissionHidden()) {
-                return "";
-            }
             String content = UserviewCache.getCachedContent(delegate, UserviewCache.CACHE_TYPE_PAGE);
             if (content == null) {
                 Cache menuAsyncCache = getUserviewMenuAsyncCache();
