@@ -10,6 +10,7 @@ public class CustomDeadlinePersistenceObject {
     private boolean synchronous;
     private boolean executed;
     private long cnt;
+    private Long processOid;
     
     private CustomActivityPersistenceObject activity;
     
@@ -71,6 +72,14 @@ public class CustomDeadlinePersistenceObject {
         this.cnt = cnt;
     }
     
+    public Long getProcessOid() {
+        return processOid;
+    }
+
+    public void setProcessOid(Long processOid) {
+        this.processOid = processOid;
+    }
+
     public DeadlinePersistenceObject getDeadlinePersistenceObject() {
         if (deadlinePersistenceObject == null) {
             deadlinePersistenceObject = new DeadlinePersistenceObject();

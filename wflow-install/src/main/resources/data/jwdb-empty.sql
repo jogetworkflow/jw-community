@@ -54,6 +54,7 @@ CREATE TABLE `SHKActivities` (
   KEY `SHKActivities_State` (`State`),
   KEY `I2_SHKActivities` (`Process`,`ActivitySetDefinitionId`,`ActivityDefinitionId`),
   KEY `I3_SHKActivities` (`Process`,`State`),
+  KEY `I4_SHKActivities` (`ProcessId`,`State`),
   CONSTRAINT `SHKActivities_Process` FOREIGN KEY (`Process`) REFERENCES `SHKProcesses` (`oid`),
   CONSTRAINT `SHKActivities_State` FOREIGN KEY (`State`) REFERENCES `SHKActivityStates` (`oid`),
   CONSTRAINT `SHKActivities_TheResource` FOREIGN KEY (`TheResource`) REFERENCES `SHKResourcesTable` (`oid`)
@@ -487,6 +488,7 @@ CREATE TABLE `SHKDeadlines` (
   UNIQUE KEY `I1_SHKDeadlines` (`CNT`),
   KEY `I2_SHKDeadlines` (`Process`,`TimeLimit`),
   KEY `I3_SHKDeadlines` (`Activity`,`TimeLimit`),
+  KEY `I4_SHKDeadlines` (`IsExecuted`,`TimeLimit`),
   CONSTRAINT `SHKDeadlines_Activity` FOREIGN KEY (`Activity`) REFERENCES `SHKActivities` (`oid`),
   CONSTRAINT `SHKDeadlines_Process` FOREIGN KEY (`Process`) REFERENCES `SHKProcesses` (`oid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

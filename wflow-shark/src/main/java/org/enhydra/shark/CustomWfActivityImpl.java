@@ -3,7 +3,7 @@ package org.enhydra.shark;
 import com.lutris.dods.builder.generator.query.DataObjectException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +26,7 @@ import org.enhydra.shark.api.internal.instancepersistence.DeadlinePersistenceObj
 import org.enhydra.shark.api.internal.instancepersistence.PersistentManagerInterface;
 import org.enhydra.shark.api.internal.toolagent.ToolAgentGeneralException;
 import org.enhydra.shark.api.internal.working.WfActivityInternal;
+import org.enhydra.shark.api.internal.working.CallbackUtilities;
 import org.enhydra.shark.api.internal.working.WfAssignmentInternal;
 import org.enhydra.shark.api.internal.working.WfProcessInternal;
 import org.enhydra.shark.api.internal.working.WfResourceInternal;
@@ -275,6 +276,19 @@ public class CustomWfActivityImpl extends WfActivityImpl {
         this.deadlines = deadlines;
     }
     
+    /**
+     * Whether an asynchronous deadline that already fired is skipped instead of raised again, from the Shark
+     * setting Deadlines.raiseAsyncDeadlineOnlyOnce. Its default, true, applies when the setting is not set or
+     * the Shark engine is not configured.
+     */
+    public static boolean raiseAsyncDeadlineOnlyOnce() {
+        CallbackUtilities callbackUtilities = SharkEngineManager.getInstance().getCallbackUtilities();
+        if (callbackUtilities == null) {
+            return true;
+        }
+        return Boolean.parseBoolean(callbackUtilities.getProperty("Deadlines.raiseAsyncDeadlineOnlyOnce", "true"));
+    }
+
     @Override
     public boolean checkDeadlines(WMSessionHandle shandle, long timeLimitBoundary, Map actsToAsyncExcNames) throws Exception {
         checkReadOnly();
@@ -285,12 +299,11 @@ public class CustomWfActivityImpl extends WfActivityImpl {
             List pDeadlines = new ArrayList();
             
             if (deadlines != null && !deadlines.isEmpty()) {
-                for (CustomDeadlinePersistenceObject d : deadlines) {
+                for (CustomDeadlinePersistenceObject d : deadlinesInCreationOrder(deadlines)) {
                     pDeadlines.add(d.getDeadlinePersistenceObject());
                 }
             }
             
-            Collections.sort(pDeadlines, new DeadlineComparator());
             brokenDeadlines = new ArrayList();
             reevaluateDeadlines(shandle, timeLimitBoundary, pDeadlines, brokenDeadlines);
         } else {
@@ -303,9 +316,7 @@ public class CustomWfActivityImpl extends WfActivityImpl {
         }
 
         if ((brokenDeadlines != null) && (brokenDeadlines.size() > 0)) {
-            boolean raiseAsyncDeadlineOnce = Boolean.parseBoolean(
-                    SharkEngineManager.getInstance().getCallbackUtilities()
-                            .getProperty("Deadlines.raiseAsyncDeadlineOnlyOnce", "true"));
+            boolean raiseAsyncDeadlineOnce = raiseAsyncDeadlineOnlyOnce();
 
             for (int i = 0; i < brokenDeadlines.size(); i++) {
                 DeadlinePersistenceObject dpi = (DeadlinePersistenceObject) brokenDeadlines.get(i);
@@ -350,6 +361,17 @@ public class CustomWfActivityImpl extends WfActivityImpl {
         return syncDeadlineExcName != null;
     }
     
+    /**
+     * The activity's deadlines in the order they were created, which is the order of the deadline definitions that
+     * reevaluateDeadlines pairs them with by position. The counter gives that order. Shark's DeadlineComparator
+     * compares it as text, which puts "10" before "9" and re-evaluates a deadline with another deadline's condition.
+     */
+    static List<CustomDeadlinePersistenceObject> deadlinesInCreationOrder(Collection<CustomDeadlinePersistenceObject> deadlines) {
+        List<CustomDeadlinePersistenceObject> ordered = new ArrayList<CustomDeadlinePersistenceObject>(deadlines);
+        ordered.sort(Comparator.comparingLong(CustomDeadlinePersistenceObject::getCnt));
+        return ordered;
+    }
+
     protected void reevaluateDeadlines(WMSessionHandle shandle, long timeLimitBoundary, List pDeadlines, List brokenDeadlines) throws Exception {
         Iterator dls = getActivityDefinition(shandle).getDeadlines()
             .toElements()

@@ -4880,6 +4880,13 @@ CREATE INDEX shkactivities_process_idx ON shkactivities USING btree (process);
 
 CREATE INDEX shkactivities_state_idx ON shkactivities USING btree (state);
 
+--
+-- Name: shkactivities_processid_state_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX shkactivities_processid_state_idx ON shkactivities USING btree (processid, state);
+
+
 
 --
 -- TOC entry 3901 (class 1259 OID 17448)
@@ -4991,6 +4998,13 @@ CREATE INDEX shkdeadlines_activity_idx ON shkdeadlines USING btree (activity);
 --
 
 CREATE INDEX shkdeadlines_process_idx ON shkdeadlines USING btree (process);
+
+--
+-- Name: shkdeadlines_isexecuted_timelimit_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX shkdeadlines_isexecuted_timelimit_idx ON shkdeadlines USING btree (isexecuted, timelimit);
+
 
 
 --

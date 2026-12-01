@@ -2,13 +2,17 @@
 <!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN" "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
 <hibernate-mapping>
     <class entity-name="DeadlinePersistenceObject" lazy="false" name="org.joget.workflow.shark.model.CustomDeadlinePersistenceObject" table="SHKDeadlines">
-        <cache usage="nonstrict-read-write" /> 
+        <!-- Own region: the cached state includes processOid, so it must not share entries with a mapping
+             that lacks it (two versions share the Ignite cache during a rolling upgrade). Change the suffix
+             whenever the mapped properties change. -->
+        <cache usage="nonstrict-read-write" region="DeadlinePersistenceObject.v2" />
         <id column="oid" name="oid" type="long"/>
         <property column="TimeLimit" name="timeLimit" type="long"/>
         <property column="ExceptionName" name="exceptionName" type="string"/>
         <property column="IsSynchronous" name="synchronous" type="boolean"/>
         <property column="IsExecuted" name="executed" type="boolean"/>
         <property column="CNT" name="cnt" type="long"/>
+        <property column="Process" name="processOid" type="long" insert="false" update="false"/>
         
         <many-to-one entity-name="ActivityPersistenceObject" insert="false" fetch="join" lazy="false" update="false" name="activity" column="Activity"/>
     </class>
