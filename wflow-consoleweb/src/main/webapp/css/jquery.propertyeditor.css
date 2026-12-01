@@ -1802,60 +1802,40 @@ body.rtl .property-editor-container:not(.editor-panel-mode) .property-input.hash
     margin-inline-start: -49px;
     margin-inline-end: 0;
 }
-.property-view .property-editor-container input:not([type]) ~ .assist_icon,
-.property-view .property-editor-container input[type=text] ~ .assist_icon,
-.property-view .property-editor-container input[type=password] ~ .assist_icon,
-.property-view .property-editor-container input[type=email] ~ .assist_icon,
-.property-view .property-editor-container input[type=url] ~ .assist_icon,
-.property-view .property-editor-container input[type=time] ~ .assist_icon,
-.property-view .property-editor-container input[type=date] ~ .assist_icon,
-.property-view .property-editor-container input[type=datetime] ~ .assist_icon,
-.property-view .property-editor-container input[type=datetime-local] ~ .assist_icon,
-.property-view .property-editor-container input[type=tel] ~ .assist_icon,
-.property-view .property-editor-container input[type=number] ~ .assist_icon,
-.property-view .property-editor-container input[type=search] ~ .assist_icon,
-.property-view .property-editor-container input[type=file] ~ .assist_icon,
-.property-view .property-editor-container select:not([class^=ui]) ~ .assist_icon {
-    left: 52%;
+/* Property Assistant icon: keep it 5px inside the end of the field at any width.
+   The icon is absolutely positioned in the field's wrapper, so place it from the field's real end
+   edge instead of a percentage of the wrapper. Text fields are width 100%, min-width 54% and
+   max-width var(--property-field-max-width), so their end edge is always
+   clamp(54%, 100%, var(--property-field-max-width)) from the start of the wrapper.
+   In RTL the field floats right, so its end edge is the left one. */
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input:is(:not([type]), [type=text], [type=password], [type=email], [type=url], [type=tel], [type=search]) ~ .assist_icon,
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .withPrefix > input[type=text] ~ .assist_icon {
+    left: auto;
+    right: calc(100% - clamp(54%, 100%, var(--property-field-max-width)) + 5px);
 }
-.property-view .property-editor-container textarea ~ .assist_icon,
-.dataBinder-builder-view .property-editor-container textarea ~ .assist_icon {
-    left: 93%;
+body.rtl .property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > input:is(:not([type]), [type=text], [type=password], [type=email], [type=url], [type=tel], [type=search]) ~ .assist_icon,
+body.rtl .property-editor-container:not(.editor-panel-mode):not(.narrow) .withPrefix > input[type=text] ~ .assist_icon {
+    right: auto;
+    left: calc(100% - clamp(54%, 100%, var(--property-field-max-width)));
 }
-.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
-    left: 80%;
+/* Textareas are 95% wide */
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > textarea ~ .assist_icon {
+    left: auto;
+    right: calc(5% + 5px);
 }
-.property-view [property-name="userMenu"] .property-input > table tr td input ~ .assist_icon {
-    left: 82%;
+body.rtl .property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > textarea ~ .assist_icon {
+    right: auto;
+    left: 5%;
 }
-body.rtl.property-view [property-name="userMenu"] .property-input > table tr td input ~ .assist_icon.assist_icon {
-    left: unset !important;
-    right: 82% !important;
+/* Grid cell inputs are 90% of the content width of the cell the icon is appended to,
+   and the cell has 5px padding on each side */
+.property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > table tr td input ~ .assist_icon {
+    left: auto;
+    right: calc(10% + 9px);
 }
-body.rtl.property-view .property-editor-container input:not([type]) ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=text] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=password] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=email] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=url] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=time] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=date] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=datetime] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=datetime-local] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=tel] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=number] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=search] ~ .assist_icon,
-body.rtl.property-view .property-editor-container input[type=file] ~ .assist_icon,
-body.rtl.property-view .property-editor-container select:not([class^=ui]) ~ .assist_icon {
-    right: 52% !important;
-    left: unset !important;
-}
-body.rtl.property-view .property-editor-container textarea ~ .assist_icon,
-body.rtl.dataBinder-builder-view .property-editor-container textarea ~ .assist_icon {
-    right: 93% !important;
-    left: unset !important;
-}
-body.rtl.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
-    right: 80% !important;
+body.rtl .property-editor-container:not(.editor-panel-mode):not(.narrow) .property-input > table tr td input ~ .assist_icon {
+    right: auto;
+    left: calc(10% + 4px);
 }
 /* Hash mode: keep the assist icon at the end of the hash input instead of the offsets above */
 .property-view .property-editor-container .property-input > .hashField > .assist_icon {
@@ -2068,120 +2048,6 @@ body .ui-dialog .button_form.editor-panel-mode #main-body-header {
     width: 100%;
     left: 0;
     top: 0;
-}
-/* tablet styles */
-@media screen and (max-width: 1500px) {
-    /* assist_icon position for screen width below 1024px */
-    .property-view .property-editor-container input:not([type]) ~ .assist_icon,
-    .property-view .property-editor-container input[type=text] ~ .assist_icon,
-    .property-view .property-editor-container input[type=password] ~ .assist_icon,
-    .property-view .property-editor-container input[type=email] ~ .assist_icon,
-    .property-view .property-editor-container input[type=url] ~ .assist_icon,
-    .property-view .property-editor-container input[type=time] ~ .assist_icon,
-    .property-view .property-editor-container input[type=date] ~ .assist_icon,
-    .property-view .property-editor-container input[type=datetime] ~ .assist_icon,
-    .property-view .property-editor-container input[type=datetime-local] ~ .assist_icon,
-    .property-view .property-editor-container input[type=tel] ~ .assist_icon,
-    .property-view .property-editor-container input[type=number] ~ .assist_icon,
-    .property-view .property-editor-container input[type=search] ~ .assist_icon,
-    .property-view .property-editor-container input[type=file] ~ .assist_icon,
-    .property-view .property-editor-container select:not([class^=ui]) ~ .assist_icon {
-        left: 51.5%;
-    }
-    .property-view .property-editor-container textarea ~ .assist_icon {
-        left: 92.5%;
-    }
-    .property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
-        left: 75.5%;
-    }
-    .property-view [property-name="userMenu"] .property-input > table tr td input ~ .assist_icon {
-        left: 78.5%;
-    }
-    body.rtl.property-view [property-name="userMenu"] .property-input > table tr td input ~ .assist_icon.assist_icon {
-        left: unset !important;
-        right: 78.5% !important;
-    }
-    body.rtl.property-view .property-editor-container input:not([type]) ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=text] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=password] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=email] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=url] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=time] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=date] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=datetime] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=datetime-local] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=tel] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=number] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=search] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=file] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container select:not([class^=ui]) ~ .assist_icon {
-        right: 51.5% !important;
-        left: unset !important;
-    }
-    body.rtl.property-view .property-editor-container textarea ~ .assist_icon {
-        right: 92.5% !important;
-        left: unset !important;
-    }
-    body.rtl.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
-        right: 75.5% !important;
-    }
-}
-/* tablet styles */
-@media screen and (max-width: 1024px) {
-    /* assist_icon position for screen width below 1024px */
-    .property-view .property-editor-container input:not([type]) ~ .assist_icon,
-    .property-view .property-editor-container input[type=text] ~ .assist_icon,
-    .property-view .property-editor-container input[type=password] ~ .assist_icon,
-    .property-view .property-editor-container input[type=email] ~ .assist_icon,
-    .property-view .property-editor-container input[type=url] ~ .assist_icon,
-    .property-view .property-editor-container input[type=time] ~ .assist_icon,
-    .property-view .property-editor-container input[type=date] ~ .assist_icon,
-    .property-view .property-editor-container input[type=datetime] ~ .assist_icon,
-    .property-view .property-editor-container input[type=datetime-local] ~ .assist_icon,
-    .property-view .property-editor-container input[type=tel] ~ .assist_icon,
-    .property-view .property-editor-container input[type=number] ~ .assist_icon,
-    .property-view .property-editor-container input[type=search] ~ .assist_icon,
-    .property-view .property-editor-container input[type=file] ~ .assist_icon,
-    .property-view .property-editor-container select:not([class^=ui]) ~ .assist_icon {
-        left: 51%;
-    }
-    .property-view .property-editor-container textarea ~ .assist_icon {
-        left: 92%;
-    }
-    .property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
-        left: 75%;
-    }
-    .property-view [property-name="userMenu"] .property-input > table tr td input ~ .assist_icon {
-        left: 78%;
-    }
-    body.rtl.property-view [property-name="userMenu"] .property-input > table tr td input ~ .assist_icon.assist_icon {
-        left: unset !important;
-        right: 78% !important;
-    }
-    body.rtl.property-view .property-editor-container input:not([type]) ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=text] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=password] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=email] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=url] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=time] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=date] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=datetime] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=datetime-local] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=tel] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=number] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=search] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container input[type=file] ~ .assist_icon,
-    body.rtl.property-view .property-editor-container select:not([class^=ui]) ~ .assist_icon {
-        right: 51% !important;
-        left: unset !important;
-    }
-    body.rtl.property-view .property-editor-container textarea ~ .assist_icon {
-        right: 92% !important;
-        left: unset !important;
-    }
-    body.rtl.property-view .property-input > table tr td input ~ .assist_icon.assist_icon {
-        right: 75% !important;
-    }
 }
 /* mobile styles */
 @media screen and (max-width:680px) {
