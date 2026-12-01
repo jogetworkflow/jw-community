@@ -2,6 +2,10 @@ Joget DX COMMUNITY
 ====================
 For more information, please refer to https://community.joget.org
 
+9.1.3.1
+=======
+fa7b2b40b Modified: wflow-core - Userview Permission - Reverted the most permissive matching permission rule change for the Admin page of App Creator plus Admin users. #2243 T8185 @9.1-RELEASE
+
 9.1.3
 =====
 edd3740e4 Fixed: wflow-install - Windows Installer - Bundled the Temurin 21.0.13.1_2 JRE in place of 21.0.13_9, fixing CVE-2026-114938. #2504 @9.1-SNAPSHOT
