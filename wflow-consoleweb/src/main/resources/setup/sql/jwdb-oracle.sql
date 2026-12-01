@@ -1349,6 +1349,9 @@
 	"MESSAGE" CLOB, 
 	"TIMESTAMP" TIMESTAMP (6)
    ) ;
+-- ID is a second key column so every row is in the index: Oracle leaves out rows whose keys are
+-- all NULL, and could then not read ORDER BY TIMESTAMP DESC from the index.
+  CREATE INDEX "IDX_WF_AUDIT_TRAIL_TIMESTAMP" ON "WF_AUDIT_TRAIL" ("TIMESTAMP", "ID") ;
 --------------------------------------------------------
 --  DDL for Table WF_PROCESS_LINK
 --------------------------------------------------------
