@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
  * rewritten deadline candidate query was previously never executed by a test. This test loads the actual
  * {@code DeadlinePersistenceObject}/{@code ActivityPersistenceObject}/{@code SharkActivityState} mappings so
  * a mistake in the query would fail here instead of only at runtime. It verifies the activity/state join, the
- * {@code IsExecuted = false} filter, the time-limit boundary, the {@code not in} exclusion, the grouped
+ * {@code IsExecuted = false} filter (only when Deadlines.raiseAsyncDeadlineOnlyOnce is on), the time-limit boundary, the {@code not in} exclusion, the grouped
  * {@code min(timeLimit)} ordering, and the keyset ({@code having}) cursor used for batch paging.
  */
 public class DeadlineProcessQueryTest {
@@ -32,6 +32,7 @@ public class DeadlineProcessQueryTest {
 
     private static SessionFactory sessionFactory;
     private static DeadlineDao deadlineDao;
+    private static DeadlineDao raisedEveryCheckDao;
 
     @BeforeAll
     public static void setUpClass() {
@@ -51,16 +52,27 @@ public class DeadlineProcessQueryTest {
         cfg.addResource("org/joget/workflow/shark/model/DeadlinePersistenceObject.hbm.xml");
         sessionFactory = cfg.buildSessionFactory();
 
-        deadlineDao = new DeadlineDao() {
+        deadlineDao = dao(true);
+        raisedEveryCheckDao = dao(false);
+
+        seedData();
+    }
+
+    private static DeadlineDao dao(final boolean raiseAsyncDeadlineOnlyOnce) {
+        DeadlineDao dao = new DeadlineDao() {
             @Override
             protected void setCacheable(Query query, String regionName) {
                 // The candidates decide which deadlines are claimed, so they must always be read fresh.
                 throw new AssertionError("deadline candidate query must not be query-cached");
             }
-        };
-        deadlineDao.setSessionFactory(sessionFactory);
 
-        seedData();
+            @Override
+            protected boolean isRaiseAsyncDeadlineOnlyOnce() {
+                return raiseAsyncDeadlineOnlyOnce;
+            }
+        };
+        dao.setSessionFactory(sessionFactory);
+        return dao;
     }
 
     @AfterAll
@@ -140,6 +152,13 @@ public class DeadlineProcessQueryTest {
     }
 
     @Test
+    public void keepsFiredDeadlinesWhenRaisedOnEveryCheck() {
+        // procD's due deadline already fired; with Deadlines.raiseAsyncDeadlineOnlyOnce=false it fires again.
+        List<DeadlineProcess> result = query(raisedEveryCheckDao, BOUNDARY, null, null, null, null);
+        Assertions.assertEquals(Arrays.asList("procA=500", "procD=1500", "procB=2000", "procE=2000"), describe(result));
+    }
+
+    @Test
     public void excludesAlreadyClaimedProcessIds() {
         List<DeadlineProcess> result = query(BOUNDARY, Arrays.asList("procA", "procB"), null, null, null);
         Assertions.assertEquals(Arrays.asList("procE=2000"), describe(result));
@@ -179,11 +198,15 @@ public class DeadlineProcessQueryTest {
     }
 
     private List<DeadlineProcess> query(Long boundary, Collection<String> excludedProcessIds, Integer rows, Long afterTimeLimit, String afterProcessId) {
+        return query(deadlineDao, boundary, excludedProcessIds, rows, afterTimeLimit, afterProcessId);
+    }
+
+    private List<DeadlineProcess> query(DeadlineDao dao, Long boundary, Collection<String> excludedProcessIds, Integer rows, Long afterTimeLimit, String afterProcessId) {
         Session session = sessionFactory.getCurrentSession();
         Transaction tx = session.beginTransaction();
         try {
             List<DeadlineProcess> result = new ArrayList<DeadlineProcess>(
-                    deadlineDao.getDeadlineProcessesWithDeadlines(boundary, excludedProcessIds, rows, afterTimeLimit, afterProcessId));
+                    dao.getDeadlineProcessesWithDeadlines(boundary, excludedProcessIds, rows, afterTimeLimit, afterProcessId));
             tx.commit();
             return result;
         } catch (RuntimeException e) {

@@ -387,7 +387,8 @@ public class DeadlineChecker extends Thread {
      * <p>
      * Shark stops at the first process that fails, so a failed batch is retried one process at a time.
      * Otherwise a persistently failing process would also block the rest of its batch on every run.
-     * This is safe because the batch is still claimed and Shark only fires deadlines not yet executed.
+     * This is safe because the batch is still claimed and, with Deadlines.raiseAsyncDeadlineOnlyOnce on
+     * (the default), Shark only fires deadlines not yet executed.
      * An exception, e.g. from a transaction marked rollback-only, counts as a failure like a false return.
      *
      * @param workflowManager workflow manager used to execute the deadlines

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import org.hibernate.query.Query;
 import org.hibernate.Session;
+import org.enhydra.shark.CustomWfActivityImpl;
 import org.joget.commons.spring.model.AbstractSpringDao;
 import org.joget.commons.util.SetupDao;
 import org.joget.workflow.shark.model.CustomActivityPersistenceObject;
@@ -30,7 +31,11 @@ public class DeadlineDao extends AbstractSpringDao {
     }
     
     public Map<CustomActivityPersistenceObject, Collection<CustomDeadlinePersistenceObject>> getDeadlines(String processId, Long timeLimitBoundary) {
-        String conditions = "where e.activity.processId = ? and e.activity.state.name like ?";
+        // Filter on the deadline's own Process column, which is indexed (with TimeLimit) on SHKDeadlines.
+        // A filter on SHKActivities.ProcessId (indexed only by I4_SHKActivities, which older databases may lack)
+        // can read the whole SHKDeadlines table.
+        // MigrateProcess is the existing uncached mapping of SHKProcesses with its oid.
+        String conditions = "where e.processOid = (select p.oid from MigrateProcess p where p.id = ?) and e.activity.state.name like ?";
         
         Collection params = new ArrayList();
         params.add(processId);
@@ -97,7 +102,12 @@ public class DeadlineDao extends AbstractSpringDao {
             query += " and e.timeLimit <= :timeLimit";
         }
 
-        query += " and e.executed = false";
+        // A deadline that already fired is skipped by CustomWfActivityImpl.checkDeadlines when it may
+        // only be raised once, so a process whose due deadlines have all fired has nothing to check.
+        boolean skipExecuted = isRaiseAsyncDeadlineOnlyOnce();
+        if (skipExecuted) {
+            query += " and e.executed = :executed";
+        }
 
         for (int i = 0; i < excludedProcessIdChunks.size(); i++) {
             query += " and e.activity.processId not in (:excludedProcessIds" + i + ")";
@@ -121,6 +131,10 @@ public class DeadlineDao extends AbstractSpringDao {
             q.setParameter("timeLimit", timeLimitBoundary);
         }
 
+        if (skipExecuted) {
+            q.setParameter("executed", Boolean.FALSE);
+        }
+
         for (int i = 0; i < excludedProcessIdChunks.size(); i++) {
             q.setParameterList("excludedProcessIds" + i, excludedProcessIdChunks.get(i));
         }
@@ -142,6 +156,13 @@ public class DeadlineDao extends AbstractSpringDao {
             deadlineProcesses.add(new DeadlineProcess((String) row[0], timeLimit == null ? null : Long.valueOf(timeLimit.longValue())));
         }
         return deadlineProcesses;
+    }
+
+    /**
+     * The setting CustomWfActivityImpl.checkDeadlines uses to skip deadlines that already fired.
+     */
+    protected boolean isRaiseAsyncDeadlineOnlyOnce() {
+        return CustomWfActivityImpl.raiseAsyncDeadlineOnlyOnce();
     }
 
     private List<Collection<String>> chunkProcessIds(Collection<String> processIds) {

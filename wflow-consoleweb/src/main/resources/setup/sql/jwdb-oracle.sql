@@ -4361,6 +4361,12 @@ Insert into SHKACTIVITYSTATES (KEYVALUE,NAME,OID,VERSION) values ('closed.aborte
   CREATE INDEX "I3_SHKACTIVITIES" ON "SHKACTIVITIES" ("PROCESS", "STATE") 
   ;
 --------------------------------------------------------
+--  DDL for Index I4_SHKACTIVITIES
+--------------------------------------------------------
+
+  CREATE INDEX "I4_SHKACTIVITIES" ON "SHKACTIVITIES" ("PROCESSID", "STATE") 
+  ;
+--------------------------------------------------------
 --  DDL for Index I3_SHKANDJOINTABLE
 --------------------------------------------------------
 
@@ -4377,6 +4383,12 @@ Insert into SHKACTIVITYSTATES (KEYVALUE,NAME,OID,VERSION) values ('closed.aborte
 --------------------------------------------------------
 
   CREATE INDEX "I3_SHKDEADLINES" ON "SHKDEADLINES" ("ACTIVITY", "TIMELIMIT") 
+  ;
+--------------------------------------------------------
+--  DDL for Index I4_SHKDEADLINES
+--------------------------------------------------------
+
+  CREATE INDEX "I4_SHKDEADLINES" ON "SHKDEADLINES" ("ISEXECUTED", "TIMELIMIT") 
   ;
 --------------------------------------------------------
 --  DDL for Index I3_SHKPROCESSES
