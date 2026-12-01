@@ -8,6 +8,7 @@
         <property column="IsSynchronous" name="synchronous" type="boolean"/>
         <property column="IsExecuted" name="executed" type="boolean"/>
         <property column="CNT" name="cnt" type="long"/>
+        <property column="Process" name="processOid" type="long" insert="false" update="false"/>
         
         <many-to-one entity-name="ActivityPersistenceObject" insert="false" fetch="join" lazy="false" update="false" name="activity" column="Activity"/>
     </class>
