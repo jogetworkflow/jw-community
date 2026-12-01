@@ -412,7 +412,13 @@
         } else if (o.datePickerType === "timeOnly") {
             $(element).timepicker("setTime", date);
         } else {
-            $(element).datepicker("setDate", new Date(date) );
+            var d;
+            try { 
+                d = $.datepicker.parseDate("yy-mm-dd", date); 
+            } catch (e) { 
+                d = new Date(date); 
+            }
+            $(element).datepicker("setDate", d);
         }
         
         //should not focus when native field is used.
