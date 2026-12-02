@@ -1881,7 +1881,7 @@ AppBuilder = {
     },
 
     /*
-     * Show version warning if not editing latest unpublished version
+     * Show a warning when a newer version of this app exists than the one being edited
      */
     showVersionWarning: function () {
         // Get current app ID and version from App Builder context
@@ -1895,7 +1895,7 @@ AppBuilder = {
                 // Exit if API response is invalid or empty
                 if (!resp || !resp.data || !resp.data.length) return;
 
-                // Store the latest unpublished version
+                // Store the highest version number (published or not)
                 var latest = resp.data[0];
                 var latestVersion = resp.data[0].version;
 
@@ -1913,31 +1913,44 @@ AppBuilder = {
                 // User is on the latest version
                 if (latest.version === currentVersion) return;
 
-                // Remove existing version warning banner to avoid duplicates
+                // User chose "Do not remind me again" for this exact version
+                if (AppBuilder.isVersionWarningMuted(latest)) return;
+
+                // Remove existing version warning to avoid duplicates
                 $('#version-global-banner').remove();
 
-                // Create the warning banner with inline styles (fixed top-right)
+                // "published" is "" for unpublished versions, so only say "unpublished" when it is true
+                var messageKey = latest.published ? "abuilder.warning.version.message" : "abuilder.warning.version.message.unpublished";
+                var closeLabel = get_cbuilder_msg("cbuilder.close");
+
+                // Create the warning dialog: header (icon, title, close), message, footer (checkbox, button)
                 var banner = $(
                     '<div id="version-global-banner">' +
-
-
-                        '<div>' +
-
-                            // Warning indicator dot
-                            '<span id="version-warning-message"><i class="fas fa-exclamation-triangle"></i>' +
-
-                            // Warning message with version number
-                            '<strong>' + get_cbuilder_msg("abuilder.warning.version") + ':</strong>' + '<button id="dismiss-version-alert"><i class="las la-times"></i></button></span><span id="message">' + get_cbuilder_msg("abuilder.warning.version.message").replace("{0}", latest.version) + '<button id="open-latest-version-btn">' + get_cbuilder_msg("abuilder.warning.version.latest") + '</button>' + '</span>' +
-
+                        '<div class="version-warning-dialog" role="alertdialog" aria-modal="true" tabindex="-1" aria-labelledby="version-warning-title" aria-describedby="version-warning-text">' +
+                            '<div class="version-warning-header">' +
+                                '<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>' +
+                                '<strong id="version-warning-title">' + get_cbuilder_msg("abuilder.warning.version") + '</strong>' +
+                                '<button type="button" id="dismiss-version-alert" title="' + closeLabel + '" aria-label="' + closeLabel + '"><i class="las la-times" aria-hidden="true"></i></button>' +
+                            '</div>' +
+                            '<p id="version-warning-text">' + get_cbuilder_msg(messageKey).replace("{0}", latest.version) + '</p>' +
+                            '<div class="version-warning-footer">' +
+                                '<label><input type="checkbox" id="version-warning-mute"/> ' + get_cbuilder_msg("abuilder.warning.version.dontRemind") + '</label>' +
+                                '<button type="button" id="open-latest-version-btn">' + get_cbuilder_msg("abuilder.warning.version.latest") + '</button>' +
+                            '</div>' +
                         '</div>' +
                     '</div>'
                 );
 
-                // Append the banner to the page
+                // Append the warning to the page
                 $('body').append(banner);
+
+                banner.find('.version-warning-dialog').trigger('focus');
+
+                $('#version-warning-mute').val(AppBuilder.getVersionWarningMuteValue(latest));
 
                 // Handle click on "Latest" button to navigate to newest version
                 $('#open-latest-version-btn').on('click', function () {
+                    AppBuilder.rememberVersionWarningChoice();
                     $('#version-global-banner').remove();
                     window.location.href =
                         CustomBuilder.contextPath +
@@ -1949,24 +1962,73 @@ AppBuilder = {
                 });
             }
         ).fail(function(jqXHR, textStatus, errorThrown) {
+            // Remove existing version warning to avoid duplicates
+            $('#version-global-banner').remove();
+
+            var closeLabel = get_cbuilder_msg("cbuilder.close");
             var banner = $(
                 '<div id="version-global-banner" class="error">' +
-                    '<div>' +
-                        '<span id="version-warning-message"><i class="fas fa-exclamation-triangle"></i>' +
-                        '<strong>' + get_cbuilder_msg("abuilder.warning.version.error") + '</strong>' +  '<button id="dismiss-version-alert"><i class="las la-times"></i></button></span>' +
+                    '<div class="version-warning-dialog" role="alertdialog" aria-modal="true" tabindex="-1" aria-labelledby="version-warning-title">' +
+                        '<div class="version-warning-header">' +
+                            '<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>' +
+                            '<strong id="version-warning-title">' + get_cbuilder_msg("abuilder.warning.version.error") + '</strong>' +
+                            '<button type="button" id="dismiss-version-alert" title="' + closeLabel + '" aria-label="' + closeLabel + '"><i class="las la-times" aria-hidden="true"></i></button>' +
+                        '</div>' +
                     '</div>' +
                 '</div>'
             );
 
-            // Append the banner to the page
+            // Append the warning to the page
             $('body').append(banner);
+
+            banner.find('.version-warning-dialog').trigger('focus');
         }).always(function() {
-            // Handle dismiss button to hide and remove the banner
+            // Handle dismiss button to save the "Do not remind me again" choice, then hide and remove the warning
             $('#dismiss-version-alert').on('click', function () {
+                AppBuilder.rememberVersionWarningChoice();
                 $('#version-global-banner').fadeOut(150, function () {
                     $(this).remove();
                 });
             });
         });
+    },
+
+    /*
+     * Identify one specific version: its number plus creation date, so a re-created number does not match
+     */
+    getVersionWarningMuteValue: function (latest) {
+        return latest.version + "|" + latest.dateCreated;
+    },
+
+    /*
+     * Local storage key for the version warning's "Do not remind me again", one per app
+     */
+    getVersionWarningMuteKey: function () {
+        return "customBuilder_app.versionWarningMuted." + CustomBuilder.appId;
+    },
+
+    /*
+     * Check whether the user muted the version warning for this exact version (number + creation date)
+     */
+    isVersionWarningMuted: function (latest) {
+        try {
+            return $.localStorage.getItem(AppBuilder.getVersionWarningMuteKey()) === AppBuilder.getVersionWarningMuteValue(latest);
+        } catch (e) {
+            return false;
+        }
+    },
+
+    /*
+     * Save the "Do not remind me again" choice when its checkbox is ticked
+     */
+    rememberVersionWarningChoice: function () {
+        var checkbox = $('#version-warning-mute');
+        if (checkbox.is(':checked')) {
+            try {
+                $.localStorage.setItem(AppBuilder.getVersionWarningMuteKey(), checkbox.val());
+            } catch (e) {
+                // storage blocked: the warning still closes, it just shows again next time
+            }
+        }
     }
 };
