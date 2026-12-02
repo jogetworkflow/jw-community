@@ -734,6 +734,11 @@ DatalistBuilder = {
      */
     parseDataToComponent : function(data) {
         var self = CustomBuilder.Builder;
+
+        //handle undefined data
+        if(data === undefined || data === null){
+            return null;
+        }
         
         if (data.className !== undefined) {
             return self.getComponent(data.className);
