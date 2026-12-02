@@ -8043,6 +8043,31 @@ PropertyEditor.Type.SelectBox.prototype = {
             }
         }
     },
+    confirmOpenNewItem: function(id) {
+        var field = this;
+        //only offer to open the item that was just created and is still selected
+        if (id !== undefined && $("#" + field.id).val() !== id) {
+            return;
+        }
+        var link = $("#" + field.id + "_input a.openbuilder");
+        var type = link.data("type");
+        var url = link.attr("href");
+        if ((type !== "form" && type !== "datalist" && type !== "userview") || url === undefined || url === null || url === "") {
+            return;
+        }
+        UI.asyncConfirm(get_peditor_msg('peditor.openNewItem.' + type), {
+            confirmButtonLabel: get_peditor_msg('peditor.yes'),
+            cancelButtonLabel: get_peditor_msg('peditor.no'),
+            confirmButtonClass: 'dialog-btn-primary'
+        }).then(function(open) {
+            if (open) {
+                var win = window.open(url, '_blank');
+                if (!win) {
+                    UI.alert(get_peditor_msg('peditor.openNewItem.blocked', [get_peditor_msg('peditor.openBuilder')]));
+                }
+            }
+        });
+    },
     pageShown: function() {
         $("#" + this.id).trigger("chosen:updated");
     }

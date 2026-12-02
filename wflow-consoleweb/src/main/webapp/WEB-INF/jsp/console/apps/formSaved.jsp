@@ -8,7 +8,11 @@
         var field = $(iframe).data('field');
         if (field) {
             field.addNewOption('<c:out value="${formDefinition.id}"/>', '<c:out value="${formDefinition.name}"/>');
-            parent.JPopup.hide('navCreateNewDialog', false);
+            parent.JPopup.hide('navCreateNewDialog', false, function() {
+                if (typeof field.confirmOpenNewItem === "function") {
+                    field.confirmOpenNewItem('<c:out value="${formDefinition.id}"/>');
+                }
+            });
             handled = true;
         }
     }
