@@ -2523,13 +2523,48 @@ window._CustomBuilder = {
      */
     permissionViewBeforeClosed : function(view) {
         CustomBuilder.isViewerWithPE = false;
-        CustomBuilder.Builder.selectedEl = null;
-        
-        if (CustomBuilder.Builder.selectedElBeforePermission !== null && CustomBuilder.Builder.selectedElBeforePermission !== undefined) {
-            CustomBuilder.Builder.selectNode(CustomBuilder.Builder.selectedElBeforePermission);
-        }
+        CustomBuilder.reselectElementAfterTool(CustomBuilder.Builder.selectedElBeforePermission);
         
         $("#cbuilder-json").off("change.permissionViewInit undo.permissionViewInit redo.permissionViewInit");
+    },
+    
+    /*
+     * Reselect the element that was selected before an advanced tool was opened, called when the tool is closed.
+     * Undo/redo while the tool is open rebuilds the canvas, so the saved element may no longer be on the page.
+     */
+    reselectElementAfterTool : function(savedEl) {
+        var self = CustomBuilder.Builder;
+        var isLive = function(el) {
+            return el !== null && el !== undefined && $(el).length > 0 && $(el).data("data") !== undefined && $.contains(self.frameBody[0], $(el)[0]);
+        };
+        
+        //the element reselected by Builder.load after an undo/redo in the tool
+        var reloadedEl = self.selectedEl;
+        self.selectedEl = null;
+        
+        if (savedEl === null || savedEl === undefined) {
+            return;
+        }
+        
+        if (isLive(savedEl)) {
+            self.selectNode($(savedEl));
+        } else if (isLive(reloadedEl)) {
+            self.selectNode($(reloadedEl));
+        } else {
+            //find the live equivalent of the saved element, keeping its position among the elements matching the same selector
+            var selector = "";
+            if ($(savedEl).is("[data-cbuilder-id]")) {
+                selector = '[data-cbuilder-id="' + $(savedEl).data("cbuilder-id") + '"]';
+            } else {
+                selector = '[data-cbuilder-id="' + $(savedEl).closest("[data-cbuilder-id]").data("cbuilder-id") + '"] ';
+                selector += '[data-cbuilder-classname="' + $(savedEl).data("cbuilder-classname") + '"]';
+            }
+            var index = Math.max(0, $(savedEl).parents().last().find(selector).index(savedEl));
+            var liveEl = self.frameBody.find(selector);
+            if (liveEl.length > 0) {
+                self.selectNode(liveEl.eq(Math.min(index, liveEl.length - 1)));
+            }
+        }
     },
     
     /*
@@ -4668,6 +4703,9 @@ window._CustomBuilder.Builder = {
         
         var data = $(node).data("data");
         var component = self.parseDataToComponent(data);
+        if (component === null || component === undefined) {
+            return;
+        }
         var type = component.builderTemplate.getParentContainerAttr(data, component);
         
         CustomBuilder.copy(data, type);
