@@ -538,102 +538,114 @@ li.item:has(.builder-actions > *:nth-child(3)) *:is(.item-label, .item-id) {
 #version-global-banner {
     position:fixed;
     top:0px;
-    z-index:200; 
+    z-index:2100; 
     height: 100vh;
     width: 100vw;
     pointer-events: auto;
-    background: rgba(0, 0, 0, 0.35); 
+    background: rgba(0, 0, 0, 0.30);
 }
-#version-global-banner > div {
-    display: flex;
-    gap: 0px;
-    padding: 8px;
-    background: var(--theme-version-banner-bg-color, #fef8e8);
-    border: 1px solid var(--theme-version-banner-border-color, rgb(255, 204, 128));
-    border-radius: 8px;
-    font-size: 12px;
-    color: var(--theme-version-banner-text-color, #5B3E2B);
-    box-shadow: rgba(0, 0, 0, 0.08) 0px 6px 18px;
-    pointer-events: auto;
-    flex-direction: column;
+#version-global-banner > .version-warning-dialog {
     position: fixed;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    width: 766px;
+    max-width: calc(100vw - 32px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 38px 24px 40px;
+    background: var(--theme-version-banner-bg-color, #ffffff);
+    border: 1px solid var(--theme-version-banner-border-color, #e6e6e6);
+    border-radius: 8px;
+    color: var(--theme-version-banner-text-color, #333333);
+    box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05);
+    font-size: 13px;
 }
-#version-global-banner.error > div {
-    background: #FDECEC;
-    border: 1px solid #F5A3A3;
+#version-global-banner > .version-warning-dialog:focus {
+    outline: none;
 }
-#version-global-banner > div > #version-warning-message {
+.rtl #version-global-banner > .version-warning-dialog {
+    direction: rtl;
+}
+#version-global-banner .version-warning-header {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 16px;
+    gap: 12px;
 }
-.rtl #version-global-banner > div > #version-warning-message {
-    flex-direction: row-reverse;
+#version-global-banner .version-warning-header > i {
+    color: #ff9800;
+    font-size: 20px;
 }
-#version-global-banner > div > #version-warning-message > i {
-    color: #FF7900;
+#version-global-banner.error .version-warning-header > i {
+    color: var(--theme-danger-color, #dc3545);
+}
+#version-global-banner .version-warning-header > strong {
+    flex: 1 1 auto;
+    font-size: 20px;
+    font-weight: 600;
+}
+#version-global-banner #version-warning-text {
+    margin: 0;
     font-size: 18px;
 }
-#version-global-banner > div > #version-warning-message > strong {
-    flex: 1 1 100%;
-}
-.rtl #version-global-banner > div > #version-warning-message > strong {
-    direction: rtl;
-}
-#version-global-banner > div > #message {
-    font-size: 14px;
-    font-weight: 200;
+#version-global-banner .version-warning-footer {
     display: flex;
-    gap: 100px;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
 }
-.rtl #version-global-banner > div > #message {
-    direction: rtl;
+#version-global-banner .version-warning-footer label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: normal;
+    cursor: pointer;
 }
-#version-global-banner .version-warning-dot {
-    width: 10px;
-    height: 10px;
-    background: #ff9800;
-    border-radius: 3px;
-    display: inline-block;
+#version-global-banner .version-warning-footer input[type=checkbox] {
+    margin: 0;
+    width: 18px; /* same as the builder theme's drawn box, so it centres on the label */
+    height: 18px;
+    cursor: pointer;
+}
+.rtl #version-global-banner .version-warning-footer input[type=checkbox] {
+    direction: ltr; /* keep the builder theme's absolutely positioned checkmark inside the box */
 }
 #version-global-banner #open-latest-version-btn {
-    margin: 0px;
-    padding: 4px 8px;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 7px 28px;
     border: none;
-    background: #ff9800;
-    color: #fff;
     border-radius: 6px;
-    font-size: 12px;
+    background: #ff9800;
+    color: #000;
+    font-size: 16px;
+    font-weight: 500;
+    box-shadow: none;
     cursor: pointer;
-
-    transition: 
-        background 0.2s ease,
-        transform 0.15s ease,
-        box-shadow 0.2s ease;
+    transition: background 0.2s ease;
 }
-#version-global-banner #open-latest-version-btn:hover {
-    background: #f57c00; /* darker orange */
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+#version-global-banner #open-latest-version-btn:hover,
+#version-global-banner #open-latest-version-btn:focus-visible {
+    background: #f57c00;
 }
 #version-global-banner #dismiss-version-alert {
+    margin: 0;
+    padding: 0;
     background: none;
     border: none;
     box-shadow: none;
-    font-size: 14px;
+    font-size: 20px;
     line-height: 1;
+    color: var(--theme-version-dismiss-text-color, #6c757d);
     cursor: pointer;
-    color: var(--theme-version-dismiss-text-color, #795548);
-    padding: 0px;
-    text-align: end;
 }
-#version-global-banner #dismiss-version-alert:hover{
-    color: rgb(220, 53, 69);
+#version-global-banner #dismiss-version-alert:hover {
+    color: var(--theme-version-banner-text-color, #333333);
 }
 /*  */
 .nv-tags label:has(+ [data-id]) {

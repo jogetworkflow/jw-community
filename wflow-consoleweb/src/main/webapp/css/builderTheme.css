@@ -41,10 +41,10 @@ body[builder-theme='dark'], body[system-theme='dark']{
     --theme-link-color-2: #AAAAAA;
     --theme-danger-color: #dc3545;
 
-    --theme-version-banner-bg-color: #242424;
-    --theme-version-banner-border-color: none;
-    --theme-version-banner-text-color: #FFFFFF;
-    --theme-version-dismiss-text-color: #FFFFFF;
+    --theme-version-banner-bg-color: #27292C;
+    --theme-version-banner-border-color: #A6A6A6;
+    --theme-version-banner-text-color: var(--theme-label-color-1);
+    --theme-version-dismiss-text-color: var(--theme-link-color-2);
 
     --theme-shading-top:#1d1d1d00;
     --theme-shading-bottom:#1d1d1dcc;
