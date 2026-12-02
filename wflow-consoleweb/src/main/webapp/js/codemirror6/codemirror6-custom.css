@@ -212,13 +212,11 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
   border-radius: 8px !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
   width: auto !important;
-  min-width: 240px !important;
+  min-width: 0px !important;
   max-width: 350px !important;
   font-size: 13px !important;
-  position: absolute !important;
-  margin-bottom: 4px !important;
-  margin-top: 4px !important;
-  margin-left: 4px !important;
+  position: relative !important;
+  margin: 4px 4px 0 0 !important;
   z-index: 100 !important;
   box-sizing: border-box !important;
   opacity: 1 !important;
@@ -231,27 +229,36 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
     height:100% !important;
 }
 
-#json_definition .cm-editor .cm-panel.cm-search,
-#xpdl_definition .cm-editor .cm-panel.cm-search,
-.cm6-maximized .cm-editor .cm-panel.cm-search {
-  width: auto !important;
+#json_definition .cm-editor .cm-panels-top,
+#xpdl_definition .cm-editor .cm-panels-top,
+#description_editor .cm-editor .cm-panels-top {
+  margin-top: 50px !important;
+}
+
+.cm-editor .cm-panels.cm-panels-top {
+  position: absolute !important;
+  left: auto !important;
+  right: 0 !important;
+  border: none !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  z-index: 9999 !important;
+}
+
+.cm-editor .cm-panel.cm-search {
+  cursor: move;
+  touch-action: none;
+}
+
+.cm-editor .cm-search .cm-textfield {
+    cursor: text;
+}
+
+.cm-editor .cm-panels-top.cm-search-undocked > .cm-panel.cm-search {
+  position: absolute !important;
   margin: 0 !important;
-  min-width: 300px !important;
-  top: 15% !important;
-  right: calc(300px + 10%) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-  position: fixed !important;
+  width: max-content !important;
 }
-
-.cm-editor .cm-panels {
-    position: absolute !important;
-    left: unset !important;
-    right: calc(10% + 300px);
-    border: none !important;
-    width: fit-content !important;
-    z-index: 9999 !important;
-}
-
 
 .cm-editor {
   position: relative !important;
@@ -262,6 +269,8 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
   display: flex !important;
   align-items: center !important;
   gap: 4px !important;
+  position: relative !important;
+  padding-inline-end: 26px !important;
 }
 
 
@@ -291,6 +300,17 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
   font-size: 13px !important;
   min-width: 150px !important;
   height: auto !important;
+}
+
+.cm-editor .cm-search-row1,
+.cm-editor .cm-search-row2 {
+  flex-wrap: wrap !important;
+}
+
+.cm-editor .cm-search-row1 .cm-textfield,
+.cm-editor .cm-search-row2 .cm-textfield {
+  flex: 1 1 60px !important;
+  min-width: 60px !important;
 }
 
 
@@ -329,6 +349,33 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
 .cm-search-toggle:hover {
   opacity: 1 !important;
   background-color: rgba(128, 128, 128, 0.1) !important;
+  border-color: rgba(128, 128, 128, 0.3) !important;
+}
+
+.cm-search-dock {
+  background: none !important;
+  border: 1px solid transparent !important;
+  cursor: pointer !important;
+  padding: 2px !important;
+  color: inherit !important;
+  opacity: 0.6 !important;
+  margin: 0 2px !important;
+  border-radius: 3px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 22px !important;
+  height: 22px !important;
+  box-shadow: none !important;
+}
+
+.cm-search-dock[aria-pressed="true"] {
+  opacity: 1 !important;
+  background-color: rgba(128, 128, 128, 0.15) !important;
+}
+
+.cm-search-dock:hover {
+  opacity: 1 !important;
   border-color: rgba(128, 128, 128, 0.3) !important;
 }
 
@@ -424,8 +471,11 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
   cursor: pointer !important;
   font-size: 24px !important;
   padding: 0 2px !important;
-  margin-left: auto !important;
-  position: static !important;
+  margin: 0 !important;
+  position: absolute !important;
+  top: 0 !important;
+  inset-inline-start: auto !important;
+  inset-inline-end: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   height: 24px !important;
@@ -492,6 +542,10 @@ body[builder-theme='dark'] .cm6-shortcut kbd {
   color: #000 !important;
 }
 
+/* Full screen */
+body:has(.code-editor.cm6-maximized) #quick-nav-bar {
+  display: none !important;
+}
 
 /* Dark Theme Search Overrides */
 .cm-theme-dark .cm-panel.cm-search,
@@ -619,9 +673,6 @@ body[builder-theme] button {
   padding: 0px;
 }
 
-/* the JS theme fixes .cm-line height to 1.5em, which makes long wrapped lines
-   (e.g. custom CSS/HTML property values in the JSON definition view) overflow
-   and paint over the lines below; lines must be able to grow when wrapped */
 .cm-editor .cm-line {
   height: auto !important;
   min-height: 1.5em;
