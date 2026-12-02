@@ -1,6 +1,7 @@
 <%@ include file="/WEB-INF/jsp/includes/taglibs.jsp" %>
 
 <commons:popupHeader bodyCssClass=" builder-popup" builderTheme="true"/>
+    <script type="text/javascript" src="${pageContext.request.contextPath}/web/console/i18n/peditor?build=<fmt:message key="build.number"/>"></script>
     <script type="text/javascript" src="${pageContext.request.contextPath}/js/codemirror6/codemirror6-bundle.js"></script>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/wro/codeMirror6.min.css" />
 

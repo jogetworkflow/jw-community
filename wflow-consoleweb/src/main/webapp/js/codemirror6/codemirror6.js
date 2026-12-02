@@ -102,6 +102,165 @@ var markTextExtension = cm.StateField.define({
 });
 
 
+// --- Search panel: position, dragging and scrolling ---
+// The editor can be taller than the area that scrolls it: in the property editor it grows to fit its
+// content and the surrounding page scrolls instead. So the search panel is placed relative to the part
+// of the editor the user can see, not to the editor's own top edge:
+//   docked (default) - top-right corner of the visible part of the editor
+//   undocked         - where the user dragged it, kept inside the visible part of the editor
+// Undocked panel offsets ({right, top}) per editor element, kept while the page is open
+var undockedSearchPanels = new WeakMap();
+
+// top and bottom of the part of an element that is not cut off by the window or a clipping ancestor
+var getVisibleBounds = function(el) {
+    var win = el.ownerDocument.defaultView || window;
+    var top = 0, bottom = win.innerHeight;
+    for (var p = el.parentNode; p && p.nodeType === 1 && p !== el.ownerDocument.body;) {
+        var style = win.getComputedStyle(p);
+        if (style.overflowX !== 'visible' || style.overflowY !== 'visible') {
+            var r = p.getBoundingClientRect();
+            top = Math.max(top, r.top + p.clientTop);
+            bottom = Math.min(bottom, r.top + p.clientTop + p.clientHeight);
+        }
+        // an absolute/fixed element is only clipped through its offset parent's chain
+        p = (style.position === 'absolute' || style.position === 'fixed') ? p.offsetParent : p.parentNode;
+    }
+    return { top: top, bottom: bottom };
+};
+
+var cm6Msg = function(key, fallback) {
+    var lookups = [['get_peditor_msg', 'peditor.'], ['get_console_msg', 'console.']];
+    for (var i = 0; i < lookups.length; i++) {
+        var lookup = window[lookups[i][0]];
+        if (typeof lookup === 'function') {
+            var msg = lookup(lookups[i][1] + key);
+            if (msg && msg.indexOf('??') !== 0) return msg;
+        }
+    }
+    return fallback;
+};
+
+var dockSearchPanel = function(editorDom) {
+    var panels = editorDom.querySelector('.cm-panels-top');
+    var panel = panels && panels.querySelector('.cm-search');
+    if (!panel) return;
+    var offset = undockedSearchPanels.get(editorDom);
+    panels.classList.toggle('cm-search-undocked', !!offset);
+    var dockButton = panel.querySelector('.cm-search-dock');
+    if (dockButton) {
+        dockButton.setAttribute('aria-pressed', offset ? 'false' : 'true');
+        var dockTitle = offset
+            ? cm6Msg('codemirror6.dockSearch', 'Dock to top right.')
+            : cm6Msg('codemirror6.searchDocked', 'Docked to top right. Drag the panel to move it.');
+        if (dockButton.title !== dockTitle) dockButton.title = dockTitle;
+    }
+    var rect = editorDom.getBoundingClientRect();
+    var visible = getVisibleBounds(editorDom);
+    var height = panel.offsetHeight;
+    // The panels container always sits at the top-right corner of the visible area, inside the editor.
+    // CodeMirror measures it to keep matches clear of the panel when scrolling, so it must not follow an
+    // undocked panel down the editor.
+    panels.style.top = Math.min(Math.max(0, rect.height - height), Math.max(0, visible.top - rect.top)) + 'px';
+    if (!offset) {
+        panel.style.top = panel.style.right = '';
+        panel.style.removeProperty('max-width');
+        return;
+    }
+    // undocked: position the panel from that corner, kept inside the visible part of the editor
+    var cornerTop = panels.getBoundingClientRect().top;
+    var maxTop = Math.min(visible.bottom, rect.bottom) - height - cornerTop;
+    panel.style.setProperty('max-width', rect.width + 'px', 'important'); // no wider than the editor
+    panel.style.top = Math.max(0, Math.min(offset.top, maxTop)) + 'px';
+    panel.style.right = Math.max(0, Math.min(offset.right, rect.width - panel.offsetWidth)) + 'px';
+};
+var dockAllSearchPanels = function() {
+    document.querySelectorAll('.cm-editor > .cm-panels-top').forEach(function(panels) {
+        dockSearchPanel(panels.parentNode);
+    });
+};
+
+// where the panel is now, as an undocked offset from the panels container's corner
+var getSearchPanelOffset = function(editorDom, panel) {
+    var r = panel.getBoundingClientRect();
+    return { right: editorDom.getBoundingClientRect().right - r.right, top: r.top - panel.parentNode.getBoundingClientRect().top };
+};
+
+// dock / undock button (undocking with it leaves the panel where it is, ready to be dragged)
+var createSearchDockButton = function(panel) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cm-search-dock';
+    // icon: a window with the panel in its top-right corner
+    button.innerHTML = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="6.5" y="3" width="4.5" height="3" fill="currentColor"/></svg>';
+    button.onclick = function(e) {
+        e.stopPropagation();
+        var editorDom = panel.closest('.cm-editor');
+        if (undockedSearchPanels.has(editorDom)) {
+            undockedSearchPanels.delete(editorDom);
+        } else {
+            undockedSearchPanels.set(editorDom, getSearchPanelOffset(editorDom, panel));
+        }
+        dockSearchPanel(editorDom);
+    };
+    return button;
+};
+
+// drag the panel by its background (not its fields or buttons); dragging undocks it
+var makeSearchPanelDraggable = function(panel) {
+    panel.addEventListener('pointerdown', function(e) {
+        if (e.button !== 0 || e.target.closest('input, button, textarea, select')) return;
+        var editorDom = panel.closest('.cm-editor');
+        var startX = e.clientX, startY = e.clientY, start = null;
+        e.preventDefault(); // no text selection while dragging, focus stays in the search field
+        panel.setPointerCapture(e.pointerId);
+        var onMove = function(ev) {
+            if (!start) {
+                if (Math.abs(ev.clientX - startX) < 3 && Math.abs(ev.clientY - startY) < 3) return; // still a click
+                start = getSearchPanelOffset(editorDom, panel);
+            }
+            undockedSearchPanels.set(editorDom, { right: start.right - (ev.clientX - startX), top: start.top + (ev.clientY - startY) });
+            dockSearchPanel(editorDom);
+            // remember where it was actually placed (kept inside the editor), not where the pointer went
+            undockedSearchPanels.set(editorDom, { right: parseFloat(panel.style.right) || 0, top: parseFloat(panel.style.top) || 0 });
+        };
+        var onUp = function() {
+            panel.removeEventListener('pointermove', onMove);
+            panel.removeEventListener('pointerup', onUp);
+            panel.removeEventListener('pointercancel', onUp);
+        };
+        panel.addEventListener('pointermove', onMove);
+        panel.addEventListener('pointerup', onUp);
+        panel.addEventListener('pointercancel', onUp);
+    });
+};
+
+// True when the user can actually see both ends of the range: inside the window, not clipped by a
+// scroll container, and not covered by the search panel or anything else (e.g. the property editor's
+// OK/Cancel bar)
+var isRangeVisible = function(view, range) {
+    var start, end;
+    try {
+        start = view.coordsAtPos(range.from, 1);
+        end = view.coordsAtPos(range.to, -1);
+    } catch (e) {
+        // "replace next" passes the next match's position in the document as it will be after the
+        // replacement, which may not exist in the current one yet: treat it as not visible
+        return false;
+    }
+    if (!start || !end) return false; // not rendered, so not on screen
+    return [[start.left + 1, (start.top + start.bottom) / 2], [end.left - 1, (end.top + end.bottom) / 2]].every(function(point) {
+        var el = view.root.elementFromPoint(point[0], point[1]);
+        return !!el && view.contentDOM.contains(el);
+    });
+};
+// Used by findNext / findPrevious: leave the view alone when the match is already visible, otherwise
+// centre it. The default ("nearest") puts it on the very edge of the scroll area, where an overlay can
+// hide it.
+var scrollToSearchMatch = function(range, view) {
+    return cm.EditorView.scrollIntoView(range, { y: isRangeVisible(view, range) ? "nearest" : "center" });
+};
+
+
 // Initialize Editor
 window.initCM6Editor = function (elementId, content, mode, isDarkMode, options) {
     // Handle backward compatibility: options can be a function (old onChange) or object
@@ -254,7 +413,7 @@ window.initCM6Editor = function (elementId, content, mode, isDarkMode, options) 
                     }
                 }))
             ].concat(Array.isArray(lintExt) ? lintExt : [lintExt]).concat([
-                cm.syntaxHighlighting(cm.oneDarkHighlightStyle, { fallback: true }), cm.search({ top: true }), cm.highlightSelectionMatches(), cm.EditorView.lineWrapping,
+                cm.syntaxHighlighting(cm.oneDarkHighlightStyle, { fallback: true }), cm.search({ top: true, scrollToMatch: scrollToSearchMatch }), cm.highlightSelectionMatches(), cm.EditorView.lineWrapping,
                 cm.EditorView.editorAttributes.of({ class: isDarkMode ? "cm-theme-dark" : "cm-theme-light" }),
                 isDarkMode ? cm.oneDark : [],
                 cm.keymap.of([].concat(cm.defaultKeymap).concat(cm.historyKeymap).concat([
@@ -309,27 +468,10 @@ window.initCM6Editor = function (elementId, content, mode, isDarkMode, options) 
                     if (p) {
                         ['BR', '.cm-match-counter', '.cm-search-info'].forEach(function(s) { p.querySelectorAll(s).forEach(function(e) { e.remove(); }); });
                         
-                        // Make search panel draggable using jQuery UI
-                        if (!p.classList.contains('cm-draggable')) {
-                            p.classList.add('cm-draggable');
-                            
-
-                            // Use jQuery UI draggable for better drag functionality
-                            $(p).draggable({
-                                cursor: 'move',
-                                containment: 'window',
-                                zIndex: 10000,
-                                start: function() {
-                                    $(this).css('position', 'absolute');
-                                },
-                                stop: function() {
-                                    // Ensure position remains absolute after drag
-                                    $(this).css('position', 'absolute');
-                                }
-                            });
-                            
-
-                            p.title = 'Drag to move search panel';
+                        // move the panel by dragging its background, which undocks it (makeSearchPanelDraggable)
+                        if (!p.classList.contains('cm-search-movable')) {
+                            p.classList.add('cm-search-movable');
+                            makeSearchPanelDraggable(p);
                         }
 
                         var ensureRow = function(cls, contentFn) {
@@ -362,6 +504,7 @@ window.initCM6Editor = function (elementId, content, mode, isDarkMode, options) 
                             var i = p.querySelector('.cm-textfield');
                             if (i) { r.appendChild(i); setTimeout(function() { i.focus(); }, 0); }
                             ['next', 'prev'].forEach(function(n) { var b = p.querySelector('button[name="' + n + '"]'); if (b) r.appendChild(b); });
+                            r.appendChild(createSearchDockButton(p));
                             var close = p.querySelector('button[name="close"]');
                             if (close) r.appendChild(close);
                         });
@@ -390,6 +533,7 @@ window.initCM6Editor = function (elementId, content, mode, isDarkMode, options) 
                         // remove old row and add new row
                         var old = p.querySelector('.cm-search-row3'); if (old) old.remove();
                         p.appendChild(r3);
+                        dockSearchPanel(u.view.dom);
                     }
                     // update content
                     if (u.docChanged) {
@@ -706,6 +850,10 @@ var toggleFullscreen = function(editorView) {
 
 
 // Event Listeners
+// keep open search panels in place while the page / property editor / editor scrolls
+// (capture phase, because scroll events of inner elements do not bubble)
+document.addEventListener("scroll", dockAllSearchPanels, true);
+window.addEventListener("resize", dockAllSearchPanels);
 document.addEventListener("mouseover", function(e) {
     if (e.target && e.target.matches && e.target.matches('.cm-search button[name="replace"]')) { e.target.title = "Replace"; e.target.setAttribute('aria-label', 'Replace'); }
     if (e.target && e.target.matches && e.target.matches('.cm-search button[name="replaceAll"]')) { e.target.title = "Replace all"; e.target.setAttribute('aria-label', 'Replace all'); }
