@@ -12,7 +12,7 @@ import org.joget.apps.app.service.AppUtil;
 import org.joget.directory.model.User;
 import org.joget.workflow.model.service.WorkflowUserManager;
 
-@WebServlet(urlPatterns = "/web/presence", asyncSupported = true)
+@WebServlet(urlPatterns = "/web/presence", asyncSupported = true, loadOnStartup = 1)
 public class PresenceServlet extends HttpServlet {
     
     @Override
@@ -29,7 +29,8 @@ public class PresenceServlet extends HttpServlet {
             response.setCharacterEncoding("UTF-8");
 
             // Start asynchronous context and add listeners to remove it in case of errors
-            PresenceManager.registerRequest(request);
+            WorkflowUserManager wum = (WorkflowUserManager)AppUtil.getApplicationContext().getBean("workflowUserManager");
+            PresenceManager.registerRequest(request, response, wum.getCurrentUser());
 
         } else {
             response.sendRedirect(request.getContextPath());
@@ -41,9 +42,7 @@ public class PresenceServlet extends HttpServlet {
         if ("join".equals(request.getParameter("action"))) {
             WorkflowUserManager wum = (WorkflowUserManager)AppUtil.getApplicationContext().getBean("workflowUserManager");
             User user = wum.getCurrentUser();
-            String path = PresenceManager.getPath(request);
-            String sessionId = request.getSession().getId();
-            PresenceManager.join(path, sessionId, user);
+            PresenceManager.join(request, user);
         } else if ("leave".equals(request.getParameter("action"))) {
             String path = PresenceManager.getPath(request);
             String sessionId = request.getSession().getId();
