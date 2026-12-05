@@ -16,8 +16,7 @@ public class PresenceListener implements HttpSessionListener{
     @Override
     public void sessionDestroyed(HttpSessionEvent se) {
         try {
-            String sessionId = se.getSession().getId();
-            PresenceManager.leave(null, sessionId);
+            PresenceManager.sessionDestroyed(se.getSession());
         } catch(Exception e) {
             LogUtil.debug(getClass().getName(), e.getMessage());
         }
