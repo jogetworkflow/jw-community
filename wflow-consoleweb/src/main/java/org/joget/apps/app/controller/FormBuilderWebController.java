@@ -174,12 +174,14 @@ public class FormBuilderWebController {
 
         // add plugin to palette
         for (Plugin plugin : list) {
+            PropertyEditable elementProperty = (PropertyEditable) plugin;
             Map<String, Object> pluginObject = new HashMap<>();
-            pluginObject.put("className", plugin.getClass().getName());
+            // getClassName(), not getClass().getName(): the plugin may be a CGLIB proxy whose class name ends in $$SpringCGLIB$$0,
+            // which would not match the palette keys rendered at page load
+            pluginObject.put("className", elementProperty.getClassName());
             pluginObject.put("i18nLabel", plugin.getI18nLabel());
             pluginObject.put("developer", ((DefaultPlugin) plugin).getDeveloperMode());
-            
-            PropertyEditable elementProperty = (PropertyEditable) plugin;
+
             JSONArray jsonArray = new JSONArray(elementProperty.getPropertyOptions());
             JSONArray newPropertyOptions = new JSONArray();
             for (int i = 0; i < jsonArray.length(); i++) {
