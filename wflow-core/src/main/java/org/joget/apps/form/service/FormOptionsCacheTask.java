@@ -12,6 +12,9 @@ public class FormOptionsCacheTask implements Runnable {
     private final String profile;
     private String cacheKey;
     private List<String> resyncKeys;
+    private String stampApp;
+    private String stampWriteApp;
+    private FormOptionsCacheAspect.Fill fillDone;
     private AppDefinition appDef;
     // set by the scheduling thread after the task may already be running, so it must be volatile
     private volatile ScheduledFuture scheduledFuture;
@@ -38,6 +41,31 @@ public class FormOptionsCacheTask implements Runnable {
         return task;
     }
 
+    // One-shot load of the options a reader found missing; the fill is told once the load has been
+    // picked up and once it has ended, whatever its outcome. Created on the reader's thread, for
+    // its profile.
+    static FormOptionsCacheTask forKeyFill(String cacheKey, AppDefinition appDef, FormOptionsCacheAspect.Fill fill) {
+        FormOptionsCacheTask task = new FormOptionsCacheTask(cacheKey, appDef);
+        task.fillDone = fill;
+        return task;
+    }
+
+    // One-shot check of the app's stamp, for a reader that may not list the cache's keys. appPrefix is
+    // the reader's own app key. Created on the reader's thread, for its profile.
+    static FormOptionsCacheTask forStampCheck(String appPrefix, AppDefinition appDef) {
+        FormOptionsCacheTask task = new FormOptionsCacheTask(null, appDef);
+        task.stampApp = appPrefix;
+        return task;
+    }
+
+    // One-shot write of the app's stamp for saves that waited for it. appKey is the saver's own app key.
+    // Created on the saver's thread, for its profile.
+    static FormOptionsCacheTask forStampWrite(String appKey) {
+        FormOptionsCacheTask task = new FormOptionsCacheTask(null, null);
+        task.stampWriteApp = appKey;
+        return task;
+    }
+
     public ScheduledFuture getScheduledFuture() {
         return scheduledFuture;
     }
@@ -49,6 +77,57 @@ public class FormOptionsCacheTask implements Runnable {
     @Override
     public void run() {
         try {
+            if (fillDone != null) {
+                boolean started = false;
+                try {
+                    fillDone.started();
+                    AppUtil.setCurrentAppDefinition(appDef);
+                    HostManager.setCurrentProfile(profile);
+                    try {
+                        started = true;
+                        // runs fillDone itself, or hands it to a load of the key that is running
+                        FormOptionsCacheAspect.fillOptionsCache(cacheKey, fillDone);
+                    } finally {
+                        HostManager.resetProfile();
+                    }
+                } finally {
+                    if (!started) {
+                        fillDone.run();
+                    }
+                }
+                return;
+            }
+            if (stampWriteApp != null) {
+                try {
+                    HostManager.setCurrentProfile(profile);
+                    long again = FormOptionsAppStamp.flush(stampWriteApp);
+                    if (again > 0) {
+                        // the write failed: tried again, in this same profile
+                        FormOptionsCacheAspect.scheduleStampWrite(stampWriteApp, again);
+                    }
+                } catch (RuntimeException | Error e) {
+                    // not to be waited for: the next save asks for a new one
+                    FormOptionsAppStamp.unschedule(stampWriteApp);
+                    throw e;
+                } finally {
+                    HostManager.resetProfile();
+                }
+                return;
+            }
+            if (stampApp != null) {
+                AppUtil.setCurrentAppDefinition(appDef);
+                try {
+                    HostManager.setCurrentProfile(profile);
+                    javax.cache.Cache cache = AppUtil.getCache("org.joget.cache.FORM_OPTIONS_CACHE");
+                    if (cache != null) {
+                        FormOptionsCacheAspect.applyChangesOfOtherNodes(cache, appDef, false);
+                    }
+                } finally {
+                    FormOptionsCacheAspect.STAMP_HANDOFFS.remove(stampApp);
+                    HostManager.resetProfile();
+                }
+                return;
+            }
             if (resyncKeys != null) {
                 AppUtil.setCurrentAppDefinition(appDef);
                 try {
@@ -82,7 +161,7 @@ public class FormOptionsCacheTask implements Runnable {
                     }
                 } else {
                     AppUtil.setCurrentAppDefinition(appDef);
-                    FormOptionsCacheAspect.syncOptionsCache(cacheKey);
+                    FormOptionsCacheAspect.syncOptionsCacheUnlessLoading(cacheKey);
                 }
             } finally {
                 // always reset, so the profile stack never leaks to the next task on this pooled thread
@@ -90,6 +169,9 @@ public class FormOptionsCacheTask implements Runnable {
             }
         } catch (Exception e) {
             LogUtil.error(FormOptionsCacheTask.class.getName(), e, "Profile : " + profile);
+        } finally {
+            // the scheduler's threads are pooled: the next task on this one must not find this app
+            AppUtil.setCurrentAppDefinition(null);
         }
     }
 }

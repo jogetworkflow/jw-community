@@ -6,7 +6,7 @@
     <id name="id" column="id" type="string"/>
     <!--
       Indexed because "property" is the real lookup key - the primary key "id" is a random UUID
-      and is never queried. Every SetupDao.find("WHERE property = ?") was a full table scan, which
+      for most settings (the form options stamp row, with a fixed id, is read by id). Every SetupDao.find("WHERE property = ?") was a full table scan, which
       matters because CACHE_LAST_CLEAR_ rows accumulate one per cache key ever invalidated. On a
       20,000-row wf_setup the lookup measured 8.1 ms unindexed vs 0.09 ms indexed (#2085).
       Declared here rather than only in the install scripts so hbm2ddl (auto=update) creates it on
