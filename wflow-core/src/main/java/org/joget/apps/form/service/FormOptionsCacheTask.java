@@ -13,7 +13,8 @@ public class FormOptionsCacheTask implements Runnable {
     private String cacheKey;
     private List<String> resyncKeys;
     private AppDefinition appDef;
-    private ScheduledFuture scheduledFuture;
+    // set by the scheduling thread after the task may already be running, so it must be volatile
+    private volatile ScheduledFuture scheduledFuture;
 
     // The profile is captured from the ambient context at CONSTRUCTION, never accepted from the caller:
     // the task later restores it on a pooled scheduler thread, and this class is exempted from the
@@ -66,24 +67,26 @@ public class FormOptionsCacheTask implements Runnable {
                 }
                 return;
             }
-            if (FormOptionsCacheAspect.syncPaused(cacheKey)) {
-                scheduledFuture.cancel(true);
-                if (LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {
-                    LogUtil.debug(FormOptionsCacheAspect.class.getName(), "Stop syncOptionsCache: " + cacheKey);
-                }
-            } else {
-                AppUtil.setCurrentAppDefinition(appDef);
-                // This task is rescheduled on a ScheduledFuture/pooled scheduler thread. Without
-                // try/finally here, an exception from syncOptionsCache() leaves HostManager's
-                // previousProfileStack ThreadLocal leaked on that pooled thread, recoverable by a
-                // later, unrelated task via a bare HostManager.resetProfile() call (unguarded, no
-                // SecurityManager check applies to it).
-                try {
-                    HostManager.setCurrentProfile(profile);
+            // The idle marker is read in this task's own profile: a pooled scheduler thread can still
+            // carry another tenant's profile, which does not see this tenant's marker, and the task
+            // would then cancel itself before its first load.
+            try {
+                HostManager.setCurrentProfile(profile);
+                if (FormOptionsCacheAspect.stopIfIdle(cacheKey, scheduledFuture, new FormOptionsCacheAspect.IdleCheck() {
+                    public boolean idle() {
+                        return FormOptionsCacheAspect.syncPaused(cacheKey);
+                    }
+                })) {
+                    if (LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {
+                        LogUtil.debug(FormOptionsCacheAspect.class.getName(), "Stop syncOptionsCache: " + cacheKey);
+                    }
+                } else {
+                    AppUtil.setCurrentAppDefinition(appDef);
                     FormOptionsCacheAspect.syncOptionsCache(cacheKey);
-                } finally {
-                    HostManager.resetProfile();
                 }
+            } finally {
+                // always reset, so the profile stack never leaks to the next task on this pooled thread
+                HostManager.resetProfile();
             }
         } catch (Exception e) {
             LogUtil.error(FormOptionsCacheTask.class.getName(), e, "Profile : " + profile);
