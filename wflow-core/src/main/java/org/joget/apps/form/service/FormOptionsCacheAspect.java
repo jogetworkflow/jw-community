@@ -336,28 +336,113 @@ public class FormOptionsCacheAspect {
         return rowset;
     }
     
-    public static synchronized void startSyncCache(String cacheKey, String durationStr, String idleStr, AppDefinition appDef) {
-        if (syncPaused(cacheKey)) {
-            Integer duration = 0;
-            if (durationStr != null && !durationStr.isEmpty()) {
-                try {
-                    duration = Integer.parseInt(durationStr); 
-                } catch(Exception ex) {}
-            }
+    // Starts are guarded per key, never by a JVM-wide lock: every tenant's binders share this class,
+    // so a slow cache or scheduler call for one binder must not hold up any other.
+    public static void startSyncCache(String cacheKey, String durationStr, String idleStr, AppDefinition appDef) {
+        if (!STARTS_IN_FLIGHT.add(cacheKey)) {
+            // another thread is starting this binder's sync right now
+            return;
+        }
+        try {
+            scheduleSyncIfNotRunning(cacheKey, durationStr, idleStr, appDef);
+        } finally {
+            STARTS_IN_FLIGHT.remove(cacheKey);
+        }
+    }
 
-            if (duration > 0) {
-                if (LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {    
-                    LogUtil.debug(FormOptionsCacheAspect.class.getName(), "start sync cache for " + cacheKey + " with duration " + duration + "s");
-                }
-                updateLastActive(cacheKey, idleStr);
-                
-                ThreadPoolTaskScheduler scheduler = (ThreadPoolTaskScheduler) AppUtil.getApplicationContext().getBean("formOptionsCacheExecutor");
+    private static void scheduleSyncIfNotRunning(final String cacheKey, String durationStr, String idleStr, final AppDefinition appDef) {
+        int duration = 0;
+        if (durationStr != null && !durationStr.isEmpty()) {
+            try {
+                duration = Integer.parseInt(durationStr);
+            } catch(Exception ex) {}
+        }
+        if (duration <= 0) {
+            return;
+        }
+        // marked before the start is recorded, so a task that checks for idleness after the start sees it
+        updateLastActive(cacheKey, idleStr);
+
+        final int interval = duration;
+        // looked up before scheduling, which holds the sync registry's lock
+        final ThreadPoolTaskScheduler scheduler = (ThreadPoolTaskScheduler) AppUtil.getApplicationContext().getBean("formOptionsCacheExecutor");
+        boolean scheduled = scheduleUnlessRunning(cacheKey, new SyncScheduler() {
+            public ScheduledFuture schedule() {
                 // Task captures the ambient profile itself at construction (we are on the correct
                 // profile's thread here); never pass a caller-chosen profile in.
                 FormOptionsCacheTask task = new FormOptionsCacheTask(cacheKey, appDef);
-                ScheduledFuture scheduledFuture = scheduler.scheduleAtFixedRate(task, duration * 1000);
+                ScheduledFuture scheduledFuture = scheduler.scheduleAtFixedRate(task, interval * 1000L);
                 task.setScheduledFuture(scheduledFuture);
-            }   
+                return scheduledFuture;
+            }
+        });
+        if (scheduled && LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {
+            LogUtil.debug(FormOptionsCacheAspect.class.getName(), "start sync cache for " + cacheKey + " with duration " + duration + "s");
+        }
+    }
+
+    interface SyncScheduler {
+        ScheduledFuture schedule();
+    }
+
+    interface IdleCheck {
+        boolean idle();
+    }
+
+    // The periodic syncs scheduled on this node, by cache key. Whether a sync runs is tracked here and
+    // not read from the idle marker: a use refreshes the marker, so after a sync has paused the marker
+    // can look active while nothing refreshes the options. Each start is numbered, so a sync that finds
+    // its binder idle can tell whether a start came in while it was checking.
+    private static final Map<String, ScheduledFuture> SCHEDULED_SYNCS = new HashMap<>();
+    private static final Map<String, Long> LAST_START = new HashMap<>();
+    private static long startCount = 0;
+
+    // Records a start of the key's sync and schedules it unless this node already runs one.
+    static boolean scheduleUnlessRunning(String cacheKey, SyncScheduler scheduler) {
+        synchronized (SCHEDULED_SYNCS) {
+            LAST_START.put(cacheKey, ++startCount);
+            ScheduledFuture running = SCHEDULED_SYNCS.get(cacheKey);
+            if (running != null && !running.isDone()) {
+                return false;
+            }
+            ScheduledFuture future;
+            try {
+                future = scheduler.schedule();
+            } catch (RuntimeException e) {
+                // nothing runs for this key, so nothing would ever remove its start
+                LAST_START.remove(cacheKey);
+                throw e;
+            }
+            SCHEDULED_SYNCS.put(cacheKey, future);
+            return true;
+        }
+    }
+
+    // Called by a periodic sync before each run: true when its binder is idle, in which case the sync
+    // is cancelled, or will be on its next run if its future is not handed over yet. The idle check
+    // reads the cache, so it runs outside the lock.
+    static boolean stopIfIdle(String cacheKey, ScheduledFuture future, IdleCheck check) {
+        long checkedFrom;
+        synchronized (SCHEDULED_SYNCS) {
+            checkedFrom = startCount;
+        }
+        if (!check.idle()) {
+            return false;
+        }
+        synchronized (SCHEDULED_SYNCS) {
+            Long lastStart = LAST_START.get(cacheKey);
+            if (lastStart != null && lastStart > checkedFrom) {
+                // started again while this sync was checking
+                return false;
+            }
+            if (future != null) {
+                future.cancel(false);
+                if (SCHEDULED_SYNCS.get(cacheKey) == future) {
+                    SCHEDULED_SYNCS.remove(cacheKey);
+                    LAST_START.remove(cacheKey);
+                }
+            }
+            return true;
         }
     }
     
@@ -380,7 +465,7 @@ public class FormOptionsCacheAspect {
         }
     }
     
-    public static synchronized boolean syncPaused(String cacheKey) {
+    public static boolean syncPaused(String cacheKey) {
         Cache cache = (Cache) AppUtil.getApplicationContext().getBean("formOptionsCache");
         if (cache != null) {
             Element element = cache.get(LAST_ACTIVE_CACHE_KEY_PREFIX + cacheKey);
@@ -391,50 +476,142 @@ public class FormOptionsCacheAspect {
         return true;
     }
     
-    public static synchronized void syncOptionsCache(String cacheKey) {
-        Cache cache = (Cache) AppUtil.getApplicationContext().getBean("formOptionsCache");
-        if (cache != null) {
-            String[] params = cacheKey.split("::", 5);
-            String className = params[3];
-            String json = params[4];
-
-            PluginManager pluginManager = (PluginManager) AppUtil.getApplicationContext().getBean("pluginManager");
-            FormBinder optionBinder = (FormBinder) pluginManager.getPlugin(className);
-
-            if (optionBinder != null) {
-                setInProgress(cacheKey, true);
-                optionBinder.setProperties(PropertyUtil.getPropertiesValueFromJson(json));
+    // Loads the binder's options and caches them. The key holds the profile, the app and the binder
+    // properties, so one load per key at a time is enough; loads of other binders, of this or any other
+    // tenant, never wait for it. A request for a key that is already loading makes that load run once
+    // more when it ends, so a reload asked for after a save still reads the saved rows. That reload
+    // runs with the app definition of the call that asked for it, not of the load already running.
+    public static void syncOptionsCache(final String cacheKey) {
+        final Cache cache = (Cache) AppUtil.getApplicationContext().getBean("formOptionsCache");
+        if (cache == null) {
+            return;
+        }
+        final AppDefinition appDef = AppUtil.getCurrentAppDefinition();
+        runSync(cacheKey, new OptionsSync() {
+            public FormRowSet load() {
+                AppDefinition previous = AppUtil.getCurrentAppDefinition();
+                if (previous == appDef) {
+                    return loadAndCache(cache, cacheKey);
+                }
+                AppUtil.setCurrentAppDefinition(appDef);
                 try {
-                    FormRowSet rowset = ((FormLoadBinder) optionBinder).load(null, null, null);
-                    if (rowset != null) {
-                        Integer duration = null;
-                        String durationStr = optionBinder.getPropertyString("cacheInterval");
-                        if (durationStr != null && !durationStr.isEmpty()) {
-                            try {
-                                duration = Integer.parseInt(durationStr) + BUFFER_SECONDS; 
-                            } catch(Exception ex) {}
-                        }
-                        Element element = new Element(cacheKey, rowset);
-                        if (duration != null && duration > 0) {
-                            element.setTimeToIdle(duration);
-                            element.setTimeToLive(duration);
-                        }
-                        cache.put(element);
-                        if (LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {    
-                            LogUtil.debug(FormOptionsCacheAspect.class.getName(), "syncOptionsCache: " + cacheKey);
-                        }
-                    }
-                } catch (Exception e) {
-                    if (LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {    
-                        LogUtil.error(FormOptionsCacheAspect.class.getName(), e, "syncOptionsCache: " + cacheKey);
-                    }
+                    return loadAndCache(cache, cacheKey);
                 } finally {
-                    setInProgress(cacheKey, false);
+                    AppUtil.setCurrentAppDefinition(previous);
+                }
+            }
+        });
+    }
+
+    private static FormRowSet loadAndCache(Cache cache, String cacheKey) {
+        String[] params = cacheKey.split("::", 5);
+        String className = params[3];
+        String json = params[4];
+
+        PluginManager pluginManager = (PluginManager) AppUtil.getApplicationContext().getBean("pluginManager");
+        FormBinder optionBinder = (FormBinder) pluginManager.getPlugin(className);
+        if (optionBinder == null) {
+            return null;
+        }
+        setInProgress(cacheKey, true);
+        try {
+            optionBinder.setProperties(PropertyUtil.getPropertiesValueFromJson(json));
+            FormRowSet rowset = ((FormLoadBinder) optionBinder).load(null, null, null);
+            if (rowset != null) {
+                Integer duration = null;
+                String durationStr = optionBinder.getPropertyString("cacheInterval");
+                if (durationStr != null && !durationStr.isEmpty()) {
+                    try {
+                        duration = Integer.parseInt(durationStr) + BUFFER_SECONDS;
+                    } catch(Exception ex) {}
+                }
+                Element element = new Element(cacheKey, rowset);
+                if (duration != null && duration > 0) {
+                    element.setTimeToIdle(duration);
+                    element.setTimeToLive(duration);
+                }
+                cache.put(element);
+                if (LogUtil.isDebugEnabled(FormOptionsCacheAspect.class.getName())) {
+                    LogUtil.debug(FormOptionsCacheAspect.class.getName(), "syncOptionsCache: " + cacheKey);
+                }
+            }
+            return rowset;
+        } finally {
+            setInProgress(cacheKey, false);
+        }
+    }
+
+    // keys whose options are loading now, each with the load asked for while it runs, if any
+    private static final Map<String, PendingSync> SYNCS_IN_FLIGHT = new HashMap<String, PendingSync>();
+
+    private static class PendingSync {
+        OptionsSync next;
+    }
+
+    // keys whose periodic sync is being started now
+    private static final Set<String> STARTS_IN_FLIGHT = ConcurrentHashMap.newKeySet();
+
+    interface OptionsSync {
+        FormRowSet load() throws Exception;
+    }
+
+    // Runs the load on this thread unless one for the same key is already running, in which case
+    // that one runs this load (the latest one asked for) when it ends and this call returns at once.
+    // The map lock is only held for the bookkeeping, never across a load.
+    static void runSync(String cacheKey, OptionsSync sync) {
+        PendingSync pending = new PendingSync();
+        synchronized (SYNCS_IN_FLIGHT) {
+            PendingSync running = SYNCS_IN_FLIGHT.get(cacheKey);
+            if (running != null) {
+                running.next = sync;
+                return;
+            }
+            SYNCS_IN_FLIGHT.put(cacheKey, pending);
+        }
+        boolean released = false;
+        try {
+            while (true) {
+                try {
+                    sync.load();
+                } catch (VirtualMachineError e) {
+                    throw e;
+                } catch (Throwable e) {
+                    // also a LinkageError from a plugin binder, so a load asked for meanwhile still runs
+                    logSyncFailure(cacheKey, e);
+                }
+                // checked and released under one lock, so no request can land in between and be lost
+                synchronized (SYNCS_IN_FLIGHT) {
+                    if (pending.next == null) {
+                        SYNCS_IN_FLIGHT.remove(cacheKey);
+                        released = true;
+                        return;
+                    }
+                    sync = pending.next;
+                    pending.next = null;
+                }
+            }
+        } finally {
+            if (!released) {
+                synchronized (SYNCS_IN_FLIGHT) {
+                    SYNCS_IN_FLIGHT.remove(cacheKey);
                 }
             }
         }
     }
-    
+
+    // The key ends with the binder's properties, which can hold a datasource password, so only its
+    // profile, app and binder class are logged unless debug logging is on.
+    private static void logSyncFailure(String cacheKey, Throwable e) {
+        String name = FormOptionsCacheAspect.class.getName();
+        if (LogUtil.isDebugEnabled(name)) {
+            LogUtil.error(name, e, "syncOptionsCache: " + cacheKey);
+            return;
+        }
+        String[] params = cacheKey.split("::", 5);
+        String where = (params.length >= 4) ? params[1] + "::" + params[2] + "::" + params[3] : "";
+        LogUtil.warn(name, "Could not load the cached options of " + where + ": " + e);
+    }
+
     protected static String getCacheKey(FormBinder binder) {
         String json = "";
         try {
