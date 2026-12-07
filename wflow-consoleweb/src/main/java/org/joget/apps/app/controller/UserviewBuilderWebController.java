@@ -186,7 +186,9 @@ public class UserviewBuilderWebController {
             JSONArray jsonArray = new JSONArray();
             try {
                 Map<String, Object> pluginObject = new HashMap<>();
-                pluginObject.put("className", plugin.getClass().getName());
+                // getClassName(), not getClass().getName(): the plugin may be a CGLIB proxy whose class name ends in $$SpringCGLIB$$0,
+                // which would not match the palette keys rendered at page load
+                pluginObject.put("className", ((PropertyEditable) plugin).getClassName());
                 pluginObject.put("i18nLabel", plugin.getI18nLabel());
                 pluginObject.put("developer", ((DefaultPlugin) plugin).getDeveloperMode());
 
