@@ -1,6 +1,6 @@
 <%@ include file="/WEB-INF/jsp/includes/taglibs.jsp" %>
 <%@ page import="org.joget.apps.app.service.AppUtil"%>
-<%@ taglib uri="http://displaytag.sf.net" prefix="display" %>
+<%-- the datalist table is written by dbuilder/dataListView.jsp --%>
 
 <c:set var="lang" value="<%= AppUtil.getAppLocale() %>"/>
 

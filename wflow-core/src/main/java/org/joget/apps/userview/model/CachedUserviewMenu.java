@@ -10,7 +10,7 @@ import java.util.concurrent.TimeoutException;
 import javax.cache.Cache;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import org.displaytag.tags.TableTagParameters;
+import org.joget.apps.datalist.table.DataListTableParameters;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.userview.lib.AjaxUniversalTheme;
@@ -501,7 +501,7 @@ public class CachedUserviewMenu extends UserviewMenu {
                 String pageCacheKey = UserviewCache.getCacheKey(delegate, UserviewCache.CACHE_TYPE_PAGE, null);
                 String cacheKey = pageCacheKey + ":" + sessionId;
                 boolean isAjaxTheme = getUserview().getSetting().getTheme() instanceof AjaxUniversalTheme;
-                boolean isExportRequest = request.getParameter(TableTagParameters.PARAMETER_EXPORTING) != null;
+                boolean isExportRequest = request.getParameter(DataListTableParameters.PARAMETER_EXPORTING) != null;
                 boolean isPageComponent = cacheKey.contains(":pc-");
 
                 if (isExportRequest || isPageComponent || menuAsyncCache == null || !isAjaxTheme || !"GET".equals(request.getMethod())) {

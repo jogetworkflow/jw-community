@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
-import org.displaytag.tags.TableTagParameters;
+import org.joget.apps.datalist.table.DataListTableParameters;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.app.service.JsonApiUtil;
 import org.joget.apps.datalist.model.DataList;
@@ -763,15 +763,15 @@ public class JsonApiDatalistBinder extends DataListBinderDefault {
     protected Map<String, String> getQueryParam(DataList dataList) {
         Map<String, String> param = new HashMap<String, String>();
 
-        String page = dataList.getDataListParamString(TableTagParameters.PARAMETER_PAGE);
-        String order = dataList.getDataListParamString(TableTagParameters.PARAMETER_ORDER);
-        String sort = dataList.getDataListParamString(TableTagParameters.PARAMETER_SORT);
+        String page = dataList.getDataListParamString(DataListTableParameters.PARAMETER_PAGE);
+        String order = dataList.getDataListParamString(DataListTableParameters.PARAMETER_ORDER);
+        String sort = dataList.getDataListParamString(DataListTableParameters.PARAMETER_SORT);
         
         // determine start and size
         Integer recordSize = dataList.getPageSize();
         Integer start = 0;
         
-        if (dataList.getDataListParam(TableTagParameters.PARAMETER_EXPORTTYPE) != null && dataList.getDataListParam(TableTagParameters.PARAMETER_EXPORTING) != null) {
+        if (dataList.getDataListParam(DataListTableParameters.PARAMETER_EXPORTTYPE) != null && dataList.getDataListParam(DataListTableParameters.PARAMETER_EXPORTING) != null) {
             // exporting, set full list
             page = "1";
             dataList.setPageSize(DataList.MAXIMUM_PAGE_SIZE);

@@ -64,6 +64,28 @@ public class FormPdfUtil {
     }
     
     /**
+     * @param englishFont the font for Latin text, e.g. "Times" or "Helvetica"
+     * @return the CSS font-family list of a PDF: the Latin font, then the default fonts that cover
+     * other scripts; without the Latin font when the system locale is one whose script those fonts
+     * cover, so the text keeps one look
+     */
+    public static String getFontFamily(String englishFont) {
+        String first = "\"" + englishFont + "\",";
+        SetupManager setupManager = (SetupManager) AppUtil.getApplicationContext().getBean("setupManager");
+        String locale = setupManager.getSettingValue("systemLocale");
+        if (locale != null && (locale.startsWith("zh") || locale.startsWith("hu") 
+                || locale.startsWith("ar") || locale.startsWith("th") 
+                || locale.startsWith("ja") || locale.startsWith("ko"))) {
+            first = "";
+        }
+        if (DEFAULT_FONTS.isEmpty()) {
+            // the default fonts are known once a renderer has been made (the first PDF since start)
+            getRenderer();
+        }
+        return first + DEFAULT_FONTS;
+    }
+
+    /**
      * Create PDF file based on form
      * @param formId
      * @param primaryKey
@@ -268,18 +290,9 @@ public class FormPdfUtil {
             html = cleanFormHtml(html, showAllSelectOptions);
         }
         
-        String englishFont = "\"Times\",";
-        SetupManager setupManager = (SetupManager) AppUtil.getApplicationContext().getBean("setupManager");
-        String locale = setupManager.getSettingValue("systemLocale");
-        if (locale != null && (locale.startsWith("zh") || locale.startsWith("hu") 
-                || locale.startsWith("ar") || locale.startsWith("th") 
-                || locale.startsWith("ja") || locale.startsWith("ko"))) {
-            englishFont = "";
-        }
-        
         //append style
         String style = "<style type='text/css'>";
-        style += "body{font-size:12px;} *{font-family:"+englishFont+DEFAULT_FONTS+";}";
+        style += "body{font-size:12px;} *{font-family:" + getFontFamily("Times") + ";}";
         style += formPdfCss();
         style += ".quickEdit{display:none;}";
         style += ".pdf_visible{display:block !important; height: auto !important; width: 100% !important;}";

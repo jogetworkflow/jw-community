@@ -250,6 +250,10 @@ public class AuditTrailManagerImpl implements AuditTrailManager {
                     c.endsWith("SetupManager")) {
                 return true;
             }
+            //datalist exports, recorded when the list asks for it
+            if (m.equals("export") && c.startsWith("org.joget.apps.datalist.")) {
+                return true;
+            }
         }
         
         return false;

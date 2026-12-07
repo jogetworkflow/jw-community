@@ -9,8 +9,6 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.jsp.PageContext;
 import jakarta.servlet.jsp.tagext.Tag;
 import java.util.Objects;
-import org.displaytag.localization.I18nResourceProvider;
-import org.displaytag.localization.LocaleResolver;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LogUtil;
@@ -26,7 +24,7 @@ import org.springframework.context.i18n.TimeZoneAwareLocaleContext;
 import org.springframework.web.servlet.i18n.SessionLocaleResolver;
 import org.springframework.web.util.WebUtils;
 
-public class LocalLocaleResolver extends SessionLocaleResolver implements LocaleResolver, I18nResourceProvider{
+public class LocalLocaleResolver extends SessionLocaleResolver {
     private WorkflowUserManager workflowUserManager;
     private DirectoryManager directoryManager;
     private SetupManager setupManager;

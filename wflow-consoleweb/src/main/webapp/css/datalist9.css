@@ -983,6 +983,12 @@ body.rtl .filter-cell {
     display: none !important;
 }
 
+/* the list is the Show/Hide Columns control's box: the control sits at the list's right edge,
+   also when the list is in a column of a page */
+.dataList {
+    position: relative;
+}
+
 .dataList .show_hide_control {
     position: absolute;
     right: 30px;

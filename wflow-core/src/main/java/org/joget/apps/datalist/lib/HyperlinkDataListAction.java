@@ -2,7 +2,7 @@ package org.joget.apps.datalist.lib;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import org.displaytag.util.LookupUtil;
+import org.joget.apps.datalist.table.DataListBeanUtil;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.datalist.model.DataList;
 import org.joget.apps.datalist.model.DataListActionDefault;
@@ -131,9 +131,9 @@ public class HyperlinkDataListAction extends DataListActionDefault {
                 paramValue = key;
             } else {
                 for (Object r : rows) {
-                    Object id = LookupUtil.getBeanProperty(r, primaryKeyColumnName);
+                    Object id = DataListBeanUtil.getBeanProperty(r, primaryKeyColumnName);
                     if (id != null && id.toString().equals(key)) {
-                        paramValue = LookupUtil.getBeanProperty(r, columnName).toString();
+                        paramValue = DataListBeanUtil.getBeanProperty(r, columnName).toString();
                         break;
                     }
                 }

@@ -2,7 +2,7 @@ package org.joget.apps.datalist.model;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.displaytag.properties.SortOrderEnum;
+import org.joget.apps.datalist.table.DataListSortOrder;
 
 /**
  * Collection to represent a paged list of data list rows
@@ -13,7 +13,7 @@ public class DataListCollection<E> extends ArrayList<E> {
     private int objectsPerPage;
     private int fullListSize;
     private String sortCriterion;
-    private SortOrderEnum sortDirection;
+    private DataListSortOrder sortDirection;
     private String searchId;
 
     public List getList() {
@@ -52,11 +52,11 @@ public class DataListCollection<E> extends ArrayList<E> {
         this.sortCriterion = sortCriterion;
     }
 
-    public SortOrderEnum getSortDirection() {
+    public DataListSortOrder getSortDirection() {
         return sortDirection;
     }
 
-    public void setSortDirection(SortOrderEnum sortDirection) {
+    public void setSortDirection(DataListSortOrder sortDirection) {
         this.sortDirection = sortDirection;
     }
 

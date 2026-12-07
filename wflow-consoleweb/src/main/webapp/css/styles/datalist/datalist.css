@@ -40,7 +40,7 @@
 }
 
 .dataList th.sortable a {
-    background-image: url("../css/styles/images/v3/arrow_off.png");
+    background-image: url("../../../images/v3/arrow_off.png");
 }
 
 .dataList th.sortable a:hover {
@@ -52,11 +52,11 @@
 }
 
 .dataList th.order1 a {
-    background-image: url("../css/styles/images/v3/arrow_down.png");
+    background-image: url("../../../images/v3/arrow_down.png");
 }
 
 .dataList th.order2 a {
-    background-image: url("../css/styles/images/v3/arrow_up.png");
+    background-image: url("../../../images/v3/arrow_up.png");
 }
 
 .dataList a.btn {
@@ -117,6 +117,11 @@
     display: none !important;
 }
 
+/* the list is the Show/Hide Columns control's box: the control sits at the list's right edge,
+   also when the list is in a column of a page */
+.dataList {
+    position: relative;
+}
 .dataList .show_hide_control {
     position: absolute;
     right: 30px;
@@ -157,6 +162,12 @@
 .dataList .show_hide_control ul li input {
     display: inline-block !important;
     margin-right: 5px;
+}
+
+.dataList .datalist_sort .filters > span {
+    display: inline-flex;
+    align-items: center;
+    column-gap: 5px;
 }
 
 html.ismobile .dataList .show_hide_control.show_dropdown ul, html:not(.ismobile) .dataList .show_hide_control:hover ul {

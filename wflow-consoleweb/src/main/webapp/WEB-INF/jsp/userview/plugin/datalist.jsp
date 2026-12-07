@@ -1,5 +1,5 @@
 <%@ include file="/WEB-INF/jsp/includes/taglibs.jsp" %>
-<%@ taglib uri="http://displaytag.sf.net" prefix="display" %>
+<%-- the datalist table is written by dbuilder/dataListView.jsp --%>
 
 <c:if test="${requestParameters.isPreview eq 'true'}">
     <script>
@@ -20,7 +20,7 @@
         <div id="error">${properties.error}</div>
     </c:if>
 
-    <c:set scope="request" var="dataList" value="${properties.dataList}"/>
+    <% request.setAttribute("dataList", pageContext.findAttribute("properties") instanceof java.util.Map ? ((java.util.Map) pageContext.findAttribute("properties")).get("dataList") : null); /* not c:set: a pooled c:set keeps its last value, and with it the rows, after the request */ %>
 
     <c:if test="${!empty dataList}">
         <jsp:include page="/WEB-INF/jsp/dbuilder/dataListView.jsp" flush="true" />

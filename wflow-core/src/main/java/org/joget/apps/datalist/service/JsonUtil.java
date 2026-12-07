@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang.StringEscapeUtils;
-import org.displaytag.util.LookupUtil;
+import org.joget.apps.datalist.table.DataListBeanUtil;
 import org.joget.apps.app.model.DatalistDefinition;
 import org.joget.apps.app.service.AppPluginUtil;
 import org.joget.apps.app.service.AppUtil;
@@ -875,11 +875,11 @@ public class JsonUtil {
                         if (isValid) {
                             Object paramValue = "";
                             try {
-                                paramValue = LookupUtil.getBeanProperty(row, columns[i]);
+                                paramValue = DataListBeanUtil.getBeanProperty(row, columns[i]);
                                 
                                 //handle for lowercase propertyName
                                 if (paramValue == null) {
-                                    paramValue = LookupUtil.getBeanProperty(row, columns[i].toLowerCase());
+                                    paramValue = DataListBeanUtil.getBeanProperty(row, columns[i].toLowerCase());
                                 }
                                 if (paramValue != null && paramValue instanceof Date) {
                                     paramValue = TimeZoneUtil.convertToTimeZone((Date) paramValue, null, AppUtil.getAppDateFormat());
@@ -914,7 +914,11 @@ public class JsonUtil {
         return plugin;
     }
     
-    private static Map<String, Object> convertRequestParamMap(Map params) {
+    /**
+     * @param params request parameter map (name to String[])
+     * @return the parameters as permission plugins get them: one value as a String, several as a String[]
+     */
+    public static Map<String, Object> convertRequestParamMap(Map params) {
         Map<String, Object> result = new HashMap<String, Object>();
         for (String key : (Set<String>) params.keySet()) {
             key = StringEscapeUtils.escapeHtml(key);

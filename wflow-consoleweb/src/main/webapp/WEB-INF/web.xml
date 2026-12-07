@@ -230,12 +230,12 @@
         <url-pattern>/web/*</url-pattern>
     </filter-mapping>
     <filter>
-        <filter-name>ResponseOverrideFilter</filter-name>
-        <filter-class>org.displaytag.filter.ResponseOverrideFilter</filter-class>
+        <filter-name>DataListExportFilter</filter-name>
+        <filter-class>org.joget.apps.datalist.table.DataListExportFilter</filter-class>
         <async-supported>true</async-supported>
     </filter>
     <filter-mapping>
-        <filter-name>ResponseOverrideFilter</filter-name>
+        <filter-name>DataListExportFilter</filter-name>
         <url-pattern>/web/*</url-pattern>
     </filter-mapping>
     <!--

@@ -50,11 +50,17 @@ public final class AppMessageReplacer {
             return content;
         }
 
-        String appMessageContent = appMessages.hashCode() + "::" + content + "::" + escapeType;
-        String cacheKey = StringUtil.md5Base16Utf8(appMessageContent); // hash to minimize memory usage
-        String cached = APP_MESSAGE_CACHE.get(cacheKey);
-        if (cached != null) {
-            return cached;
+        // large content (e.g. a report holding a list's exported rows) is replaced but not cached: each
+        // one would stay in the JVM-wide cache with its data
+        boolean cacheable = content == null || content.length() <= MAX_CACHED_LENGTH;
+        String cacheKey = null;
+        if (cacheable) {
+            String appMessageContent = appMessages.hashCode() + "::" + content + "::" + escapeType;
+            cacheKey = StringUtil.md5Base16Utf8(appMessageContent); // hash to minimize memory usage
+            String cached = APP_MESSAGE_CACHE.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
         }
 
         String result;
@@ -65,9 +71,14 @@ public final class AppMessageReplacer {
             result = regexJsonReplacement(content, escapeType, appMessages);
         }
 
-        APP_MESSAGE_CACHE.put(cacheKey, result);
+        if (cacheable) {
+            APP_MESSAGE_CACHE.put(cacheKey, result);
+        }
         return result;
     }
+
+    /** The longest content whose result is cached (characters). */
+    static final int MAX_CACHED_LENGTH = 65536;
 
     /**
      * Processes the given JSON content by replacing string values within JSON objects

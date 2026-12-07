@@ -12,7 +12,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 import org.apache.commons.beanutils.BeanUtils;
 import org.apache.commons.lang.StringUtils;
-import org.displaytag.util.LookupUtil;
+import org.joget.apps.datalist.table.DataListBeanUtil;
 import org.joget.apps.app.dao.DatalistDefinitionDao;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.DatalistDefinition;
@@ -166,21 +166,21 @@ public class DataListService {
         Object value = null;
         if (propertyName != null && !propertyName.isEmpty()) {
             try {
-                value = LookupUtil.getBeanProperty(row, propertyName);
+                value = DataListBeanUtil.getBeanProperty(row, propertyName);
                 
                 //handle for lowercase propertyName
                 if (value == null) {
-                    value = LookupUtil.getBeanProperty(row, propertyName.toLowerCase());
+                    value = DataListBeanUtil.getBeanProperty(row, propertyName.toLowerCase());
                 }
                 
                 //handle for numeric field name
                 if (value == null && row instanceof FormRow && Character.isDigit(propertyName.charAt(0))) {
                     propertyName = "t__" + propertyName;
-                    value = LookupUtil.getBeanProperty(row, propertyName);
+                    value = DataListBeanUtil.getBeanProperty(row, propertyName);
                     
                     //handle for lowercase propertyName
                     if (value == null) {
-                        value = LookupUtil.getBeanProperty(row, propertyName.toLowerCase());
+                        value = DataListBeanUtil.getBeanProperty(row, propertyName.toLowerCase());
                     }
                 }
                 

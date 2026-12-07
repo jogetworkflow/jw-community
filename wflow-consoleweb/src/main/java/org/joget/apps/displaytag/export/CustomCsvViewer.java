@@ -1,38 +1,27 @@
 package org.joget.apps.displaytag.export;
 
-import java.io.IOException;
 import java.io.Writer;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Locale;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
-import jakarta.servlet.jsp.JspException;
-import jakarta.servlet.jsp.PageContext;
-import org.apache.commons.lang.StringEscapeUtils;
-import org.joget.commons.util.StringUtil;
-import org.apache.commons.lang.StringUtils;
-import org.displaytag.export.TextExportView;
-import org.displaytag.model.Column;
-import org.displaytag.model.ColumnIterator;
-import org.displaytag.model.HeaderCell;
-import org.displaytag.model.Row;
-import org.displaytag.model.RowIterator;
-import org.displaytag.model.TableModel;
-import org.displaytag.model.TableModelWrapper;
-import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.datalist.model.DataList;
 import org.joget.apps.datalist.model.DataListColumn;
 import org.joget.apps.datalist.model.DataListColumnFormat;
 import org.joget.apps.datalist.model.DataListCsvExportFormatter;
 import org.joget.apps.datalist.model.DataListCsvWriter;
-import org.w3c.www.mime.Utils;
+import org.joget.apps.datalist.table.DataListTableColumn;
+import org.joget.apps.datalist.table.DataListTableModel;
+import org.joget.apps.datalist.table.DataListTextExportView;
 
-public class CustomCsvViewer implements TextExportView {
+/**
+ * CSV export of a datalist.
+ */
+public class CustomCsvViewer implements DataListTextExportView {
     /**
      * TableModel to render.
      */
-    private TableModel model;
+    private DataListTableModel model;
 
     /**
      * export full list?
@@ -65,126 +54,148 @@ public class CustomCsvViewer implements TextExportView {
      */
     private boolean isAfterRow = false;
     /**
-     * A map hold the column number and its formatter
+     * The CSV formatter of each datalist column that has one. Matched by column, not by position:
+     * the exported columns are not always all the datalist columns.
      */
-    private Map<Integer, DataListCsvExportFormatter> formatter = new HashMap<Integer, DataListCsvExportFormatter>();
-    
+    private Map<DataListColumn, DataListCsvExportFormatter> formatter = new IdentityHashMap<DataListColumn, DataListCsvExportFormatter>();
+
     @Override
-    public void setParameters(TableModel tableModel, boolean exportFullList, boolean includeHeader,
+    public void setParameters(DataListTableModel tableModel, boolean exportFullList, boolean includeHeader,
         boolean decorateValues)
     {
         this.model = tableModel;
         this.exportFull = exportFullList;
         this.header = includeHeader;
         this.decorated = decorateValues;
-        
-        PageContext pageContext = (new TableModelWrapper(tableModel)).getPageContext();
-        if (pageContext != null) {
-            datalist = (DataList) pageContext.findAttribute("dataList");
-            
-            if (datalist != null) {
-                DataListColumn[] columns = datalist.getColumns();
-                Collection<DataListColumnFormat> formats;
-                DataListCsvExportFormatter ef;
-                for (int i = 0; i < columns.length; i++) {
-                    formats = columns[i].getFormats();
-                    if (formats != null && !formats.isEmpty()) {
-                        for (DataListColumnFormat f : formats) {
-                            if (f instanceof DataListCsvExportFormatter) {
-                                ef = (DataListCsvExportFormatter) f;
-                                if (ef.isCsvBeforeRow()) {
-                                    isBeforeRow = true;
-                                }
-                                if (ef.isCsvAfterRow()) {
-                                    isAfterRow = true;
-                                }
-                                formatter.put(i, ef);
+
+        datalist = tableModel.getDataList();
+        if (datalist != null) {
+            DataListColumn[] columns = datalist.getColumns();
+            Collection<DataListColumnFormat> formats;
+            DataListCsvExportFormatter ef;
+            for (int i = 0; i < columns.length; i++) {
+                formats = columns[i].getFormats();
+                if (formats != null && !formats.isEmpty()) {
+                    for (DataListColumnFormat f : formats) {
+                        if (f instanceof DataListCsvExportFormatter) {
+                            ef = (DataListCsvExportFormatter) f;
+                            if (ef.isCsvBeforeRow()) {
+                                isBeforeRow = true;
                             }
+                            if (ef.isCsvAfterRow()) {
+                                isAfterRow = true;
+                            }
+                            formatter.put(columns[i], ef);
                         }
                     }
                 }
             }
         }
     }
-    
+
+    /**
+     * Export Header and Export Footer text, null for none.
+     */
+    private String headerText;
+    private String footerText;
+
     @Override
     public String getMimeType() {
         return "text/csv;charset=UTF-8"; //$NON-NLS-1$
     }
-    
-    public void doExport(Writer out) throws IOException, JspException
+
+    @Override
+    public void setHeaderFooterText(String headerText, String footerText) {
+        this.headerText = headerText;
+        this.footerText = footerText;
+    }
+
+    /**
+     * Writes text as rows of one cell each, one row per line.
+     */
+    protected void writeTextRows(String text) throws Exception {
+        if (text == null) {
+            return;
+        }
+        for (String line : text.split("\n", -1)) {
+            writer.createNewRow();
+            // always one quoted cell with quotes doubled (RFC 4180), whatever the line holds, so a
+            // quote or delimiter in the text cannot start a new cell
+            writer.getWriter().write("\"" + escapeFormula(line).replace("\"", "\"\"") + "\"");
+        }
+    }
+
+    /**
+     * Keeps spreadsheet programs from reading a line as a formula: a line starting with =, +, -
+     * or @, after any leading spaces or tabs, gets a leading apostrophe (and loses those blanks). Hash variables in the text can carry
+     * values a user typed.
+     * @param line one line of text
+     * @return the line, safe to open in a spreadsheet
+     */
+    public static String escapeFormula(String line) {
+        // the CSV writer trims cells, so the first character that counts is the first non-blank one
+        String trimmed = line != null ? line.trim() : null;
+        if (trimmed != null && !trimmed.isEmpty() && "=+-@".indexOf(trimmed.charAt(0)) >= 0) {
+            return "'" + trimmed;
+        }
+        return line;
+    }
+
+    @Override
+    public void doExport(Writer out) throws Exception
     {
-        writer = new DataListCsvWriter(out);
+        writer = new DataListCsvWriter(out, datalist != null ? datalist.getExportSettings().getCsvDelimiter() : null);
+        writeTextRows(headerText);
         if (this.header)
         {
-            Iterator iterator = this.model.getHeaderCellList().iterator();
-            HeaderCell headerCell;
             String columnHeader;
             writer.createNewRow();
-            while (iterator.hasNext()) {
-                headerCell = (HeaderCell) iterator.next();
-                columnHeader = StringEscapeUtils.unescapeHtml(StringUtil.stripAllHtmlTag(headerCell.getTitle(), false));
-
-                if (columnHeader == null) {
-                    columnHeader = StringUtils.capitalize(headerCell.getBeanPropertyName());
-                }
+            for (DataListTableColumn headerCell : this.model.getHeaderCellList()) {
+                columnHeader = headerCell.getExportTitle();
                 writer.addCell(columnHeader);
             }
         }
 
-        // get the correct iterator (full or partial list according to the exportFull field)
-        RowIterator rowIterator = this.model.getRowIterator(this.exportFull);
-        Column column = null;
+        // get the correct rows (full or partial list according to the exportFull field)
+        List<?> rows = this.model.getRows(this.exportFull);
         Object value = null;
         DataListCsvExportFormatter ef;
-        Row row = null;
-        int col = 0;
-        ColumnIterator columnIterator;
         // iterator on rows
-        while (rowIterator.hasNext())
+        for (int r = 0; r < rows.size(); r++)
         {
-            row = rowIterator.next();
-            
+            Object row = rows.get(r);
+            this.model.initRow(row, r);
+
             if (isBeforeRow) {
                 // iterator on columns
-                columnIterator = row.getColumnIterator(this.model.getHeaderCellList());
-                col = 0;
-                while (columnIterator.hasNext()) {
-                    column = columnIterator.nextColumn();
-                    ef = formatter.get(col);
+                for (DataListTableColumn column : this.model.getHeaderCellList()) {
+                    ef = formatter.get(column.getDataListColumn());
                     if (ef != null && ef.isCsvBeforeRow()) {
-                        value = column.getValue(this.decorated);
-                        ef.csvBeforeRow(datalist, row.getObject(), value, writer);
+                        value = this.model.getValue(row, column, this.decorated);
+                        ef.csvBeforeRow(datalist, row, value, writer);
                     }
-                    col++;
                 }
             }
 
             writer.createNewRow();
-            columnIterator = row.getColumnIterator(this.model.getHeaderCellList());
-            while (columnIterator.hasNext()) {
-                column = columnIterator.nextColumn();
-
+            for (DataListTableColumn column : this.model.getHeaderCellList()) {
                 // Get the value to be displayed for the column
-                value =  column.getValue(this.decorated);
+                value = this.model.getValue(row, column, this.decorated);
                 writer.addCell(value);
             }
-            
+
             if (isAfterRow) {
                 // iterator on columns
-                columnIterator = row.getColumnIterator(this.model.getHeaderCellList());
-                col = 0;
-                while (columnIterator.hasNext()) {
-                    column = columnIterator.nextColumn();
-                    ef = formatter.get(col);
+                for (DataListTableColumn column : this.model.getHeaderCellList()) {
+                    ef = formatter.get(column.getDataListColumn());
                     if (ef != null && ef.isCsvAfterRow()) {
-                        value = column.getValue(this.decorated);
-                        ef.csvAfterRow(datalist, row.getObject(), value, writer);
+                        value = this.model.getValue(row, column, this.decorated);
+                        ef.csvAfterRow(datalist, row, value, writer);
                     }
-                    col++;
                 }
             }
         }
+        writeTextRows(footerText);
     }
 
     public boolean outputPage() {

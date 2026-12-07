@@ -1,24 +1,22 @@
 package org.joget.apps.datalist.model;
 
-import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
-import org.displaytag.pagination.SmartListHelper;
-import org.displaytag.properties.MediaTypeEnum;
-import org.displaytag.properties.TableProperties;
-import org.displaytag.tags.TableTagParameters;
-import org.displaytag.util.Anchor;
-import org.displaytag.util.DefaultHref;
 import org.joget.apps.app.service.AppUtil;
 import static org.joget.apps.datalist.model.DataList.CHECKBOX_PREFIX;
 import org.joget.apps.datalist.service.DataListDecorator;
 import org.joget.apps.datalist.service.DataListService;
+import org.joget.apps.datalist.table.DataListHref;
+import org.joget.apps.datalist.table.DataListPagination;
+import org.joget.apps.datalist.table.DataListParamEncoder;
+import org.joget.apps.datalist.table.DataListTableParameters;
+import org.joget.apps.datalist.table.DataListTableProperties;
+import org.joget.apps.datalist.table.DataListTableTemplate;
 import org.joget.commons.util.StringUtil;
 import org.joget.plugin.base.ExtDefaultPlugin;
 import org.joget.plugin.base.PluginManager;
@@ -60,6 +58,18 @@ public abstract class DataListTemplate extends ExtDefaultPlugin implements Prope
     }
     
     public String render() {
+        return renderBody() + renderPagination();
+    }
+    
+    /**
+     * The template filled with the list's rows, without the pagination, for the PDF that follows
+     * the list template. Template plugins that render differently can override it.
+     */
+    public String renderForExport() {
+        return renderBody();
+    }
+
+    private String renderBody() {
         styles.put("MOBILE_STYLE", "");
         styles.put("TABLET_STYLE", "");
         styles.put("STYLE", "");
@@ -68,11 +78,9 @@ public abstract class DataListTemplate extends ExtDefaultPlugin implements Prope
         setProperty("contextPath", WorkflowUtil.getHttpServletRequest().getContextPath());
         template = fillTemplateProps(template);
         template = fillData(template, null);
-        template = clean(template);
-        
-        return template + renderPagination();
+        return clean(template);
     }
-    
+
     public Map<String, String> getStyles() {
         return styles;
     }
@@ -80,7 +88,7 @@ public abstract class DataListTemplate extends ExtDefaultPlugin implements Prope
     public String renderPagination() {
         int size = getDatalist().getSize();
         int pageSize = getDatalist().getPageSize();
-        String pageValue = getDatalist().getDataListParamString(TableTagParameters.PARAMETER_PAGE);
+        String pageValue = getDatalist().getDataListParamString(DataListTableParameters.PARAMETER_PAGE);
         int page = 1;
         
         try {
@@ -88,54 +96,49 @@ public abstract class DataListTemplate extends ExtDefaultPlugin implements Prope
         } catch(NumberFormatException e) {}
         
         
-        TableProperties props = TableProperties.getInstance(WorkflowUtil.getHttpServletRequest());
-        SmartListHelper listHelper = new SmartListHelper(getDatalist().getRows(), size, pageSize, props, true);
+        DataListTableProperties props = DataListTableProperties.getInstance(WorkflowUtil.getHttpServletRequest());
+        DataListPagination listHelper = new DataListPagination(getDatalist().getRows(), size, pageSize, props, true);
         listHelper.setCurrentPage(page);
         
-        HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
-        String url = "?";
-        String qs = request.getQueryString();
-        if (qs != null && !qs.isEmpty()) {
-            url += qs;
-        }
-        
-        DefaultHref href = new DefaultHref(url);
-        href.removeParameter("OWASP-CSRFTOKEN");
+        DataListHref href = currentHref(WorkflowUtil.getHttpServletRequest());
         
         String pageNav = listHelper.getPageNavigationBar(href, getDatalist().getDataListEncodedParamName("p"));
         
         String exportLinks = "";
         String templatePagelinks = "template_pagelinks";
         if (!getDatalist().getNoExport()) {
-            if (MediaTypeEnum.getSize() == 4) {
-                MediaTypeEnum.registerMediaType("pdf");
-            }
-            Iterator iterator = MediaTypeEnum.iterator();
-
-            while (iterator.hasNext()){
-                MediaTypeEnum currentExportType = (MediaTypeEnum) iterator.next();
-
-                if (props.getAddExport(currentExportType)){
-
-                    if (!exportLinks.isEmpty()){
-                        exportLinks += props.getExportBannerSeparator();
-                    }
-
-                    href.addParameter(getDatalist().getDataListEncodedParamName(TableTagParameters.PARAMETER_EXPORTTYPE), currentExportType.getCode());
-
-                    // export marker
-                    href.addParameter(TableTagParameters.PARAMETER_EXPORTING, "1");
-
-                    Anchor anchor = new Anchor(href, props.getExportLabel(currentExportType));
-                    exportLinks += anchor.toString();
-                }
-            }
-            exportLinks = MessageFormat.format(props.getExportBanner(), new Object[]{exportLinks});
+            exportLinks = DataListTableTemplate.getExportLinks(getDatalist(), props, href, new DataListParamEncoder(getDatalist().getId()));
         } else {
             templatePagelinks += " noExportLinks";
         }
         
         return "<div class=\""+ templatePagelinks +"\">" + pageNav + exportLinks + "</div>";
+    }
+
+    /**
+     * The export links of the list (a div of class exportlinks), as the list's export settings allow
+     * them for the current user, for a template that places them itself.
+     * @return the export links, or an empty string when the list offers no export
+     */
+    public String getExportLinks() {
+        DataList dataList = getDatalist();
+        HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+        if (dataList == null || request == null || dataList.getNoExport()) {
+            return "";
+        }
+        return DataListTableTemplate.getExportLinks(dataList, DataListTableProperties.getInstance(request), currentHref(request), new DataListParamEncoder(dataList.getId()));
+    }
+
+    /** A link to the current page, with its query string but without the CSRF token. */
+    private static DataListHref currentHref(HttpServletRequest request) {
+        String url = "?";
+        String qs = request.getQueryString();
+        if (qs != null && !qs.isEmpty()) {
+            url += qs;
+        }
+        DataListHref href = new DataListHref(url);
+        href.removeParameter("OWASP-CSRFTOKEN");
+        return href;
     }
     
     public String fillTemplateProps(String template) {

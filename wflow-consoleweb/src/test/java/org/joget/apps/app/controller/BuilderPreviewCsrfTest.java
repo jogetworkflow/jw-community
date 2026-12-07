@@ -368,7 +368,7 @@ public class BuilderPreviewCsrfTest {
         DatalistBuilderWebController c = datalistController(svc);
         HttpServletRequest req = mock(HttpServletRequest.class);
         when(req.getMethod()).thenReturn("GET");
-        String encoded = new org.displaytag.util.ParamEncoder("dl").encodeParameterName("json");
+        String encoded = new org.joget.apps.datalist.table.DataListParamEncoder("dl").encodeParameterName("json");
         when(req.getParameter(encoded)).thenReturn("{\"binder\":{}}");
         HttpServletResponse res = mock(HttpServletResponse.class);
         try (MockedStatic<SecurityUtil> su = mockStatic(SecurityUtil.class);

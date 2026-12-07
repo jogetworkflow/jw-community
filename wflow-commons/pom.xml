@@ -323,8 +323,8 @@
                     <artifactId>btm</artifactId>
                 </exclusion>
                 <exclusion>
-                    <groupId>displaytag</groupId>
-                    <artifactId>displaytag</artifactId>
+                    <groupId>commons-lang</groupId>
+                    <artifactId>commons-lang</artifactId>
                 </exclusion>
                 <exclusion>
                     <groupId>org.springmodules</groupId>

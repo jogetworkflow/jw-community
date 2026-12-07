@@ -1,0 +1,17 @@
+<%-- the "Order By" and "Order" choices of a list template; included by dataListView.jsp --%>
+                                <span class="filter-cell">
+                                    <label for="datalist_sort_col_<c:out value="${dataListId}"/>"><fmt:message key="dbuilder.orderBy"/></label>
+                                    <select name="<c:out value="${dataList.sortColumnParamName}"/>" id="datalist_sort_col_<c:out value="${dataListId}"/>">
+                                        <option value=""></option>
+                                        <c:forEach items="${dataList.templateSortOptions}" var="sortOption">
+                                            <option value="<c:out value="${sortOption.value}"/>" <c:if test="${!empty sortOption.selected}">selected</c:if>><c:out value="${sortOption.label}"/></option>
+                                        </c:forEach>
+                                    </select>
+                                </span>
+                                <span class="filter-cell">
+                                    <label for="datalist_sort_order_<c:out value="${dataListId}"/>"><fmt:message key="dbuilder.order"/></label>
+                                    <select name="<c:out value="${dataList.sortOrderParamName}"/>" id="datalist_sort_order_<c:out value="${dataListId}"/>">
+                                        <option value="2" <c:if test="${dataList.templateSortOrder == '2'}">selected</c:if>><fmt:message key="dbuilder.order.asc"/></option>
+                                        <option value="1" <c:if test="${dataList.templateSortOrder == '1'}">selected</c:if>><fmt:message key="dbuilder.order.desc"/></option>
+                                    </select>
+                                </span>

@@ -1,5 +1,6 @@
 package org.joget.apps.datalist.model;
 
+import org.apache.commons.lang.StringEscapeUtils;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -14,15 +15,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
-import org.displaytag.tags.TableTagParameters;
-import org.displaytag.util.LookupUtil;
-import org.displaytag.util.ParamEncoder;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.datalist.lib.StaleCacheDataListBinder;
 import org.joget.apps.datalist.service.DataListDecorator;
 import org.joget.apps.datalist.service.DataListService;
 import org.joget.apps.datalist.service.DataListUtil;
+import org.joget.apps.datalist.table.DataListExportSettings;
+import org.joget.apps.datalist.table.DataListMediaType;
+import org.joget.apps.datalist.table.DataListParamEncoder;
+import org.joget.apps.datalist.table.DataListTableParameters;
 import org.joget.commons.util.*;
 import org.joget.plugin.base.PluginManager;
 import org.joget.plugin.property.service.PropertyUtil;
@@ -34,6 +36,8 @@ public class DataList {
 
     public static final Integer DEFAULT_PAGE_SIZE = 10;
     public static final Integer MAXIMUM_PAGE_SIZE = -1;
+    /** List property: "true" hides the sorting controls a list template shows (shown when not set). */
+    public static final String PROPERTY_TEMPLATE_SORT_DISABLED = "templateSortDisabled";
     public static final String ACTION_POSITION_TOP_LEFT = "topLeft";
     public static final String ACTION_POSITION_TOP_RIGHT = "topRight";
     public static final String ACTION_POSITION_BOTTOM_LEFT = "bottomLeft";
@@ -97,6 +101,9 @@ public class DataList {
     private String responsiveJson = "";
     private Boolean considerFilterWhenGetTotal = null;
     private Map<String, String[]> requestParamMap = null;
+    public static final String PARAMETER_HIDDEN_COLUMNS = "_hiddenColumns";
+    private Set<String> userHiddenColumnIds = null;
+    private DataListExportSettings exportSettings = null;
     private boolean isAuthorized = true;
     private String unauthorizedMsg = null;
     private DataListTemplate template = null;
@@ -147,14 +154,14 @@ public class DataList {
                 queryString = "";
             }
             String queryString2 = "";
-            if (getDataListParamString(TableTagParameters.PARAMETER_SORT) != null) {
-                queryString2 += getDataListEncodedParamName(TableTagParameters.PARAMETER_SORT) + "=" + getDataListParamString(TableTagParameters.PARAMETER_SORT) + "&";
+            if (getDataListParamString(DataListTableParameters.PARAMETER_SORT) != null) {
+                queryString2 += getDataListEncodedParamName(DataListTableParameters.PARAMETER_SORT) + "=" + getDataListParamString(DataListTableParameters.PARAMETER_SORT) + "&";
             }
-            if (getDataListParamString(TableTagParameters.PARAMETER_ORDER) != null) {
-                queryString2 += getDataListEncodedParamName(TableTagParameters.PARAMETER_ORDER) + "=" + getDataListParamString(TableTagParameters.PARAMETER_ORDER) + "&";
+            if (getDataListParamString(DataListTableParameters.PARAMETER_ORDER) != null) {
+                queryString2 += getDataListEncodedParamName(DataListTableParameters.PARAMETER_ORDER) + "=" + getDataListParamString(DataListTableParameters.PARAMETER_ORDER) + "&";
             }
-            if (getDataListParamString(TableTagParameters.PARAMETER_PAGE) != null) {
-                queryString2 += getDataListEncodedParamName(TableTagParameters.PARAMETER_PAGE) + "=" + getDataListParamString(TableTagParameters.PARAMETER_PAGE) + "&";
+            if (getDataListParamString(DataListTableParameters.PARAMETER_PAGE) != null) {
+                queryString2 += getDataListEncodedParamName(DataListTableParameters.PARAMETER_PAGE) + "=" + getDataListParamString(DataListTableParameters.PARAMETER_PAGE) + "&";
             }
             if (getDataListParamString(PARAMETER_PAGE_SIZE) != null) {
                 queryString2 += getDataListEncodedParamName(PARAMETER_PAGE_SIZE) + "=" + getDataListParamString(PARAMETER_PAGE_SIZE) + "&";
@@ -427,6 +434,20 @@ public class DataList {
         return rowActions;
     }
     
+    /**
+     * @return the keys of the template's column placeholders (e.g. "columns", "column_title")
+     */
+    public Set<String> getColumnPlaceholderKeys() {
+        return new HashSet<String>(columnPlaceholders.keySet());
+    }
+
+    /**
+     * @return the keys of the template's row action placeholders
+     */
+    public Set<String> getRowActionPlaceholderKeys() {
+        return new HashSet<String>(rowActionPlaceholders.keySet());
+    }
+
     public DataListAction[] getRowActionPlaceholder(String key) {
         DataListAction[] tempRowActions = rowActionPlaceholders.get(key);
         if (getBinder() != null && tempRowActions != null && tempRowActions.length > 0) {
@@ -544,7 +565,7 @@ public class DataList {
                 //read the primary key exactly the way the rest of the framework does
                 //(DataListTemplate/DataListDecorator both go through this) - it additionally
                 //handles a DataListRow wrapper, a lowercase name fallback and "t__" prefixed
-                //fields. LookupUtil.getBeanProperty alone returns null for those rows, which
+                //fields. DataListBeanUtil.getBeanProperty alone returns null for those rows, which
                 //leaves validKeys empty and fails this guard closed on legitimate row actions.
                 Object id = DataListService.evaluateColumnValueFromRow(row, primaryKeyColumnName);
                 if (id != null) {
@@ -613,9 +634,9 @@ public class DataList {
     public DataListQueryParam getQueryParam(Integer customSize, Integer customStart) {
         DataListQueryParam param = new DataListQueryParam();
 
-        String page = getDataListParamString(TableTagParameters.PARAMETER_PAGE);
-        String order = getDataListParamString(TableTagParameters.PARAMETER_ORDER);
-        String sort = getDataListParamString(TableTagParameters.PARAMETER_SORT);
+        String page = getDataListParamString(DataListTableParameters.PARAMETER_PAGE);
+        String order = getDataListParamString(DataListTableParameters.PARAMETER_ORDER);
+        String sort = getDataListParamString(DataListTableParameters.PARAMETER_SORT);
         
         // determine start and size
         Integer recordSize = getPageSize();
@@ -629,11 +650,12 @@ public class DataList {
             page = null;
         }
         
-        if (getDataListParam(TableTagParameters.PARAMETER_EXPORTTYPE) != null && getDataListParam(TableTagParameters.PARAMETER_EXPORTING) != null) {
-            // exporting, set full list
+        if (getExportMediaType() != null) {
+            // exporting, set full list (the first rows only for the List Builder's export preview)
             page = "1";
-            setPageSize(DataList.MAXIMUM_PAGE_SIZE);
-            recordSize = DataList.MAXIMUM_PAGE_SIZE;
+            int previewRows = DataListExportSettings.getPreviewRows(null);
+            setPageSize(previewRows > 0 ? previewRows : DataList.MAXIMUM_PAGE_SIZE);
+            recordSize = previewRows > 0 ? previewRows : DataList.MAXIMUM_PAGE_SIZE;
         } else if (customSize != null) {
             recordSize = customSize;
         }
@@ -702,7 +724,185 @@ public class DataList {
         return rows;
     }
 
+    /**
+     * @return true when this request is an export of this datalist
+     */
+    public boolean isExportRequest() {
+        return getDataListParam(DataListTableParameters.PARAMETER_EXPORTTYPE) != null && getDataListParam(DataListTableParameters.PARAMETER_EXPORTING) != null;
+    }
+
+    /**
+     * @return the export type asked for by this request, or null when it is not an export
+     */
+    public DataListMediaType getExportMediaType() {
+        if (!isExportRequest()) {
+            return null;
+        }
+        DataListMediaType media = DataListMediaType.fromParameter(getDataListParamString(DataListTableParameters.PARAMETER_EXPORTTYPE));
+        return media != null && media != DataListMediaType.HTML ? media : null;
+    }
+
+    /**
+     * Checks this export request against the list's export settings: export on, format offered,
+     * user permitted and not more rows than the limit.
+     * @return true when the export may be produced
+     */
+    public boolean isExportRequestAllowed() {
+        DataListMediaType media = getExportMediaType();
+        if (media == null) {
+            return true;
+        }
+        if (DataListExportSettings.getPreviewRows(null) > 0) {
+            // the List Builder's export preview (designers only)
+            return true;
+        }
+        DataListExportSettings settings = getExportSettings();
+        if (!settings.isFormatAllowed(media, null)) {
+            return false;
+        }
+        // the template and report PDFs are made in memory: their own, lower, row limit
+        int limit = settings.isHtmlPdf(media) ? settings.getTemplatePdfMaxRows() : settings.getMaxRows();
+        if (limit <= 0) {
+            return true;
+        }
+        // with ticked rows only those are exported (the table checks their number once they are read)
+        Set<String> ticked = settings.getSelectedRowIds();
+        return (ticked.isEmpty() ? getSize() : ticked.size()) <= limit;
+    }
+
+    /**
+     * @return the export settings of this datalist
+     */
+    public DataListExportSettings getExportSettings() {
+        if (exportSettings == null) {
+            exportSettings = new DataListExportSettings(this);
+        }
+        return exportSettings;
+    }
+
+    /**
+     * @return true when the list uses a list template, has a sortable column and the designer has not
+     * turned the template's sorting off: the template then offers sorting in the filter area (the
+     * classic table sorts by its column headers)
+     */
+    public boolean isTemplateSortable() {
+        if (getProperty("template") == null || getTemplate() == null || getColumns() == null
+                || "true".equals(getPropertyString(PROPERTY_TEMPLATE_SORT_DISABLED))) {
+            return false;
+        }
+        for (DataListColumn column : getColumns()) {
+            if (column.isSortable()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The sortable columns offered by a list template's "Order By" choice. The value is the sort
+     * parameter the classic table's header links use, so the binder sorts the same way.
+     * @return one map per sortable column: value, label (without HTML) and selected ("true"/"")
+     */
+    public java.util.List<Map<String, String>> getTemplateSortOptions() {
+        java.util.List<Map<String, String>> options = new java.util.ArrayList<Map<String, String>>();
+        DataListColumn[] columns = getColumns();
+        if (columns == null) {
+            return options;
+        }
+        // getQueryParam takes one off the sort index when the selection column is on the left
+        int offset = (CHECKBOX_POSITION_LEFT.equals(getCheckboxPosition()) || CHECKBOX_POSITION_BOTH.equals(getCheckboxPosition())) ? 1 : 0;
+        String current = getDataListParamString(DataListTableParameters.PARAMETER_SORT);
+        // no sort asked for: show the list's default sort column, so the form keeps it with the order chosen
+        String defaultColumn = (current == null || current.isEmpty()) ? getDefaultSortColumn() : null;
+        for (int i = 0; i < columns.length; i++) {
+            if (!columns[i].isSortable()) {
+                continue;
+            }
+            String value = String.valueOf(i + offset);
+            // plain text, as the export header is; the page escapes it
+            String label = columns[i].getLabel() != null ? StringEscapeUtils.unescapeHtml(StringUtil.stripAllHtmlTag(columns[i].getLabel(), false)).trim() : "";
+            if (label.isEmpty()) {
+                label = columns[i].getName();
+            }
+            Map<String, String> option = new HashMap<String, String>();
+            option.put("value", value);
+            option.put("label", label);
+            boolean selected = value.equals(current) || (defaultColumn != null && defaultColumn.equals(columns[i].getName()));
+            option.put("selected", selected ? "true" : "");
+            options.add(option);
+        }
+        return options;
+    }
+
+    /**
+     * @return the sort order shown by a list template's "Order" choice: the requested one, else the
+     * list's default order, else ascending (2)
+     */
+    public String getTemplateSortOrder() {
+        String order = getDataListParamString(DataListTableParameters.PARAMETER_ORDER);
+        if (order == null || order.isEmpty()) {
+            order = getDefaultOrder();
+        }
+        return order == null || order.isEmpty() ? ORDER_ASCENDING_VALUE : order;
+    }
+
+    /**
+     * @return the request parameter of the sort column
+     */
+    public String getSortColumnParamName() {
+        return getDataListEncodedParamName(DataListTableParameters.PARAMETER_SORT);
+    }
+
+    /**
+     * @return the request parameter of the sort order
+     */
+    public String getSortOrderParamName() {
+        return getDataListEncodedParamName(DataListTableParameters.PARAMETER_ORDER);
+    }
+
+    /**
+     * @return true if exporting should respect the user's runtime Show/Hide selection
+     */
+    public boolean isExportVisibleColumnsOnly() {
+        return "true".equalsIgnoreCase(getPropertyString(DataListExportSettings.PROPERTY_VISIBLE_COLUMNS_ONLY)) && "true".equalsIgnoreCase(getPropertyString("showhidecolumns"));
+    }
+
+    /**
+     * @return set of hidden column ids
+     */
+    public Set<String> getUserHiddenColumnIds() {
+        if (userHiddenColumnIds == null) {
+            userHiddenColumnIds = new HashSet<String>();
+            if (isExportVisibleColumnsOnly()) {
+                HttpServletRequest request = WorkflowUtil.getHttpServletRequest();
+                String param = getId() + PARAMETER_HIDDEN_COLUMNS;
+                String value = null;
+                if (requestParamMap != null && requestParamMap.get(param) != null && requestParamMap.get(param).length > 0) {
+                    value = requestParamMap.get(param)[0];
+                } else if (request != null) {
+                    value = request.getParameter(param);
+                }
+                if (value != null && !value.trim().isEmpty()) {
+                    for (String id : value.split(",")) {
+                        id = id.trim();
+                        if (id.startsWith("header_")) {
+                            id = id.substring("header_".length());
+                        }
+                        if (!id.isEmpty()) {
+                            userHiddenColumnIds.add(id);
+                        }
+                    }
+                }
+            }
+        }
+        return userHiddenColumnIds;
+    }
+
     public DataListCollection getRows(Integer customSize, Integer customStart) {
+        if (getExportMediaType() != null && !isExportRequestAllowed()) {
+            // the export is refused (see DataListTableTemplate): do not read the rows for it
+            return new DataListCollection();
+        }
         try {
             if (getBinder() != null) {
                 DataListQueryParam param = getQueryParam(customSize, customStart);
@@ -973,7 +1173,7 @@ public class DataList {
             values = request.getParameterValues(param);
             }
         }
-        if (isUseSession() && !(TableTagParameters.PARAMETER_EXPORTING.equals(paramName) || TableTagParameters.PARAMETER_EXPORTTYPE.equals(paramName) || PARAMETER_ACTION.equals(paramName) || paramName.startsWith(CHECKBOX_PREFIX))) {
+        if (isUseSession() && !(DataListTableParameters.PARAMETER_EXPORTING.equals(paramName) || DataListTableParameters.PARAMETER_EXPORTTYPE.equals(paramName) || PARAMETER_ACTION.equals(paramName) || paramName.startsWith(CHECKBOX_PREFIX) || DataListExportSettings.isExportDialogParameter(paramName))) {
             if(request!=null){
                 String sessionKey = "session_" + getId() + "_" + getSessionKeyPrefix() + "_" + param;
                 HttpSession session = request.getSession(true);
@@ -986,7 +1186,7 @@ public class DataList {
                                 setResetSessionPageValue(true);
                             }
 
-                            if (isResetSessionPageValue() && TableTagParameters.PARAMETER_PAGE.equals(paramName)) {
+                            if (isResetSessionPageValue() && DataListTableParameters.PARAMETER_PAGE.equals(paramName)) {
                                 values[0] = "1";
                             }
 
@@ -994,7 +1194,7 @@ public class DataList {
                         }
                     } else {
                         values = (String[]) session.getAttribute(sessionKey);
-                        if ((values != null && values.length > 0) && isAllowUpdateSession() && (TableTagParameters.PARAMETER_SORT.equals(paramName) || TableTagParameters.PARAMETER_ORDER.equals(paramName) || TableTagParameters.PARAMETER_PAGE.equals(paramName) || PARAMETER_PAGE_SIZE.equals(paramName))) {
+                        if ((values != null && values.length > 0) && isAllowUpdateSession() && (DataListTableParameters.PARAMETER_SORT.equals(paramName) || DataListTableParameters.PARAMETER_ORDER.equals(paramName) || DataListTableParameters.PARAMETER_PAGE.equals(paramName) || PARAMETER_PAGE_SIZE.equals(paramName))) {
                             setReloadRequired(true);
                         }
                     }
@@ -1017,7 +1217,7 @@ public class DataList {
             Collection<String> templates = new ArrayList<String>();
 
             //reset page value when filter is submit
-            templates.add("<input type='hidden' id='" + getDataListEncodedParamName(TableTagParameters.PARAMETER_PAGE) + "' name='" + getDataListEncodedParamName(TableTagParameters.PARAMETER_PAGE) + "' value='1'/>");
+            templates.add("<input type='hidden' id='" + getDataListEncodedParamName(DataListTableParameters.PARAMETER_PAGE) + "' name='" + getDataListEncodedParamName(DataListTableParameters.PARAMETER_PAGE) + "' value='1'/>");
             
             if (isShowPageSizeSelector()) {
                 templates.add("<span class=\"filter-cell\">"+getPageSizeSelectorTemplate()+"</span>");
@@ -1135,8 +1335,8 @@ public class DataList {
         if (name != null && name.contains(" ")) {
             name = name.replaceAll(" ", "__");
         }
-        if (!TableTagParameters.PARAMETER_EXPORTING.equals(name)) {
-            return new ParamEncoder(getId()).encodeParameterName(name);
+        if (!DataListTableParameters.PARAMETER_EXPORTING.equals(name)) {
+            return new DataListParamEncoder(getId()).encodeParameterName(name);
         } else {
             return name;
         }
@@ -1379,13 +1579,16 @@ public class DataList {
     
     public String getHtml() {
         DataListTemplate template = getTemplate();
-        if (template != null && !(getDataListParam(TableTagParameters.PARAMETER_EXPORTTYPE) != null && getDataListParam(TableTagParameters.PARAMETER_EXPORTING) != null)) { //when it is not export
+        if (template != null && !isExportRequest()) { //when it is not export
             return template.render();
         }
         return "";
     }
     
     public boolean getNoExport() {
+        if (!getExportSettings().isExportAllowed()) {
+            return true;
+        }
         boolean noExport = true;
         if (getColumns() != null) {
             for (DataListColumn column : getColumns()) {

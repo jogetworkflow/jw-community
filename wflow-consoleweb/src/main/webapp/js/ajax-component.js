@@ -999,7 +999,8 @@ AjaxComponent = {
      * Check a link is a datalist export
      */
     isDatalistExportLink : function(a) {
-        return $(a).closest("div.exportlinks").length > 0;
+        // also where a list template moved it out of div.exportlinks: the export marker parameter
+        return $(a).closest("div.exportlinks").length > 0 || /[?&]6578706f7274=/.test($(a).attr("href") || "");
     },
     
     /*

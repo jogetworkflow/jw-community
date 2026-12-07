@@ -17,13 +17,14 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang.StringEscapeUtils;
-import org.displaytag.util.ParamEncoder;
+import org.joget.apps.datalist.table.DataListParamEncoder;
 import org.joget.apps.app.dao.DatalistDefinitionDao;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.model.DatalistDefinition;
 import org.joget.apps.app.service.AppService;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.datalist.model.DataList;
+import org.joget.apps.datalist.table.DataListExportSettings;
 import org.joget.apps.datalist.model.DataListAction;
 import org.joget.apps.datalist.model.DataListActionDefault;
 import org.joget.apps.datalist.model.DataListBinder;
@@ -139,7 +140,7 @@ public class DatalistBuilderWebController {
         }
 
         map.addAttribute("id", id);
-        map.addAttribute("filterParam", new ParamEncoder(id).encodeParameterName(DataList.PARAMETER_FILTER_PREFIX));
+        map.addAttribute("filterParam", new DataListParamEncoder(id).encodeParameterName(DataList.PARAMETER_FILTER_PREFIX));
         map.addAttribute("datalist", datalist);
         map.addAttribute("json", PropertyUtil.propertiesJsonLoadProcessing(listJson));
         
@@ -211,6 +212,12 @@ public class DatalistBuilderWebController {
         if (appDef == null || !AppUtil.isAppEditableByCurrentUser(appDef)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return null;
+        }
+
+        if ("1".equals(request.getParameter("exportPreview"))) {
+            // the export preview of List Builder, Export, Edit Header & Footer: the first rows only,
+            // shown in the browser (see DataListExportSettings.PREVIEW_ROWS_ATTRIBUTE)
+            request.setAttribute(DataListExportSettings.PREVIEW_ROWS_ATTRIBUTE, DataListExportSettings.PREVIEW_ROWS);
         }
 
         try {
@@ -556,14 +563,14 @@ public class DatalistBuilderWebController {
         if (json != null && !json.trim().isEmpty()) {
             return true;
         }
-        String encodedJson = request.getParameter(new ParamEncoder(id).encodeParameterName("json"));
+        String encodedJson = request.getParameter(new DataListParamEncoder(id).encodeParameterName("json"));
         return encodedJson != null && !encodedJson.trim().isEmpty();
     }
 
     protected DataList parseFromJsonParameter(ModelMap map, DataList dataList, String id, HttpServletRequest request) {
         // get parameters
 
-        String jsonParam = new ParamEncoder(id).encodeParameterName("json");
+        String jsonParam = new DataListParamEncoder(id).encodeParameterName("json");
         String json = request.getParameter(jsonParam);
 
         // use preview json if available

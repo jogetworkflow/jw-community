@@ -50,8 +50,6 @@
         </Logger>
         <Logger name="org.directwebremoting.util.SwallowingHttpServletResponse" level="error" additivity="true">
         </Logger>
-        <Logger name="org.displaytag.util.LookupUtil" level="error" additivity="true">
-        </Logger>        
         <Logger name="org.hibernate" level="warn" additivity="true">
         </Logger>
         <Logger name="org.hibernate.orm.deprecation" level="error" additivity="true">

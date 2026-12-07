@@ -14,6 +14,7 @@ import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.datalist.model.DataList;
 import org.joget.apps.datalist.model.DataListCollection;
+import org.joget.apps.datalist.model.DataListPdfWriter;
 import org.joget.apps.datalist.service.DataListService;
 import org.joget.commons.util.LogUtil;
 import org.joget.commons.util.ResourceBundleUtil;
@@ -23,6 +24,8 @@ import org.joget.directory.model.UserMetaData;
 import org.joget.directory.dao.UserMetaDataDao;
 import org.joget.workflow.model.service.WorkflowUserManager;
 import org.json.JSONObject;
+
+import static org.joget.apps.datalist.model.DataListPdfWriter.css;
 
 public class AppIconTemplate extends SimpleCardTemplate {
     private String userSettings = null;
@@ -333,4 +336,16 @@ public class AppIconTemplate extends SimpleCardTemplate {
         }
         return userSettings;
     }
+
+    /** The icons on paper: a grid by the desktop column setting, each icon centred above its text. */
+    @Override
+    public String getPdfCss() {
+        return PDF_CSS;
+    }
+
+    private static final String PDF_CSS = gridPdfCss()
+            + ".cards > div > .appIcon{margin:5px !important;text-align:center;padding:10px 6px;border:1px solid " + css(DataListPdfWriter.ROW_LINE) + ";border-radius:8px;}"
+            + ".appIcon img,.appIcon .card-img-top{display:block;max-width:80px;max-height:80px;margin:0 auto 8px auto;}"
+            + ".appIcon .card-title{font-size:11pt;font-weight:bold;color:" + css(DataListPdfWriter.HEADER_TEXT) + ";margin:0 0 4px 0;}"
+            + ".appIcon .card-text{margin:0 0 2px 0;color:" + css(DataListPdfWriter.MUTED_TEXT) + ";}";
 }

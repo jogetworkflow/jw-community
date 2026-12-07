@@ -2500,6 +2500,18 @@ DatalistBuilder = {
                         url : '[CONTEXT_PATH]/web/property/json' + CustomBuilder.appPath + '/getPropertyOptions'
                     },
                     {
+                        label : get_cbuilder_msg('dbuilder.templateSortDisabled'),
+                        name  : 'templateSortDisabled',
+                        type : 'checkbox',
+                        description : get_cbuilder_msg('dbuilder.templateSortDisabled.desc'),
+                        options : [
+                            {label : '', value : 'true'}
+                        ],
+                        control_field: 'template',
+                        control_value: '.+',
+                        control_use_regex: 'true'
+                    },
+                    {
                         label : get_cbuilder_msg('dbuilder.hidePageSizeSelector'),
                         name  : 'hidePageSize',
                         type : 'checkbox',
@@ -2658,6 +2670,16 @@ DatalistBuilder = {
                         ]
                     },
                     {
+                        label: get_cbuilder_msg('dbuilder.exportVisibleColumnsOnly'),
+                        name: 'exportVisibleColumnsOnly',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'showhidecolumns',
+                        control_value: 'true',
+                    },
+                    {
                         label: get_cbuilder_msg('dbuilder.mobileCardLayout'),
                         name: 'mobileCardLayout',
                         type: 'header',
@@ -2686,6 +2708,282 @@ DatalistBuilder = {
                     }
                 ],
                 control_field: 'template',
+                control_value: '',
+                control_use_regex: 'false'
+            },
+            {
+                title: get_cbuilder_msg('dbuilder.export'),
+                properties : [
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportDisabled'),
+                        name: 'exportDisabled',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ]
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportFormats'),
+                        name: 'exportFormats',
+                        type: 'checkbox',
+                        description: get_cbuilder_msg('dbuilder.exportFormats.desc'),
+                        options : [
+                            {value : 'csv', label : 'CSV'},
+                            {value : 'excel', label : 'Excel'},
+                            {value : 'xml', label : 'XML'},
+                            {value : 'pdf', label : 'PDF'}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportPermission'),
+                        name: 'exportPermission',
+                        type: 'elementselect',
+                        description: get_cbuilder_msg('dbuilder.exportPermission.desc'),
+                        options_ajax : '[CONTEXT_PATH]/web/property/json/getElements?classname=org.joget.apps.userview.model.UserviewPermission',
+                        url : '[CONTEXT_PATH]/web/property/json' + CustomBuilder.appPath + '/getPropertyOptions',
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportDeniedMessage'),
+                        name: 'exportDeniedMessage',
+                        type: 'textfield',
+                        description: get_cbuilder_msg('dbuilder.exportDeniedMessage.desc'),
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportSelectedRows'),
+                        name: 'exportSelectedRows',
+                        type: 'checkbox',
+                        description: get_cbuilder_msg('dbuilder.exportSelectedRows.desc'),
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportFileName'),
+                        name: 'exportFileName',
+                        type: 'textfield',
+                        description: get_cbuilder_msg('dbuilder.exportFileName.desc'),
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportNoHeader'),
+                        name: 'exportNoHeader',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportPdfLayout'),
+                        name: 'exportPdfLayout',
+                        type: 'radio',
+                        description: get_cbuilder_msg('dbuilder.exportPdfLayout.desc'),
+                        options : [
+                            {value : '', label : get_cbuilder_msg('dbuilder.exportPdfLayout.table')},
+                            {value : 'template', label : get_cbuilder_msg('dbuilder.exportPdfLayout.template')},
+                            {value : 'report', label : get_cbuilder_msg('dbuilder.exportPdfLayout.report')}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportPdfReport'),
+                        name: 'exportPdfReport',
+                        type: 'selectbox',
+                        description: get_cbuilder_msg('dbuilder.exportPdfReport.desc'),
+                        options_ajax: '[CONTEXT_PATH]/web/json/console/app' + CustomBuilder.appPath + '/cbuilder/report/options',
+                        control_field: 'exportPdfLayout',
+                        control_value: 'report',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportPdfCss'),
+                        name: 'exportPdfCss',
+                        type: 'codeeditor',
+                        mode: 'css',
+                        description: get_cbuilder_msg('dbuilder.exportPdfCss.desc'),
+                        control_field: 'exportPdfLayout',
+                        control_value: 'template',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportCsvDelimiter'),
+                        name: 'exportCsvDelimiter',
+                        type: 'selectbox',
+                        options : [
+                            {value : '', label : get_cbuilder_msg('dbuilder.exportCsvDelimiter.comma')},
+                            {value : ';', label : get_cbuilder_msg('dbuilder.exportCsvDelimiter.semicolon')},
+                            {value : 'tab', label : get_cbuilder_msg('dbuilder.exportCsvDelimiter.tab')}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportCsvBom'),
+                        name: 'exportCsvBom',
+                        type: 'checkbox',
+                        description: get_cbuilder_msg('dbuilder.exportCsvBom.desc'),
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportMaxRows'),
+                        name: 'exportMaxRows',
+                        type: 'textfield',
+                        description: get_cbuilder_msg('dbuilder.exportMaxRows.desc'),
+                        regex_validation: '^[0-9]*$',
+                        validation_message: get_cbuilder_msg('dbuilder.exportMaxRows.invalid'),
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportAuditTrail'),
+                        name: 'exportAuditTrail',
+                        type: 'checkbox',
+                        description: get_cbuilder_msg('dbuilder.exportAuditTrail.desc'),
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportConfirm'),
+                        name: 'exportConfirm',
+                        type: 'checkbox',
+                        description: get_cbuilder_msg('dbuilder.exportConfirm.desc'),
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportDisabled',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportConfirmMessage'),
+                        name: 'exportConfirmMessage',
+                        type: 'textarea',
+                        description: get_cbuilder_msg('dbuilder.exportConfirmMessage.desc'),
+                        control_field: 'exportConfirm',
+                        control_value: 'true',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportUserFileName'),
+                        name: 'exportUserFileName',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportConfirm',
+                        control_value: 'true',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportUserOptions'),
+                        name: 'exportUserOptions',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ],
+                        control_field: 'exportConfirm',
+                        control_value: 'true',
+                        control_use_regex: 'false'
+                    }
+                ]
+            },
+            {
+                title: get_cbuilder_msg('dbuilder.exportLayout'),
+                properties : [
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportLayout'),
+                        name: 'exportLayoutHint',
+                        type: 'header',
+                        description: get_cbuilder_msg('dbuilder.exportLayout.hint')
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportHeaderText'),
+                        name: 'exportHeaderText',
+                        type: 'htmleditor',
+                        height: '450',
+                        description: get_cbuilder_msg('dbuilder.exportHeaderText.desc')
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportFooterText'),
+                        name: 'exportFooterText',
+                        type: 'htmleditor',
+                        height: '350',
+                        description: get_cbuilder_msg('dbuilder.exportFooterText.desc')
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportFirstPageFooterText'),
+                        name: 'exportFirstPageFooterText',
+                        type: 'htmleditor',
+                        height: '250',
+                        description: get_cbuilder_msg('dbuilder.exportFirstPageFooterText.desc'),
+                        control_field: 'exportFooterAtEnd',
+                        control_value: '',
+                        control_use_regex: 'false'
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportHeaderFooterFormats'),
+                        name: 'exportHeaderFooterFormats',
+                        type: 'checkbox',
+                        description: get_cbuilder_msg('dbuilder.exportHeaderFooterFormats.desc'),
+                        options : [
+                            {value : 'csv', label : 'CSV'},
+                            {value : 'excel', label : 'Excel'},
+                            {value : 'xml', label : 'XML'},
+                            {value : 'pdf', label : 'PDF'}
+                        ]
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportRepeatHeader'),
+                        name: 'exportRepeatHeader',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ]
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportFooterAtEnd'),
+                        name: 'exportFooterAtEnd',
+                        type: 'checkbox',
+                        options : [
+                            {value : 'true', label : ''}
+                        ]
+                    },
+                    {
+                        label: get_cbuilder_msg('dbuilder.exportLayout.preview'),
+                        name: 'exportPreview',
+                        type: 'datalistexportpreview'
+                    }
+                ],
+                control_field: 'exportDisabled',
                 control_value: '',
                 control_use_regex: 'false'
             }
@@ -3599,3 +3897,54 @@ DatalistBuilder = {
         return null;
     }
 }
+/*
+ * List Builder, Settings, Export Header & Footer: "Preview PDF". Opens the PDF export (first rows) of
+ * the list as it is now in the builder and in this editor, saved or not, in a new tab.
+ */
+PropertyEditor.Type.DatalistExportPreview = function() {};
+PropertyEditor.Type.DatalistExportPreview.prototype = {
+    shortname: "datalistexportpreview",
+    getData: function() {
+        // a button: it holds no value
+        return {};
+    },
+    renderField: function() {
+        return '<div id="' + this.id + '" class="datalist-export-preview">'
+            + '<button type="button" class="btn btn-secondary btn-sm datalist-export-preview-button"><i class="las la-file-pdf"></i> '
+            + get_cbuilder_msg("dbuilder.exportLayout.preview") + '</button></div>';
+    },
+    initScripting: function() {
+        var thisObj = this;
+        $("#" + thisObj.id).find(".datalist-export-preview-button").off("click").on("click", function() {
+            thisObj.preview();
+        });
+    },
+    preview: function() {
+        var thisObj = this;
+        // the builder holds the list's JSON as a string or an object; its properties are at the top
+        // level, here with the values in this editor, saved or not
+        var raw = CustomBuilder.getJson();
+        var data = typeof raw === "string" ? JSON.parse(raw) : JSON.parse(JSON.stringify(raw));
+        if (thisObj.editorObject && typeof thisObj.editorObject.getData === "function") {
+            $.extend(data, thisObj.editorObject.getData());
+        }
+        // the list's parameter prefix, from the filter parameter prefix the server encoded for it
+        var filterParam = CustomBuilder.config.builder.options.filterParam;
+        var prefix = filterParam.substring(0, filterParam.length - "fn_".length);
+        var form = $("<form method='post' target='_blank' style='display:none'></form>").attr("action", CustomBuilder.previewUrl);
+        var add = function(name, value) {
+            form.append($("<input type='hidden'/>").attr("name", name).val(value));
+        };
+        add("json", JSON.stringify(data));
+        add(prefix + "e", "5");
+        add("6578706f7274", "1");
+        add("exportPreview", "1");
+        if (typeof ConnectionManager !== "undefined" && ConnectionManager.tokenName) {
+            add(ConnectionManager.tokenName, ConnectionManager.tokenValue);
+        }
+        $("body").append(form);
+        form.trigger("submit");
+        form.remove();
+    }
+};
+PropertyEditor.Type.DatalistExportPreview = PropertyEditor.Util.inherit(PropertyEditor.Model.Type, PropertyEditor.Type.DatalistExportPreview.prototype);

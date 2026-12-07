@@ -1,35 +1,28 @@
 package org.joget.apps.displaytag.export;
 
-import java.io.IOException;
 import java.io.Writer;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Iterator;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
-import jakarta.servlet.jsp.JspException;
-import jakarta.servlet.jsp.PageContext;
 import org.apache.commons.lang.StringEscapeUtils;
-import org.joget.commons.util.StringUtil;
-import org.apache.commons.lang.StringUtils;
-import org.displaytag.export.TextExportView;
-import org.displaytag.model.Column;
-import org.displaytag.model.ColumnIterator;
-import org.displaytag.model.HeaderCell;
-import org.displaytag.model.Row;
-import org.displaytag.model.RowIterator;
-import org.displaytag.model.TableModel;
-import org.displaytag.model.TableModelWrapper;
 import org.joget.apps.datalist.model.DataList;
 import org.joget.apps.datalist.model.DataListColumn;
 import org.joget.apps.datalist.model.DataListColumnFormat;
 import org.joget.apps.datalist.model.DataListXmlExportFormatter;
 import org.joget.apps.datalist.model.DataListXmlWriter;
+import org.joget.apps.datalist.table.DataListTableColumn;
+import org.joget.apps.datalist.table.DataListTableModel;
+import org.joget.apps.datalist.table.DataListTextExportView;
 
-public class CustomXmlViewer implements TextExportView {
+/**
+ * XML export of a datalist.
+ */
+public class CustomXmlViewer implements DataListTextExportView {
     /**
      * TableModel to render.
      */
-    private TableModel model;
+    private DataListTableModel model;
 
     /**
      * export full list?
@@ -62,131 +55,132 @@ public class CustomXmlViewer implements TextExportView {
      */
     private boolean isAfterRow = false;
     /**
-     * A map hold the column number and its formatter
+     * The XML formatter of each datalist column that has one. Matched by column, not by position:
+     * the exported columns are not always all the datalist columns.
      */
-    private Map<Integer, DataListXmlExportFormatter> formatter = new HashMap<Integer, DataListXmlExportFormatter>();
-    
+    private Map<DataListColumn, DataListXmlExportFormatter> formatter = new IdentityHashMap<DataListColumn, DataListXmlExportFormatter>();
+
     @Override
-    public void setParameters(TableModel tableModel, boolean exportFullList, boolean includeHeader,
+    public void setParameters(DataListTableModel tableModel, boolean exportFullList, boolean includeHeader,
         boolean decorateValues)
     {
         this.model = tableModel;
         this.exportFull = exportFullList;
         this.header = includeHeader;
         this.decorated = decorateValues;
-        
-        PageContext pageContext = (new TableModelWrapper(tableModel)).getPageContext();
-        if (pageContext != null) {
-            datalist = (DataList) pageContext.findAttribute("dataList");
-            
-            if (datalist != null) {
-                DataListColumn[] columns = datalist.getColumns();
-                Collection<DataListColumnFormat> formats;
-                DataListXmlExportFormatter ef;
-                for (int i = 0; i < columns.length; i++) {
-                    formats = columns[i].getFormats();
-                    if (formats != null && !formats.isEmpty()) {
-                        for (DataListColumnFormat f : formats) {
-                            if (f instanceof DataListXmlExportFormatter) {
-                                ef = (DataListXmlExportFormatter) f;
-                                if (ef.isXmlBeforeRow()) {
-                                    isBeforeRow = true;
-                                }
-                                if (ef.isXmlAfterRow()) {
-                                    isAfterRow = true;
-                                }
-                                formatter.put(i, ef);
+
+        datalist = tableModel.getDataList();
+        if (datalist != null) {
+            DataListColumn[] columns = datalist.getColumns();
+            Collection<DataListColumnFormat> formats;
+            DataListXmlExportFormatter ef;
+            for (int i = 0; i < columns.length; i++) {
+                formats = columns[i].getFormats();
+                if (formats != null && !formats.isEmpty()) {
+                    for (DataListColumnFormat f : formats) {
+                        if (f instanceof DataListXmlExportFormatter) {
+                            ef = (DataListXmlExportFormatter) f;
+                            if (ef.isXmlBeforeRow()) {
+                                isBeforeRow = true;
                             }
+                            if (ef.isXmlAfterRow()) {
+                                isAfterRow = true;
+                            }
+                            formatter.put(columns[i], ef);
                         }
                     }
                 }
             }
         }
     }
-    
+
     @Override
     public String getMimeType()
     {
-        return "text/xml;charset=UTF-8"; 
+        return "text/xml;charset=UTF-8";
     }
-    
-    public void doExport(Writer out) throws IOException, JspException
+
+    /**
+     * Export Header and Export Footer text, null for none.
+     */
+    private String headerText;
+    private String footerText;
+
+    @Override
+    public void setHeaderFooterText(String headerText, String footerText) {
+        this.headerText = headerText;
+        this.footerText = footerText;
+    }
+
+    /**
+     * Writes text as one element, e.g. {@code <header>...</header>}, escaped like the cells.
+     */
+    protected void writeTextElement(Writer out, String element, String text) throws Exception {
+        if (text != null) {
+            out.write("<" + element + ">" + StringEscapeUtils.escapeXml(text) + "</" + element + ">\n");
+        }
+    }
+
+    @Override
+    public void doExport(Writer out) throws Exception
     {
         writer = new DataListXmlWriter(out);
         writer.createXmlDocument();
-        
+        writeTextElement(out, "header", headerText);
+
         if (this.header)
         {
-            Iterator iterator = this.model.getHeaderCellList().iterator();
-            HeaderCell headerCell;
             String columnHeader;
             writer.createNewRow();
-            while (iterator.hasNext()) {
-                headerCell = (HeaderCell) iterator.next();
-                columnHeader = StringEscapeUtils.unescapeHtml(StringUtil.stripAllHtmlTag(headerCell.getTitle(), false));
-
-                if (columnHeader == null) {
-                    columnHeader = StringUtils.capitalize(headerCell.getBeanPropertyName());
-                }
+            for (DataListTableColumn headerCell : this.model.getHeaderCellList()) {
+                columnHeader = headerCell.getExportTitle();
                 writer.addColumn(columnHeader);
             }
             writer.endRow();
         }
 
-        // get the correct iterator (full or partial list according to the exportFull field)
-        RowIterator rowIterator = this.model.getRowIterator(this.exportFull);
-        Column column = null;
+        // get the correct rows (full or partial list according to the exportFull field)
+        List<?> rows = this.model.getRows(this.exportFull);
         Object value = null;
         DataListXmlExportFormatter ef;
-        Row row = null;
-        int col = 0;
-        ColumnIterator columnIterator;
         // iterator on rows
-        while (rowIterator.hasNext())
+        for (int r = 0; r < rows.size(); r++)
         {
-            row = rowIterator.next();
+            Object row = rows.get(r);
+            this.model.initRow(row, r);
             writer.createNewRow();
-            
+
             if (isBeforeRow) {
                 // iterator on columns
-                columnIterator = row.getColumnIterator(this.model.getHeaderCellList());
-                col = 0;
-                while (columnIterator.hasNext()) {
-                    column = columnIterator.nextColumn();
-                    ef = formatter.get(col);
+                for (DataListTableColumn column : this.model.getHeaderCellList()) {
+                    ef = formatter.get(column.getDataListColumn());
                     if (ef != null && ef.isXmlBeforeRow()) {
-                        value = column.getValue(this.decorated);
-                        ef.xmlBeforeRow(datalist, row.getObject(), value, writer);
+                        value = this.model.getValue(row, column, this.decorated);
+                        ef.xmlBeforeRow(datalist, row, value, writer);
                     }
-                    col++;
                 }
             }
 
-            columnIterator = row.getColumnIterator(this.model.getHeaderCellList());
-            while (columnIterator.hasNext()) {
-                column = columnIterator.nextColumn();
-
+            for (DataListTableColumn column : this.model.getHeaderCellList()) {
                 // Get the value to be displayed for the column
-                value =  column.getValue(this.decorated);
+                value = this.model.getValue(row, column, this.decorated);
                 writer.addColumn(value);
             }
-            
+
             if (isAfterRow) {
                 // iterator on columns
-                columnIterator = row.getColumnIterator(this.model.getHeaderCellList());
-                col = 0;
-                while (columnIterator.hasNext()) {
-                    column = columnIterator.nextColumn();
-                    ef = formatter.get(col);
+                for (DataListTableColumn column : this.model.getHeaderCellList()) {
+                    ef = formatter.get(column.getDataListColumn());
                     if (ef != null && ef.isXmlAfterRow()) {
-                        value = column.getValue(this.decorated);
-                        ef.xmlAfterRow(datalist, row.getObject(), value, writer);
+                        value = this.model.getValue(row, column, this.decorated);
+                        ef.xmlAfterRow(datalist, row, value, writer);
                     }
-                    col++;
                 }
             }
+
             writer.endRow();
         }
+        writeTextElement(out, "footer", footerText);
         writer.endXmlDocument();
     }
 

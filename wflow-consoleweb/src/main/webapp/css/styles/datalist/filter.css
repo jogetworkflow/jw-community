@@ -1,4 +1,10 @@
 /* Datalist Filter Stylings go here */
+.dataList .datalist_sort .filters > span {
+    display: inline-flex;
+    align-items: center;
+    column-gap: 5px;
+}
+
 .dataList .filters {
     text-align: end;
     margin-bottom: 25px;

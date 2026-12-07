@@ -534,6 +534,37 @@ function showHideColumns(datalist) {
 
         $(table).before(dropdown);
     }, 2);
+
+    if ($(table).hasClass("exportVisibleColumnsOnly")) {
+        var tableId = $(table).attr("id");
+        var param = tableId + "_hiddenColumns";
+        // the export links, also where a list template moved them out of .exportlinks (List Studio's Export menu)
+        var exportLinks = '.exportlinks a, a[href*="6578706f7274="]';
+        $(datalist).find(exportLinks).off('click.exportVisibleColumns');
+        $(datalist).find(exportLinks).on('click.exportVisibleColumns', function(){
+            var hidden = [];
+            $(table).find('> thead > tr > th.column_header.control_hide').each(function(){
+                var k = getKey($(this));
+                if (k !== "") {
+                    hidden.push(k);
+                }
+            });
+
+            // every export link, not only the one clicked: the export dialog can switch to another format
+            $(datalist).find(exportLinks).each(function(){
+                var href = $(this).attr('href');
+                if (href) {
+                    // strip any previous value of the param
+                    href = href.replace(new RegExp('([?&])' + param + '=[^&]*'), '$1');
+                    href = href.replace(/[?&]$/, '').replace(/&&/g, '&').replace(/\?&/, '?');
+                    if (hidden.length > 0) {
+                        href += (href.indexOf('?') === -1 ? '?' : '&') + param + '=' + encodeURIComponent(hidden.join(','));
+                    }
+                    $(this).attr('href', href);
+                }
+            });
+        });
+    }
 }
 
 function getKey(header) {

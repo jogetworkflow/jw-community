@@ -52,6 +52,7 @@ import org.apache.logging.log4j.core.config.plugins.PluginAttribute;
 import org.apache.logging.log4j.core.config.plugins.PluginElement;
 import org.apache.logging.log4j.core.config.plugins.PluginFactory;
 import org.eclipse.jgit.util.FileUtils;
+import org.joget.apps.datalist.table.DataListExportFilter;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.commons.util.HostManager;
@@ -1459,8 +1460,8 @@ public class LogViewerAppender extends AbstractAppender {
 
     protected boolean checkStartLogging(LogEvent event) {
         if (!startLogging) {
-            //only start logging after first found ResponseOverrideFilter, else will causing Context fail to init
-            if ("org.displaytag.filter.ResponseOverrideFilter".equals(event.getLoggerName())) {
+            //only start logging after the datalist export filter has started (it logs once from its init), else will causing Context fail to init
+            if (DataListExportFilter.class.getName().equals(event.getLoggerName())) {
                 startLogging = true;
                 return false;
             }

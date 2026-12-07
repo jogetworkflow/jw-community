@@ -35,9 +35,6 @@ http://castor.codehaus.org/license.html
 CGLib:
 http://cglib.sourceforge.net/license.html
 
-Display Tag:
-http://www.displaytag.org/10/license.html
-
 Howl:
 http://howl.ow2.org/license.html
 

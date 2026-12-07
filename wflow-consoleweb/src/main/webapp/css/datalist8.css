@@ -81,6 +81,11 @@ body.rtl .dataList th.sortable a {
 .dataList tr.even{
     background-color: rgba(0,0,0,.05);
 }
+.dataList .datalist_sort .filters > span {
+    display: inline-flex;
+    align-items: center;
+    column-gap: 5px;
+}
 .dataList .filters {
     text-align: right;
     margin-bottom: 25px;
@@ -918,6 +923,12 @@ body.rtl .filter-cell {
 .dataList table td.control_hide {
     display: none !important;
 }
+/* the list is the Show/Hide Columns control's box: the control sits at the list's right edge,
+   also when the list is in a column of a page */
+.dataList {
+    position: relative;
+}
+
 .dataList .show_hide_control {
     position: absolute;
     right: 30px;
