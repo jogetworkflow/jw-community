@@ -27,6 +27,13 @@
         <property name="poolSize" value="10" />
         <property name="waitForTasksToCompleteOnShutdown" value="false" />
     </bean>
+    <!-- reads and writes the form options stamps that tell the other cluster nodes about saves; on
+         shutdown it writes the stamps of the last saves, which other nodes would otherwise miss -->
+    <bean id="formOptionsStampExecutor" class="org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler">
+        <property name="poolSize" value="4" />
+        <property name="waitForTasksToCompleteOnShutdown" value="true" />
+        <property name="awaitTerminationSeconds" value="5" />
+    </bean>
     
     <bean id="formDataDao" class="org.joget.apps.form.dao.FormDataDaoImpl" lazy-init="true">
         <property name="formDefinitionDao" ref="formDefinitionDao" />
