@@ -238,13 +238,30 @@ public class ConsoleWebController {
     WorkflowAssignmentDao workflowAssignmentDao;
 
     @RequestMapping({"/index", "/", "/home"})
-    public String index() {
-        String landingPage = WorkflowUtil.getSystemSetupValue("landingPage");
+    public String index(HttpServletRequest request) {
+        return "redirect:" + landingPageTarget(WorkflowUtil.getSystemSetupValue("landingPage"), request);
+    }
 
-        if (landingPage == null || landingPage.trim().isEmpty()) {
-            landingPage = "/home";
+    /**
+     * Returns where the index page sends the browser for the given Landing Page, logging values that would redirect to the index page
+     * itself (at most once a day per profile and value).
+     */
+    String landingPageTarget(String landingPage, HttpServletRequest request) {
+        String contextPath = request.getContextPath();
+        String serverName = request.getServerName();
+        // the login page bounces on the session check, the mobile pages on the current user
+        boolean loggedIn = !workflowUserManager.isCurrentUserAnonymous() || LoginWebController.isAuthenticatedSession(request);
+        String target = LandingPageResolver.resolve(landingPage, contextPath, serverName, loggedIn);
+        // the logged-in-only fallback (login and mobile pages) is a supported setting, so only a value that can never work is logged
+        if (LandingPageResolver.isSelfRedirecting(landingPage, contextPath, serverName)) {
+            String profile = HostManager.getCurrentProfile();
+            String key = (profile != null ? profile : "") + "\n" + landingPage;
+            if (LandingPageResolver.shouldWarn(key, System.currentTimeMillis())) {
+                LogUtil.warn(ConsoleWebController.class.getName(), "Landing Page \"" + landingPage.replaceAll("[\\r\\n]", "") + "\" leads back to the index page and would cause an endless redirect, so " + LandingPageResolver.DEFAULT_LANDING_PAGE + " is used instead. Change it in Settings > General Settings."
+                        + (HostManager.isVirtualHostEnabled() ? " (profile " + profile + ")" : ""));
+            }
         }
-        return "redirect:" + landingPage;
+        return target;
     }
 
     @RequestMapping({"/console", "/console/home"})
@@ -4416,6 +4433,7 @@ public class ConsoleWebController {
         booleanSettingsList.add("disableListRenderHtml");
         
         boolean refreshPlugins = false;
+        boolean landingPageRejected = false;
 
         //request params
         Enumeration e = request.getParameterNames();
@@ -4424,6 +4442,13 @@ public class ConsoleWebController {
             String paramValue = request.getParameter(paramName);
             
             if ("OWASP-CSRFTOKEN".equals(paramName)) {
+                continue;
+            }
+
+            // keep the stored value: this one would make the index page redirect to itself
+            if ("landingPage".equals(paramName) && LandingPageResolver.isSelfRedirecting(paramValue, request.getContextPath(), request.getServerName())) {
+                LogUtil.warn(getClass().getName(), "Landing Page \"" + paramValue.replaceAll("[\\r\\n]", "") + "\" was not saved: it leads back to the index page and would cause an endless redirect.");
+                landingPageRejected = true;
                 continue;
             }
 
@@ -4496,7 +4521,7 @@ public class ConsoleWebController {
         workflowManager.internalUpdateDeadlineChecker();
         FileStore.updateFileSizeLimit();
 
-        return "redirect:/web/console/setting/general";
+        return "redirect:/web/console/setting/general" + (landingPageRejected ? "?landingPageError=true" : "");
     }
 
     @RequestMapping("/console/setting/datasource")

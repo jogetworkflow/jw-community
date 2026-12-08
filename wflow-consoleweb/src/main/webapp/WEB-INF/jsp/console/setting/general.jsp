@@ -610,9 +610,117 @@
         // Override the form submission to validate the SMTP email
         $("#generalSettings").submit(function(event) {
             event.preventDefault(); // Prevent default form submission
+            if (isSelfRedirectingLandingPage($('#defaultLandingPage').val(), window.location.hostname)) {
+                // also keep the footer's form.blockui handler from blocking the page, since nothing is submitted
+                event.stopPropagation();
+                alert('<ui:msgEscJS key="console.setting.general.error.landingPageLoop"/>');
+                UI.unblockUI();
+                $('#defaultLandingPage').focus();
+                return;
+            }
             validateSMTPEmail();
         });
+
+        <c:if test="${param.landingPageError eq 'true'}">
+        alert('<ui:msgEscJS key="console.setting.general.error.landingPageNotSaved"/>');
+        </c:if>
     });
+
+    // mirrors LandingPageResolver on the server, which stays authoritative
+    function isSelfRedirectingLandingPage(value, hostname) {
+        if (value === undefined || value === null) {
+            return false;
+        }
+        // trim like Java's String.trim(), which keeps a no-break space
+        var v = value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '');
+        if (v === '') {
+            return false;
+        }
+        var hash = v.indexOf('#');
+        if (hash >= 0) {
+            v = v.substring(0, hash);
+        }
+        var query = v.indexOf('?');
+        if (query >= 0) {
+            v = v.substring(0, query);
+        }
+
+        var stripBrackets = function(host) {
+            return host.replace(/^\[/, '').replace(/\]$/, '');
+        };
+        var normalize = function(path) {
+            try {
+                path = decodeURIComponent(path);
+            } catch (e) {
+                // malformed escape: compare the path as written
+            }
+            path = path.replace(/\\/g, '/').replace(/;[^\/]*/g, '').replace(/\/{2,}/g, '/');
+            var segments = [];
+            var parts = path.split('/');
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i] === '' || parts[i] === '.') {
+                    continue;
+                }
+                if (parts[i] === '..') {
+                    segments.pop();
+                } else {
+                    segments.push(parts[i]);
+                }
+            }
+            return '/' + segments.join('/');
+        };
+
+        var ctx = '${pageContext.request.contextPath}';
+        var p;
+        var scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(v);
+        if (scheme) {
+            var rest = v.substring(scheme[0].length);
+            if (rest.indexOf('//') !== 0) {
+                return false;
+            }
+            rest = rest.substring(2);
+            var end = rest.search(/[\/\\]/);
+            if (end < 0) {
+                end = rest.length;
+            }
+            // only a full URL to this server's host can lead back here; the port is ignored
+            var host = rest.substring(0, end);
+            host = host.substring(host.lastIndexOf('@') + 1);
+            if (host.charAt(0) === '[') {
+                var close = host.indexOf(']');
+                if (close >= 0) {
+                    host = host.substring(0, close + 1);
+                }
+            } else {
+                var colon = host.indexOf(':');
+                if (colon >= 0) {
+                    host = host.substring(0, colon);
+                }
+            }
+            if (!hostname || stripBrackets(host).toLowerCase() !== stripBrackets(hostname).toLowerCase()) {
+                return false;
+            }
+            p = end < rest.length ? rest.substring(end) : '/';
+        } else if (v.charAt(0) === '/') {
+            p = ctx + v;
+        } else {
+            p = ctx + '/web/' + v;
+        }
+
+        p = normalize(p);
+        ctx = normalize(ctx).replace(/\/+$/, '');
+        if (ctx !== '') {
+            if (p === ctx) {
+                p = '';
+            } else if (p.indexOf(ctx + '/') === 0) {
+                p = p.substring(ctx.length);
+            } else {
+                return false;
+            }
+        }
+        p = p.replace(/\/+$/, '');
+        return $.inArray(p, ['', '/index.jsp', '/web', '/web/index', '/web/home']) >= 0;
+    }
 
     function validateSMTPEmail() {
         var valid = true;

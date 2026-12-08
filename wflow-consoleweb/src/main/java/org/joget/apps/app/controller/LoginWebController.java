@@ -47,11 +47,7 @@ public class LoginWebController {
     public String login(ModelMap map, HttpServletRequest request, HttpServletResponse response) throws Exception {
 
         // /web/login bypasses Spring Security, so retrieve any existing authentication directly from the session.
-        HttpSession session = request.getSession(false);
-        Object context = session != null ? session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY) : null;
-        SecurityContext securityContext = context instanceof SecurityContext ? (SecurityContext) context : null;
-        Authentication authentication = securityContext != null ? securityContext.getAuthentication() : null;
-        if (authentication != null && authentication.isAuthenticated() && !(authentication instanceof AnonymousAuthenticationToken)) {
+        if (isAuthenticatedSession(request)) {
             return "redirect:/web/index";
         }
 
@@ -207,6 +203,18 @@ public class LoginWebController {
         }
 
         return "login";
+    }
+
+    /**
+     * Returns true when the request's existing session holds an authenticated, non-anonymous Spring Security context.
+     * Reads the session directly because /web/login bypasses Spring Security. Never creates a session.
+     */
+    static boolean isAuthenticatedSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        Object context = session != null ? session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY) : null;
+        SecurityContext securityContext = context instanceof SecurityContext ? (SecurityContext) context : null;
+        Authentication authentication = securityContext != null ? securityContext.getAuthentication() : null;
+        return authentication != null && authentication.isAuthenticated() && !(authentication instanceof AnonymousAuthenticationToken);
     }
 
     @RequestMapping("/unauthorized")
