@@ -219,10 +219,36 @@
                     success: function(data) {
                         Nav.definition = data;
                         Nav.renderTags();
+                    },
+                    error: function() {
+                        Nav.saveFailed();
                     }
                 });
                 Nav.patch = [];
             }
+        },
+        saveFailed: function() {
+            //queued changes were made against the local state that is discarded below
+            Nav.patch = [];
+            if ($(".tooltipstered").length > 0) {
+                try {
+                    $(".tooltipstered").tooltipster("close");
+                } catch (err) {}
+            }
+            if (typeof CustomBuilder !== "undefined") {
+                CustomBuilder.showMessage(Nav.options.message.saveError, "danger");
+            }
+            //keep the current definition until the stored one arrives, so the tag UI stays usable if the reload fails
+            $.ajax({
+                type: "GET",
+                url: Nav.options.tagUrl,
+                dataType: 'json',
+                cache: false,
+                success: function (data) {
+                    Nav.definition = data;
+                    Nav.renderTags();
+                }
+            });
         },
         toggleTag : function(li, tag) {
             var id = $(li).data("id");
@@ -230,7 +256,7 @@
             if (type === "datalist") {
                 type = "list"; //for backward compatible
             }
-            var tagId = $(tag).data("id");
+            var tagId = $(tag).attr("data-id"); //keep it a string, .data() turns a numeric id into a number
             var tagObj = Nav.definition["labels"][tagId];
                     
             if ($(tag).hasClass("checked")) {
@@ -306,14 +332,14 @@
             var index = $.inArray(tagId, tags);
             if (index !== -1) {
                 tags.splice(index, 1);
+                Nav.patch.push({
+                    op : 'remove',
+                    path : '/datas/'+type+'/'+id+'/'+index
+                });
             }
-            Nav.patch.push({
-                op : 'remove',
-                path : '/datas/'+type+'/'+id+'/'+index
-            });
             
             $(li).find('.nv-tag').each(function(){
-                if ($(this).data("id") === tagId) {
+                if ($(this).attr("data-id") === String(tagId)) {
                     $(this).remove();
                 }
             });

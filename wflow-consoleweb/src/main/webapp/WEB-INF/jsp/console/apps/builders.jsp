@@ -38,7 +38,8 @@
                     'blue' : '<ui:msgEscJS key="console.tag.blue"/>',
                     'sky' : '<ui:msgEscJS key="console.tag.sky"/>',
                     'purple' : '<ui:msgEscJS key="console.tag.purple"/>',
-                    'black' : '<ui:msgEscJS key="console.tag.black"/>'
+                    'black' : '<ui:msgEscJS key="console.tag.black"/>',
+                    'saveError' : '<ui:msgEscJS key="console.tag.saveError"/>'
                 }
             });
         });
