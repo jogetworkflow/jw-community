@@ -2041,12 +2041,17 @@ public class ConsoleWebController {
     }
     
     @RequestMapping("/json/console/app/(*:appId)/(~:version)/tagging")
-    public void consoleAppTaggingJson(HttpServletRequest request, Writer writer, @RequestParam(value = "appId") String appId, @RequestParam(required = false) String version, @RequestParam(required = false) String patch) throws IOException {
+    public void consoleAppTaggingJson(HttpServletRequest request, HttpServletResponse response, Writer writer, @RequestParam(value = "appId") String appId, @RequestParam(required = false) String version, @RequestParam(required = false) String patch) throws IOException {
         AppDefinition appDef = appService.getAppDefinition(appId, version);
         
         String json = "";
         if ("post".equalsIgnoreCase(request.getMethod())) {
-            json = TaggingUtil.updateDefinitionWithPatch(appDef, patch);
+            try {
+                json = TaggingUtil.updateDefinitionWithPatch(appDef, patch);
+            } catch (TaggingUtil.PatchRejectedException e) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid tagging patch");
+                return;
+            }
         } else {
             json = TaggingUtil.getDefinition(appDef);
         }
