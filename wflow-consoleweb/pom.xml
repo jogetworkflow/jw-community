@@ -288,6 +288,32 @@
                 </configuration>
             </plugin>
             <plugin>
+                <!-- build.suffix is " yyyy-MM-dd HH:mm UTC" for -SNAPSHOT versions and "" for releases; appended after the build number in console*.properties -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>build-suffix</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <exportAntProperties>true</exportAntProperties>
+                            <target>
+                                <tstamp>
+                                    <format property="build.datetime" pattern="yyyy-MM-dd HH:mm 'UTC'" timezone="UTC"/>
+                                </tstamp>
+                                <condition property="build.suffix" value=" ${build.datetime}" else="">
+                                    <contains string="${project.version}" substring="-SNAPSHOT"/>
+                                </condition>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
