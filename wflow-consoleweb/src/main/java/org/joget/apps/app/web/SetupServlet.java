@@ -118,7 +118,6 @@ public class SetupServlet extends HttpServlet {
             Connection con = null;
             Statement stmt = null;
             ResultSet rs = null;
-            InputStream in = null;
             BasicDataSource ds = new BasicDataSource();
             ds.setDriverClassName(jdbcDriver);
             ds.setUrl(jdbcUrl);
@@ -189,16 +188,20 @@ public class SetupServlet extends HttpServlet {
                     // execute schema file
                     LogUtil.info(getClass().getName(), "Execute schema " + schemaFile);
                     ScriptRunner runner = new ScriptRunner(con, false, true);
-                    in = getClass().getResourceAsStream(schemaFile);
-                    runner.runScript(new BufferedReader(new InputStreamReader(in)));
+                    // ScriptRunner does not close the reader; each script stream is closed here
+                    try (InputStream script = getClass().getResourceAsStream(schemaFile)) {
+                        runner.runScript(new BufferedReader(new InputStreamReader(script)));
+                    }
                 }
                 if ("true".equals(sampleUsers)) {
                     // create users
                     String schemaFile = "/setup/sql/jwdb-users.sql";
                     LogUtil.info(getClass().getName(), "Create users using schema " + schemaFile);
                     ScriptRunner runner = new ScriptRunner(con, false, true);
-                    in = getClass().getResourceAsStream(schemaFile);
-                    runner.runScript(new BufferedReader(new InputStreamReader(in)));
+                    // ScriptRunner does not close the reader; each script stream is closed here
+                    try (InputStream script = getClass().getResourceAsStream(schemaFile)) {
+                        runner.runScript(new BufferedReader(new InputStreamReader(script)));
+                    }
                 }
 
                 con.commit();
@@ -234,14 +237,15 @@ public class SetupServlet extends HttpServlet {
                 if (sampleApps != null) {
                     // import sample apps
                     ApplicationContext context = AppUtil.getApplicationContext();
-                    InputStream setupInput = getClass().getResourceAsStream("/setup/setup.properties");
                     Properties setupProps = new Properties();
+                    try (InputStream setupInput = getClass().getResourceAsStream("/setup/setup.properties")) {
+                        setupProps.load(setupInput);
+                    }
 
                     WorkflowUserManager wum = (WorkflowUserManager) context.getBean("workflowUserManager");
                     wum.setSystemThreadUser(true);
 
                     try {
-                        setupProps.load(setupInput);
                         String sampleDelimitedApps = setupProps.getProperty("sample.apps");
                         StringTokenizer appTokenizer = new StringTokenizer(sampleDelimitedApps, ",");
                         while (appTokenizer.hasMoreTokens()) {
@@ -249,10 +253,6 @@ public class SetupServlet extends HttpServlet {
                             importApp(context, appPath);
                         }
                     } finally {
-                        if (setupInput != null) {
-                            setupInput.close();
-                        }
-
                         wum.setSystemThreadUser(false);
                     }
                 }
@@ -290,13 +290,6 @@ public class SetupServlet extends HttpServlet {
                     ds.close();
                 } catch (SQLException ex) {
                     // ignore
-                }
-                if (in != null) {
-                    try {
-                        in.close();
-                    } catch (IOException ex) {
-                        // ignore
-                    }
                 }
             }
 

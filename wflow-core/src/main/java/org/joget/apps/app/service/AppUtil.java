@@ -2756,6 +2756,39 @@ public class AppUtil implements ApplicationContextAware {
      * @param appDef
      * @return
      */
+    /**
+     * Whether the username is one of the app's delegated designers: a user listed in, or a member of a group listed in,
+     * the app's "Delegate app designer" settings. Read fresh on every call (no session memoization and no per-request
+     * designer elevation), so it is safe where the caller has no request of its own, such as a WebSocket callback.
+     */
+    public static boolean isAppDesignerAssignedTo(AppDefinition appDef, String username) {
+        if (appDef == null || username == null || username.isEmpty()) {
+            return false;
+        }
+        Collection<String> adminUserSet = new HashSet<>();
+        Properties props = AppDevUtil.getAppDevProperties(appDef);
+        String roleAdmin = props.getProperty(WorkflowUserManager.ROLE_ADMIN);
+        String roleAdminGroup = props.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP);
+        if ((roleAdmin != null && !roleAdmin.isEmpty()) || (roleAdminGroup != null && !roleAdminGroup.isEmpty())) {
+            String[] adminUsers = StringUtils.tokenizeToStringArray(roleAdmin, ";,", true, true);
+            if (adminUsers != null && adminUsers.length > 0) {
+                adminUserSet.addAll(Arrays.asList(adminUsers));
+            }
+            String[] adminGroups = StringUtils.tokenizeToStringArray(roleAdminGroup, ";,", true, true);
+            if (adminGroups != null && adminGroups.length > 0) {
+                UserDao userDao = (UserDao)AppUtil.getApplicationContext().getBean("userDao");
+                for (String groupId: adminGroups) {
+                    Collection<User> groupUsers = userDao.getUsers(null, null, null, null, groupId, null, "1", null, null, null, null);
+                    for (User user: groupUsers) {
+                        adminUserSet.add(user.getUsername());
+                    }
+                }
+            }
+            return adminUserSet.contains(username);
+        }
+        return false;
+    }
+
     public static boolean isAppEditableByCurrentUser(AppDefinition appDef) {
         return isAppEditableByCurrentUser(appDef, WorkflowUtil.isCurrentUserInRole(WorkflowUtil.ROLE_ADMIN));
     }
@@ -2855,27 +2888,7 @@ public class AppUtil implements ApplicationContextAware {
                     result = true; //user is admin
                 } else {
                     // check for custom app designer role assignments
-                    Collection<String> adminUserSet = new HashSet<>();
-                    Properties props = AppDevUtil.getAppDevProperties(appDef);
-                    String roleAdmin = props.getProperty(WorkflowUserManager.ROLE_ADMIN);
-                    String roleAdminGroup = props.getProperty(EnhancedWorkflowUserManager.ROLE_ADMIN_GROUP);
-                    if ((roleAdmin != null && !roleAdmin.isEmpty()) || (roleAdminGroup != null && !roleAdminGroup.isEmpty())) {
-                        String[] adminUsers = StringUtils.tokenizeToStringArray(roleAdmin, ";,", true, true);
-                        if (adminUsers != null && adminUsers.length > 0) {
-                            adminUserSet.addAll(Arrays.asList(adminUsers));
-                        }
-                        String[] adminGroups = StringUtils.tokenizeToStringArray(roleAdminGroup, ";,", true, true);
-                        if (adminGroups != null && adminGroups.length > 0) {
-                            UserDao userDao = (UserDao)AppUtil.getApplicationContext().getBean("userDao");
-                            for (String groupId: adminGroups) {
-                                Collection<User> groupUsers = userDao.getUsers(null, null, null, null, groupId, null, "1", null, null, null, null);
-                                for (User user: groupUsers) {
-                                    adminUserSet.add(user.getUsername());
-                                }
-                            }
-                        }
-                        result = adminUserSet.contains(username);
-                    }
+                    result = isAppDesignerAssignedTo(appDef, username);
                 }
 
                 editableAppMap.put(appDef.getAppId(), result);

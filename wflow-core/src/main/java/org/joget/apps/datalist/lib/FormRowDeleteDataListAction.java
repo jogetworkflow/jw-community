@@ -98,6 +98,8 @@ public class FormRowDeleteDataListAction extends DataListActionDefault {
             String formDefId = getPropertyString("formDefId");
             AppDefinition appDef = AppUtil.getCurrentAppDefinition();
             Form form = getForm(appDef, formDefId);
+            // errors a delete binder reports, for example a row it refused to delete, shown once after the redirect
+            Collection<String> deleteErrors = new java.util.LinkedHashSet<String>();
             
             for (String id : rowKeys) {
                 FormData formData = new FormData();
@@ -105,11 +107,20 @@ public class FormRowDeleteDataListAction extends DataListActionDefault {
                 formData.addFormResult(FormUtil.FORM_RESULT_LOAD_ALL_DATA, FormUtil.FORM_RESULT_LOAD_ALL_DATA); //for Multipage form
                 
                 formData = FormUtil.executeLoadBinders(form, formData);
+                Map<String, String> loadErrors = new java.util.HashMap<String, String>(formData.getFormErrors());
                 FormUtil.recursiveExecuteFormDeleteBinders(form, formData, 
                         "true".equalsIgnoreCase(getPropertyString("deleteGridData")),
                         "true".equalsIgnoreCase(getPropertyString("deleteSubformData")),
                         "true".equalsIgnoreCase(getPropertyString("abortRelatedRunningProcesses")),
                         "true".equalsIgnoreCase(getPropertyString("deleteFiles")));
+                for (Map.Entry<String, String> e : formData.getFormErrors().entrySet()) {
+                    if (e.getValue() != null && !e.getValue().isEmpty() && !e.getValue().equals(loadErrors.get(e.getKey()))) {
+                        deleteErrors.add(e.getValue());
+                    }
+                }
+            }
+            if (!deleteErrors.isEmpty()) {
+                result.setMessage(String.join(" ", deleteErrors));
             }
         }
 

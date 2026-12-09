@@ -444,6 +444,28 @@ public class FileUpload extends Element implements FormBuilderPaletteElement, Fi
         return url;
     }
     
+    /**
+     * Whether an uploaded file name matches the field's file type restriction ("" or a list such as ".pdf;.png;"). A
+     * file with no extension (e.g. README) is allowed only when no file type is configured.
+     * @param fileName the uploaded file's original name
+     * @param fileType the restriction from the signed request, null when missing
+     * @return true when the file may be stored
+     */
+    protected static boolean isAllowedFileType(String fileName, String fileType) {
+        if (fileType == null) {
+            return false;
+        }
+        if (fileType.isEmpty()) {
+            return true;
+        }
+        int dot = fileName.lastIndexOf(".");
+        if (dot < 0) {
+            return false;
+        }
+        String ext = fileName.substring(dot).toLowerCase();
+        return fileType.contains(ext + ";") || fileType.endsWith(ext);
+    }
+
     public void webService(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         String nonce = request.getParameter("_nonce");
         String paramName = request.getParameter("_paramName");
@@ -462,8 +484,7 @@ public class FileUpload extends Element implements FormBuilderPaletteElement, Fi
                         String validatedParamName = SecurityUtil.validateStringInput(paramName);
                         MultipartFile file = FileStore.getFile(validatedParamName);
                         if (file != null && file.getOriginalFilename() != null && !file.getOriginalFilename().isEmpty()) {
-                            String ext = file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf(".")).toLowerCase();
-                            if (fileType != null && (fileType.isEmpty() || fileType.contains(ext+";") || fileType.endsWith(ext))) {
+                            if (isAllowedFileType(file.getOriginalFilename(), fileType)) {
                                 String path = FileManager.storeFile(file);
                                 obj.put("path", path);
                                 obj.put("filename", file.getOriginalFilename());

@@ -62,41 +62,6 @@ import org.springframework.context.ApplicationContext;
     }
 
     /**
-     * Context factory for a tenant's transition/deadline condition under virtual host. Its makeContext installs the
-     * default-deny ScriptClassShutter on EVERY context it creates, so the confinement follows the script even when
-     * Rhino runs a script function as a Java callback on another thread (a java.util.stream parallel pipeline,
-     * Arrays.parallelSort, and the like): that worker-thread callback gets a context from this factory, not an
-     * unshuttered one. Entering through this factory rather than the global Context.enter() is what closes that
-     * cross-thread path. A condition runs on the Shark engine thread with no tenant code on the stack, so the
-     * multi-tenant SecurityManager does not stop what LiveConnect would otherwise reach.
-     */
-    private static final org.mozilla.javascript.ContextFactory SANDBOX_FACTORY = new org.mozilla.javascript.ContextFactory() {
-        @Override
-        protected org.mozilla.javascript.Context makeContext() {
-            org.mozilla.javascript.Context cx = super.makeContext();
-            if (org.joget.commons.util.HostManager.isVirtualHostEnabled()) {
-                cx.setClassShutter(ScriptClassShutter.INSTANCE);
-            }
-            return cx;
-        }
-    };
-
-    /**
-     * Confines a context that was entered WITHOUT the shutter - a context already current on this thread from other
-     * code, which enterContext reuses. The factory confines every context it creates itself (including the
-     * cross-thread callback contexts above); this covers only the reused-context case, where a shutter can still be
-     * set because none is set yet.
-     */
-    static void confine(org.mozilla.javascript.Context cx) {
-        if (org.joget.commons.util.HostManager.isVirtualHostEnabled()) {
-            org.mozilla.javascript.Context.ClassShutterSetter setter = cx.getClassShutterSetter();
-            if (setter != null) {
-                setter.setClassShutter(ScriptClassShutter.INSTANCE);
-            }
-        }
-    }
-
-    /**
      * Evaluates the given expression.
      *
      * @param expr The expression String
@@ -157,13 +122,33 @@ import org.springframework.context.ApplicationContext;
     }
 
     /**
-     * Runs the expression in a Rhino context, confined under virtual host (see {@link #confine}), with the process
-     * context and the process/activity ids as script variables.
+     * Runs the expression with the process context and the process/activity ids as script variables. Under virtual
+     * host it runs in {@link ScriptSandbox}: confined to value types by ScriptClassShutter, on a sandbox worker with
+     * the script time limit and memory budget, so a tenant's condition cannot hold the Shark engine thread or use up
+     * the shared heap; a condition stopped by a limit fails like any other condition error. Other deployments run it
+     * as before.
      */
     static java.lang.Object evaluate(String expr, Map context, String procId, String actId, Class resultClass) throws Exception {
-        org.mozilla.javascript.Context cx = SANDBOX_FACTORY.enterContext();
+        if (org.joget.commons.util.HostManager.isVirtualHostEnabled()) {
+            return ScriptSandbox.runCondition((cx, scope) -> {
+                Map values = new java.util.HashMap();
+                for (Object o : context.entrySet()) {
+                    Map.Entry e = (Map.Entry) o;
+                    values.put(e.getKey(), ScriptSandbox.scriptValue(e.getValue()));
+                }
+                prepareContext(scope, values, procId, actId);
+                java.lang.Object result = ScriptSandbox.evaluateString(cx, scope, expr);
+                if (resultClass != null) {
+                    return org.mozilla.javascript.Context.toType(result, resultClass);
+                }
+                if (result instanceof org.mozilla.javascript.Wrapper) {
+                    result = ((org.mozilla.javascript.Wrapper) result).unwrap();
+                }
+                return ScriptSandbox.toPlainValue(result);
+            });
+        }
+        org.mozilla.javascript.Context cx = org.mozilla.javascript.Context.enter();
         try {
-            confine(cx);
             Scriptable scope = cx.initStandardObjects(null);
             prepareContext(scope, context, procId, actId);
             if (resultClass != null) {

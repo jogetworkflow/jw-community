@@ -314,6 +314,15 @@ public class FormServiceImpl implements FormService {
                 
                 //set to request param
                 formData.addRequestParameterValues(FormUtil.PROPERTY_ID, new String[]{primaryKeyValue});
+            } else if (isNewRecordWithAliasingId(form, primaryKeyValue)) {
+                // an id such as "otherId/" or "otherId%2F" is a different record but the same upload folder as
+                // "otherId", so the records' files would mix and deleting one record would delete the other's files
+                // a form without an id field shows the message as the form's own error
+                String errorKey = FormUtil.getElementParameterName((primaryElement != null) ? primaryElement : form);
+                updatedFormData.addFormError(errorKey, ResourceBundleUtil.getMessage("form.form.error.aliasingId"));
+                LogUtil.warn(FormServiceImpl.class.getName(), "Refused a new record id that shares another id's upload folder: "
+                        + primaryKeyValue.replaceAll("[\\r\\n]", "_"));
+                return updatedFormData;
             }
             // no errors, save form data
             updatedFormData = executeFormStoreBinders(form, updatedFormData);
@@ -321,6 +330,68 @@ public class FormServiceImpl implements FormService {
         return updatedFormData;
     }
     
+    /**
+     * Whether a submitted record id is new and would name the same upload folder as a different id on this server (see
+     * {@link #aliasesOnThisServer(String)}; {@link FileUtil#isAliasingPrimaryKey(String)} is the stricter rule for every
+     * file system, used where a new id can be generated instead). An existing record keeps its id, so its files stay
+     * reachable.
+     */
+    protected boolean isNewRecordWithAliasingId(Form form, String primaryKeyValue) {
+        if (!aliasesOnThisServer(primaryKeyValue)) {
+            return false;
+        }
+        Object storeBinder = form.getStoreBinder();
+        if (storeBinder != null && !(storeBinder instanceof org.joget.apps.form.lib.DefaultFormBinder)) {
+            // a custom store binder keeps its records elsewhere, so whether this one exists cannot be told here
+            return false;
+        }
+        try {
+            return loadStoredRecord(form, primaryKeyValue) == null;
+        } catch (Exception e) {
+            // the id is known to alias another folder: without proof that the record exists, treat it as new
+            LogUtil.debug(FormServiceImpl.class.getName(), "Could not look up record " + primaryKeyValue + ": " + e.getMessage());
+            return true;
+        }
+    }
+
+    /**
+     * Whether an id names another id's upload folder on this server: URL-decoding or Unicode normalisation changes it
+     * ("id%2F", a decomposed accent), or it has an empty segment ("id/", "/id", "a//b"). A segment with surrounding
+     * spaces or a trailing dot ("Acme Inc.", "a / b") aliases only where the file system drops them, i.e. on Windows.
+     * Segments of dots and spaces only (".", "..", ". ") are left to FileUtil, which refuses them.
+     */
+    protected boolean aliasesOnThisServer(String id) {
+        if (id == null || id.isEmpty()) {
+            return false;
+        }
+        try {
+            if (!id.equals(org.joget.commons.util.SecurityUtil.normalizedFileName(id))) {
+                return true;
+            }
+        } catch (RuntimeException e) {
+            return true;
+        }
+        boolean windows = java.io.File.separatorChar == '\\';
+        for (String segment : id.split("[/\\\\]", -1)) {
+            if (segment.isEmpty()) {
+                return true;
+            }
+            if (segment.contains(".") && segment.replace(".", "").trim().isEmpty()) {
+                continue;
+            }
+            if (windows && (!segment.equals(segment.trim()) || segment.endsWith("."))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Loads the stored record with this id from the form's table, or null when there is none. */
+    protected FormRow loadStoredRecord(Form form, String primaryKeyValue) {
+        org.joget.apps.form.dao.FormDataDao formDataDao = (org.joget.apps.form.dao.FormDataDao) AppUtil.getApplicationContext().getBean("formDataDao");
+        return formDataDao.load(form, primaryKeyValue);
+    }
+
     /**
      * Store the data of a form field element
      * @param form

@@ -85,6 +85,41 @@ The image also stays as a URL, instead of being inlined, when there is no workin
 the request has no usable `Host` header, or when the `src` contains a control character.
 
 
+### Datalist row action rules: `REGEX` / `NOT REGEX` (wflow-commons `TimeLimitedRegex`)
+
+A row action's visibility rule with the `REGEX` or `NOT REGEX` operator runs the designer's regular expression on the
+request thread, once per row. Java's regex engine has no timeout, so `DataListDecorator` (and the enterprise Information
+Tile component, which has the same rules) runs it through `TimeLimitedRegex.Budget`:
+
+- All regex rules of one list render share a 2 s budget. When it runs out, the rule is treated as not met (the action is
+  hidden) for that row and every later row, and one WARN line is logged.
+- Some patterns are refused before they run, and only that rule is not met. These are patterns longer than 1,000
+  characters, patterns whose required counts multiply past 10,000, such as `((a{100}){100}){100}` (a single count
+  above 10,000, such as `.{10001,}`, counts too), and patterns that turn on comments mode `(?x)`. Quoting `\Q..\E` and
+  control escapes `\cX` are read the way Java reads them, so they cannot hide a count. Optional counts such as `.{0,20000}` are fine.
+- Ordinary patterns match exactly as `String.matches` did. An invalid pattern still fails as before.
+
+- Patterns with more than 256 ways to match nothing are refused before they run. Each group that can match nothing in
+  two ways doubles the count, for example 9 or more copies of `(?:a?)?` or `(?:)?` in a row, or `(?:a?|b?)` written out
+  many times. The engine tries all those ways without reading the row's value, so the time limit would never be checked.
+  A count with nothing before it (`{3}`) and a quantifier stacked on another are refused too. Common validators are
+  unaffected.
+
+Limit: this stops the common runaway patterns, such as `(.*?){14}Z`, but it is not a guarantee. A linear-time engine
+would close the rest; it is tracked as a follow-up.
+
+### `#exp.…#` hash variable (`ExpressionHashVariable`)
+
+`#exp` runs a Spring expression (SpEL) with a fixed allowlist: plain values (strings, numbers, booleans, dates and
+`java.util` collections) and a short list of their methods. Types, beans, constructors, assignment and static access are
+refused, and one expression is capped in time and size. Two details:
+
+- The `matches` operator (`'a' matches 'b'`) is refused: it runs Spring's own regex with no time limit. Use
+  `'a'.matches('b')`, which runs through `TimeLimitedRegex`.
+- `repeat` checks its count the way Spring reads it, so a quoted count (`'x'.repeat('900000000')`) is size-checked too.
+
+A refused expression returns no value and is logged.
+
 ## Contributing
 
 Joget is an open source project and if you would like to contribute, please refer to [How to Contribute](https://dev.joget.org/community/display/DX7/How-to+Contribute).
