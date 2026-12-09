@@ -40,6 +40,13 @@ import org.json.JSONObject;
 import org.springframework.context.ApplicationContext;
 
 public class HashVariableCheck extends GovHealthCheckAbstract implements GovAppHealthCheck {
+    /**
+     * The same literal as AppUtil.ESCAPE_HASH_VARIABLE_PATTERN. The part before the dot excludes
+     * dots, so the split can only fall on the first dot: matching stays linear on long values and
+     * gives the same matches as the old "\#([^#^"^ ])*\.([^#^"])*\#", which also excluded a literal ^.
+     */
+    static final Pattern ESCAPE_HASH_VARIABLE_PATTERN = Pattern.compile("#[^#^\". ]*\\.[^#^\"]*#");
+
     private UserviewService userviewService;
     private final String[] matches = new String[] {"query", "sql", "extraCondition", "script"};
     private final String[] escapeMatches = new String[] {"?sql", "?java", "?javascript"};
@@ -281,8 +288,7 @@ public class HashVariableCheck extends GovHealthCheckAbstract implements GovAppH
     
     protected void findUnsecureHash(String obj, Set<String> hashVariables) {
         if (AppUtil.containsHashVariable(obj)) {
-            Pattern pattern = Pattern.compile("\\#([^#^\"^ ])*\\.([^#^\"])*\\#");
-            Matcher matcher = pattern.matcher(obj);
+            Matcher matcher = ESCAPE_HASH_VARIABLE_PATTERN.matcher(obj);
             Set<String> varList = new HashSet<String>();
             while (matcher.find()) {
                 varList.add(matcher.group());

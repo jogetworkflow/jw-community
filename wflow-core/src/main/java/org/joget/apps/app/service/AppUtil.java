@@ -142,8 +142,33 @@ public class AppUtil implements ApplicationContextAware {
     private static final String UI_SESSION_KEY = "UI_SESSION_KEY";
     private static final String HASH_NO_ESCAPE = "noescape";
     private static final int STALE_PACKAGE_CACHE_RETRY_LIMIT = 5;
-    private static final Pattern HASH_VARIABLE_PATTERN = Pattern.compile("\\#([^#\" ]+)\\.([^#\"]+)\\#");
-    private static final Pattern NESTED_HASH_VARIABLE_PATTERN = Pattern.compile("\\{([^\\{\\}])*\\}");
+    /**
+     * Matches a Hash Variable such as #prefix.key#. The first character after the opening # may
+     * itself be a dot; after it, the part before the split excludes dots, so the split can only
+     * fall on the first dot. That keeps matching linear on long values (a split that could fall
+     * on any dot made it quadratic) and gives the same matches as the old
+     * "\#([^#" ]+)\.([^#"]+)\#". Do not shorten it to "#[^#". ]+\.[^#"]+#": that
+     * version changes the matches (e.g. "#..a.#") and where find() resumes.
+     */
+    static final Pattern HASH_VARIABLE_PATTERN = Pattern.compile("#[^#\" ][^#\". ]*\\.[^#\"]+#");
+
+    /**
+     * Matches the Hash Variables that escapeHashVariable escapes. The part before the dot
+     * excludes dots, so the split can only fall on the first dot: matching stays linear on long
+     * values and gives the same matches as the old "\#([^#^"^ ])*\.([^#^"])*\#".
+     * A literal ^ stays excluded, as in the old character classes; dropping it would change
+     * which values are escaped.
+     */
+    static final Pattern ESCAPE_HASH_VARIABLE_PATTERN = Pattern.compile("#[^#^\". ]*\\.[^#^\"]*#");
+
+    /**
+     * Matches one innermost {...} in a hash variable. No capture group: a quantified group recurses once per
+     * repetition whenever the matched length changes, and a character outside the BMP is two chars, so a long
+     * value mixing emoji and plain text used to overflow the stack. Only group() is read, and the matches are
+     * the same as the old "\{([^\{\}])*\}".
+     */
+    static final Pattern NESTED_HASH_VARIABLE_PATTERN = Pattern.compile("\\{[^\\{\\}]*\\}");
+
     // same "className" pattern used by findCustomPlugins
     private static final Pattern PLUGIN_CLASS_NAME_PATTERN = Pattern.compile("([\"'])className\\1\\s*:\\s*\\1([^\"']+)\\1");
 
@@ -836,8 +861,7 @@ public class AppUtil implements ApplicationContextAware {
 
         //parse content
         if (content != null) {
-            Pattern pattern = Pattern.compile("\\#([^#^\"^ ])*\\.([^#^\"])*\\#");
-            Matcher matcher = pattern.matcher(content);
+            Matcher matcher = ESCAPE_HASH_VARIABLE_PATTERN.matcher(content);
             Set<String> varList = new HashSet<String>();
             while (matcher.find()) {
                 varList.add(matcher.group());
@@ -1304,17 +1328,55 @@ public class AppUtil implements ApplicationContextAware {
         return cache;
     }
     
+    /**
+     * Returns the prefixes of the nested Hash Variables ({prefix.key}) in the content: the text
+     * between a '{' and the first '.' after it, for each '{'..'}' span with a dot that has at
+     * least one character on each side of it. Gives the same prefixes as the old regex loop on
+     * "\{[^\}]+\.[^\}]+\}", including its quirks ("{{a.b}" gives "{a", "{..a}" gives "").
+     *
+     * This is a single pass instead of a regex because that regex restarts at every '{' and
+     * rescans to the next '}', and tries every dot as the split: both are quadratic on long
+     * values. Do not shorten it with indexOf/lastIndexOf either, which is quadratic again on
+     * input such as "{a}{a}{a}...".
+     */
+    static Set<String> findNestedHashVariablePrefixes(String content) {
+        Set<String> foundPrefixes = new HashSet<String>();
+        // the first '{' since the previous '}', where the old regex match would start
+        int open = -1;
+        // the first '.' after open, which ends the prefix
+        int firstDot = -1;
+        // the first '.' at open + 2 or later, so that at least one character precedes it
+        int splitDot = -1;
+        for (int i = 0, len = content.length(); i < len; i++) {
+            char c = content.charAt(i);
+            if (c == '}') {
+                // at least one character must follow the split dot before the '}'
+                if (splitDot >= 0 && splitDot <= i - 2) {
+                    foundPrefixes.add(content.substring(open + 1, firstDot));
+                }
+                open = -1;
+                firstDot = -1;
+                splitDot = -1;
+            } else if (open < 0) {
+                if (c == '{') {
+                    open = i;
+                }
+            } else if (c == '.') {
+                if (firstDot < 0) {
+                    firstDot = i;
+                }
+                if (splitDot < 0 && i >= open + 2) {
+                    splitDot = i;
+                }
+            }
+        }
+        return foundPrefixes;
+    }
+
     public static boolean hasUnparsedNestedHashVariable(String content) {
         if (content != null && !content.isEmpty()) {
             if (content.contains("{") && content.contains("}")) {
-                Pattern nestedPattern = Pattern.compile("\\{[^\\}]+\\.[^\\}]+\\}");
-                Matcher nestedMatcher = nestedPattern.matcher(content);
-                Set<String> foundPrefixes = new HashSet<String>();
-                while (nestedMatcher.find()) {
-                    String var = nestedMatcher.group();
-                    String prefix = var.substring(1, var.indexOf("."));
-                    foundPrefixes.add(prefix);
-                }
+                Set<String> foundPrefixes = findNestedHashVariablePrefixes(content);
                 if (!foundPrefixes.isEmpty()) {
                     PluginManager pluginManager = (PluginManager) appContext.getBean("pluginManager");
                     Collection<Plugin> pluginList = pluginManager.list(HashVariablePlugin.class);
