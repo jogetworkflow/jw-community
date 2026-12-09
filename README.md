@@ -85,6 +85,75 @@ The image also stays as a URL, instead of being inlined, when there is no workin
 the request has no usable `Host` header, or when the `src` contains a control character.
 
 
+### Datalist row action rules: `REGEX` / `NOT REGEX` (wflow-commons `TimeLimitedRegex`)
+
+A row action's visibility rule with the `REGEX` or `NOT REGEX` operator runs the designer's regular expression on the
+request thread, once per row. Java's regex engine has no timeout, so `DataListDecorator` (and the enterprise Information
+Tile component, which has the same rules) runs it through `TimeLimitedRegex.Budget`:
+
+- All regex rules of one list render share a 2 s budget. When it runs out, the rule is treated as not met (the action is
+  hidden) for that row and every later row, and one WARN line is logged.
+- Some patterns are refused before they run, and only that rule is not met. These are patterns longer than 1,000
+  characters, patterns whose required counts multiply past 10,000, such as `((a{100}){100}){100}` (a single count
+  above 10,000, such as `.{10001,}`, counts too), and patterns that turn on comments mode `(?x)`. Quoting `\Q..\E` and
+  control escapes `\cX` are read the way Java reads them, so they cannot hide a count. Optional counts such as `.{0,20000}` are fine.
+- Ordinary patterns match exactly as `String.matches` did. An invalid pattern still fails as before.
+
+- Patterns with more than 256 ways to match nothing are refused before they run. Each group that can match nothing in
+  two ways doubles the count, for example 9 or more copies of `(?:a?)?` or `(?:)?` in a row, or `(?:a?|b?)` written out
+  many times. The engine tries all those ways without reading the row's value, so the time limit would never be checked.
+  A count with nothing before it (`{3}`) and a quantifier stacked on another are refused too. Common validators are
+  unaffected.
+
+Limit: this stops the common runaway patterns, such as `(.*?){14}Z`, but it is not a guarantee. A linear-time engine
+would close the rest; it is tracked as a follow-up.
+
+### `#exp.…#` hash variable (`ExpressionHashVariable`)
+
+`#exp` runs a Spring expression (SpEL) with a fixed allowlist: plain values (strings, numbers, booleans, dates and
+`java.util` collections) and a short list of their methods. Types, beans, constructors, assignment and static access are
+refused, and one expression is capped in time and size. Two details:
+
+- The `matches` operator (`'a' matches 'b'`) is refused: it runs Spring's own regex with no time limit. Use
+  `'a'.matches('b')`, which runs through `TimeLimitedRegex`.
+- `repeat` checks its count the way Spring reads it, so a quoted count (`'x'.repeat('900000000')`) is size-checked too.
+
+A refused expression returns no value and is logged.
+
+### App log viewer access (`LogViewerEndpoint`)
+
+The app log socket (`/web/applog/{appId}`) is open by URL to every designer role, so the endpoint checks the user's
+directory roles when the socket opens. It allows administrators, the app's delegated designers, and a user with App
+Creator who created the latest or the published version. The system log (`CONSOLE_LOG`) is for administrators only, and
+a Cloud tenant reads only its own logs. Any other user's socket is closed before a line is sent.
+
+### Admin roles in the directory (`UserDaoImpl.adminRoleFilter`)
+
+Every save of a directory user (Setup Users, and forms using the Directory User Form Binder) checks the admin roles
+it carries: ROLE_ADMIN, ROLE_SYSADMIN and ROLE_SYSTEM_MANAGER, in any letter case or with spaces.
+
+- An administrator (a stored ROLE_ADMIN or ROLE_SYSADMIN, not an app designer's per-app elevation) and the system
+  may assign any of them.
+- A System Manager keeps ROLE_SYSTEM_MANAGER, and keeps ROLE_ADMIN and ROLE_SYSADMIN only on a user who already
+  holds them as stored. Saving an administrator (say, a name change) keeps them an administrator, but a System
+  Manager cannot grant either role, to anyone or to themselves.
+- Anyone else has these roles removed silently; a user left with no role gets ROLE_USER.
+
+An administrator account (a stored ROLE_ADMIN or ROLE_SYSADMIN) can be changed only by a system administrator: an
+administrator or a System Manager. In Setup Users any other user, such as one with only the directory permission,
+cannot open or submit its edit form (password, email, name, roles, status), toggle its status, delete it, or change
+its groups or report-to; the edit submit shows "Only an administrator can change an administrator account."
+
+The same rule applies to the Directory User Form Binder (a form that saves or deletes a directory user) and to the
+group page: only a system administrator can change an administrator account or assign an administrator role through
+a form, and only a system administrator can add an administrator to a group or remove one from it on the group page.
+Deleting a whole group still removes its members, administrators included. A System Manager still cannot grant
+ROLE_ADMIN or ROLE_SYSADMIN to anyone (see the list above).
+
+A System Manager remains administrator-equivalent through the settings they can reach
+(plugin upload, master login, directory manager, identity providers, MFA administration), so the role should be given
+only to people trusted as administrators.
+
 ## Contributing
 
 Joget is an open source project and if you would like to contribute, please refer to [How to Contribute](https://kb.joget.org/jw/web/userview/jdocs/docs/DX9/how-to-contribute).

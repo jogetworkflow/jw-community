@@ -1,6 +1,7 @@
 package org.joget.logs;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.websocket.HandshakeResponse;
 import jakarta.websocket.server.HandshakeRequest;
 import jakarta.websocket.server.ServerEndpointConfig;
@@ -10,6 +11,10 @@ import org.joget.commons.util.HostManager;
 import org.joget.commons.util.LogUtil;
 
 public class ServletAwareConfigurator extends ServerEndpointConfig.Configurator {
+
+    /** User property holding the tenant profile the handshake resolved (null on a single-tenant install). */
+    public static final String HANDSHAKE_PROFILE = ServletAwareConfigurator.class.getName() + ".profile";
+
     @Override
     public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request, HandshakeResponse response) {
         HttpServletRequest httpservletRequest = getField(request, HttpServletRequest.class);
@@ -17,6 +22,17 @@ public class ServletAwareConfigurator extends ServerEndpointConfig.Configurator 
         HostManager.setCurrentProfile(null);
         HostManager.setCurrentHost(hostname);
         DynamicDataSourceManager.getCurrentProfile();
+
+        // the endpoint's callbacks run without the HTTP request, so they read the tenant and user from here
+        // only when resolved: the container's user property map may refuse a null value
+        String profile = HostManager.getCurrentProfile();
+        if (profile != null) {
+            config.getUserProperties().put(HANDSHAKE_PROFILE, profile);
+        }
+        Object httpSession = request.getHttpSession();
+        if (httpSession != null) {
+            config.getUserProperties().put(HttpSession.class.getName(), httpSession);
+        }
     }
 
     private static < I, F > F getField(I instance, Class < F > fieldType) {

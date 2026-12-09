@@ -2,6 +2,7 @@ package org.joget.directory.dao;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.joget.commons.spring.model.AbstractSpringDao;
@@ -470,31 +471,72 @@ public class UserDaoImpl extends AbstractSpringDao implements UserDao {
             return;
         }
 
-        // An admin-equivalent role is being assigned: permit it only for a system user (internal/sync writes) or a
-        // real system administrator; otherwise strip. Authorization that cannot be established fails CLOSED (strip),
+        // An admin-equivalent role is being assigned: keep it only for a system user (internal/sync writes) or a writer
+        // who holds ROLE_ADMIN or ROLE_SYSADMIN in the real directory; a system-manager-only writer keeps all but
+        // ROLE_ADMIN (below); otherwise strip. Authorization that cannot be established fails CLOSED (strip),
         // because the write is already assigning a privileged role. The earlier isCurrentUserInRole(ROLE_ADMIN) check
         // trusted the per-request app-designer elevation: an app designer carries ROLE_ADMIN for requests to their own
         // app (userview/console/app/json/app URLs), so a DirectoryUserFormBinder store from such a page passed this
-        // gate and let the designer persist a real admin role to any account. isCurrentUserRealSystemAdmin reads the
-        // ACTUAL directory roles from the unwrapped directory manager, excluding that elevation.
+        // gate and let the designer persist a real admin role to any account. currentUserRealSystemAdminRoleIds reads
+        // the ACTUAL directory roles from the unwrapped directory manager, excluding that elevation.
         //
         // Resolution is wrapped so this method never throws on the save path while a privileged role is pending:
         // the caller (addUser/updateUser) swallows an exception and returns false, but the managed User would keep
         // the unstripped roles and could still be flushed by the enclosing form transaction. Any failure to confirm
         // authorization therefore falls through to the strip (fail closed).
-        boolean authorized = false;
+        //
+        // A real system manager ranks below an administrator: such a writer keeps ROLE_SYSTEM_MANAGER (so saving their
+        // own profile keeps it), and keeps ROLE_ADMIN and ROLE_SYSADMIN only on a user who already holds them as
+        // stored: saving an administrator (say, a name change) does not demote them, but a system manager cannot grant
+        // either role. Case and whitespace variants count as the role.
+        //
+        // The writer's and the target's roles are read as stored, not as this save is changing them: the caller may
+        // already have replaced the roles of a managed User (the target can be the writer), and an automatic flush
+        // before these queries would write that change first and make a new role look already held. The session is
+        // therefore kept from flushing while they run. This assumes nothing flushes explicitly between the caller
+        // changing the roles and this save (a DAO save/merge/delete flushes): keep such writes out of that window.
+        boolean fullyAuthorized = false;
+        boolean systemManager = false;
+        Set<String> targetStoredRoleIds = new HashSet<String>();
+        org.hibernate.Session session = null;
+        org.hibernate.FlushMode previousFlushMode = null;
+        try {
+            session = findSession();
+            previousFlushMode = session.getHibernateFlushMode();
+            session.setHibernateFlushMode(org.hibernate.FlushMode.MANUAL);
+        } catch (Exception e) {
+            session = null;
+        }
         try {
             ApplicationContext ac = DirectoryUtil.getApplicationContext();
             WorkflowUserManager workflowUserManager = (ac != null)
                     ? (WorkflowUserManager) ac.getBean("workflowUserManager") : null;
-            authorized = workflowUserManager != null
-                    && (workflowUserManager.isSystemUser() || isCurrentUserRealSystemAdmin(ac, workflowUserManager));
+            if (workflowUserManager != null) {
+                if (workflowUserManager.isSystemUser()) {
+                    fullyAuthorized = true;
+                } else {
+                    Set<String> writerRoles = currentUserRealSystemAdminRoleIds(ac, workflowUserManager);
+                    fullyAuthorized = writerRoles.contains(WorkflowUserManager.ROLE_ADMIN) || writerRoles.contains("ROLE_SYSADMIN");
+                    systemManager = writerRoles.contains(WorkflowUserManager.ROLE_SYSTEM_MANAGER);
+                }
+            }
+            // the stored roles are read by username; a user without an id, or whose id and username differ (both
+            // writers keep them equal), could borrow another account's roles, so nothing counts as held (fail closed)
+            if (!fullyAuthorized && systemManager
+                    && user.getId() != null && user.getId().equals(user.getUsername())) {
+                targetStoredRoleIds = storedSystemAdminRoleIds(user.getUsername());
+            }
         } catch (Exception e) {
             LogUtil.debug(UserDaoImpl.class.getName(),
                     "Admin-role authorization could not be resolved; stripping privileged roles: " + e.getMessage());
-            authorized = false;
+            fullyAuthorized = false;
+            systemManager = false;
+        } finally {
+            if (session != null && previousFlushMode != null) {
+                session.setHibernateFlushMode(previousFlushMode);
+            }
         }
-        if (authorized) {
+        if (fullyAuthorized) {
             return;
         }
 
@@ -504,6 +546,13 @@ public class UserDaoImpl extends AbstractSpringDao implements UserDao {
         for (java.util.Iterator<?> it = user.getRoles().iterator(); it.hasNext();) {
             Object roleObj = it.next();
             if (roleObj instanceof Role && isSystemAdminRoleId(((Role) roleObj).getId())) {
+                String id = ((Role) roleObj).getId().trim();
+                if (systemManager && (WorkflowUserManager.ROLE_SYSTEM_MANAGER.equalsIgnoreCase(id)
+                        || ("ROLE_SYSADMIN".equalsIgnoreCase(id) && targetStoredRoleIds.contains("ROLE_SYSADMIN"))
+                        || (WorkflowUserManager.ROLE_ADMIN.equalsIgnoreCase(id)
+                                && targetStoredRoleIds.contains(WorkflowUserManager.ROLE_ADMIN)))) {
+                    continue;
+                }
                 it.remove();
                 removed = true;
             }
@@ -535,29 +584,73 @@ public class UserDaoImpl extends AbstractSpringDao implements UserDao {
      * false for anonymous/unknown users and on any error (fail closed).
      */
     protected boolean isCurrentUserRealSystemAdmin(ApplicationContext ac, WorkflowUserManager workflowUserManager) {
+        return !currentUserRealSystemAdminRoleIds(ac, workflowUserManager).isEmpty();
+    }
+
+    /**
+     * The admin-equivalent role ids (canonical form) the given user holds as stored in this directory. Empty for a new
+     * user and on any error (fail closed: nothing is treated as already held).
+     */
+    protected Set<String> storedSystemAdminRoleIds(String username) {
+        Set<String> ids = new HashSet<String>();
+        try {
+            if (username == null || roleDao == null) {
+                return ids;
+            }
+            Collection<Role> stored = roleDao.getUserRoles(username, null, null, null, null);
+            if (stored != null) {
+                for (Role role : stored) {
+                    if (role != null && role.getId() != null) {
+                        for (String adminRoleId : SYSTEM_ADMIN_ROLE_IDS) {
+                            if (adminRoleId.equalsIgnoreCase(role.getId().trim())) {
+                                ids.add(adminRoleId);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LogUtil.debug(UserDaoImpl.class.getName(), "Unable to read the stored roles of user '" + username + "': " + e.getMessage());
+            ids.clear();
+        }
+        return ids;
+    }
+
+    /**
+     * The admin-equivalent role ids (canonical form, e.g. ROLE_ADMIN) the current user holds in the ACTUAL directory,
+     * read the same way as {@link #isCurrentUserRealSystemAdmin}. Empty for anonymous/unknown users and on any error
+     * (fail closed).
+     */
+    protected Set<String> currentUserRealSystemAdminRoleIds(ApplicationContext ac, WorkflowUserManager workflowUserManager) {
+        Set<String> ids = new HashSet<String>();
         try {
             String username = workflowUserManager.getCurrentUsername();
             if (username == null || username.isEmpty() || WorkflowUserManager.ROLE_ANONYMOUS.equals(username)) {
-                return false;
+                return ids;
             }
             DirectoryManager directoryManager = (DirectoryManager) ac.getBean("directoryManager");
             if (directoryManager instanceof DirectoryManagerProxyImpl) {
                 directoryManager = ((DirectoryManagerProxyImpl) directoryManager).getDirectoryManagerImpl();
             }
             if (directoryManager == null) {
-                return false;
+                return ids;
             }
             Collection<Role> realRoles = directoryManager.getUserRoles(username);
             if (realRoles != null) {
                 for (Role role : realRoles) {
-                    if (role != null && isSystemAdminRoleId(role.getId())) {
-                        return true;
+                    if (role != null && role.getId() != null) {
+                        for (String adminRoleId : SYSTEM_ADMIN_ROLE_IDS) {
+                            if (adminRoleId.equalsIgnoreCase(role.getId().trim())) {
+                                ids.add(adminRoleId);
+                            }
+                        }
                     }
                 }
             }
         } catch (Exception e) {
             LogUtil.debug(UserDaoImpl.class.getName(), "Unable to resolve real system administrator role: " + e.getMessage());
+            ids.clear();
         }
-        return false;
+        return ids;
     }
 }

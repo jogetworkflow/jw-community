@@ -856,6 +856,10 @@ public class ConsoleWebController {
         StringTokenizer strToken = new StringTokenizer(ids, ",");
         while (strToken.hasMoreTokens()) {
             String userId = (String) strToken.nextElement();
+            // an administrator account is skipped for a user who is not a system administrator, like the user delete does
+            if (isUserAccountOutOfReach(userId)) {
+                continue;
+            }
             userDao.assignUserToGroup(userId, id);
         }
         return "console/directory/groupUserAssign";
@@ -870,6 +874,10 @@ public class ConsoleWebController {
         StringTokenizer strToken = new StringTokenizer(ids, ",");
         while (strToken.hasMoreTokens()) {
             String userId = (String) strToken.nextElement();
+            // an administrator account is skipped for a user who is not a system administrator, like the user delete does
+            if (isUserAccountOutOfReach(userId)) {
+                continue;
+            }
             userDao.unassignUserFromGroup(userId, id);
         }
         return "console/directory/groupList";
@@ -980,10 +988,58 @@ public class ConsoleWebController {
         return "console/directory/userView";
     }
 
+    /**
+     * Whether the current user may not change or delete this directory user: an administrator account (a stored
+     * ROLE_ADMIN or ROLE_SYSADMIN, in any letter case) is out of reach for anyone but a real system administrator (see
+     * {@link EnhancedWorkflowUserManager#isRealSystemAdmin}: a stored administrator or System Manager role of their
+     * own, not an app designer's per-request elevation). Fails closed: when the account's roles cannot be read, anyone
+     * else is refused.
+     */
+    protected boolean isAdministratorAccountOutOfReach(String username) {
+        if (username == null || EnhancedWorkflowUserManager.isRealSystemAdmin(workflowUserManager, directoryManager)) {
+            return false;
+        }
+        try {
+            return isAdministratorAccount(roleDao.getUserRoles(username, null, null, null, null));
+        } catch (Exception e) {
+            LogUtil.debug(ConsoleWebController.class.getName(), "Unable to read the roles of user '" + username + "': " + e.getMessage());
+            return true;
+        }
+    }
+
+    /** Whether this user id (as the group page submits it) is an administrator account the current user may not change. */
+    private boolean isUserAccountOutOfReach(String userId) {
+        String id = (userId != null) ? userId.trim() : userId;
+        User target = (id != null) ? userDao.getUserById(id) : null;
+        return isAdministratorAccountOutOfReach(target != null ? target.getUsername() : id);
+    }
+
+    /**
+     * Whether stored directory roles make an administrator account: ROLE_ADMIN or ROLE_SYSADMIN, in any letter case or
+     * with spaces (a case-insensitive collation joins those to the real role at login). Null (the roles could not be
+     * read) counts as one, so the caller fails closed.
+     */
+    static boolean isAdministratorAccount(Collection<Role> storedRoles) {
+        if (storedRoles == null) {
+            return true;
+        }
+        for (Role role : storedRoles) {
+            String roleId = (role != null && role.getId() != null) ? role.getId().trim() : "";
+            if (WorkflowUserManager.ROLE_ADMIN.equalsIgnoreCase(roleId) || "ROLE_SYSADMIN".equalsIgnoreCase(roleId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @RequestMapping(value = "/json/console/directory/user/status/(*:id)/toggle", method = RequestMethod.POST)
     public void consoleUserToggleStatus(Writer writer, HttpServletResponse response, @RequestParam(value = "callback", required = false) String callback, @RequestParam("id") String id) throws IOException {
         User user = userDao.getUser(id);
 
+        if (user != null && isAdministratorAccountOutOfReach(user.getUsername())) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         if (user != null) {
             if (user.getActive() == 1) {
                 user.setActive(0);
@@ -1008,7 +1064,7 @@ public class ConsoleWebController {
         }
 
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
@@ -1147,6 +1203,11 @@ public class ConsoleWebController {
                 
                 errors.addAll(validateInput(user.getFirstName(), user.getLastName(), employeeCode, employeeRole));
                 errors.addAll(validateEmploymentDate(employeeStartDate, employeeEndDate));
+                // roles are read by username, which can differ from the id the form submits
+                User submittedTarget = userDao.getUserById(user.getId());
+                if (isAdministratorAccountOutOfReach(submittedTarget != null ? submittedTarget.getUsername() : user.getId())) {
+                    errors.add(ResourceBundleUtil.getMessage("console.directory.user.error.label.administratorAccount"));
+                }
                 
                 if (errors.isEmpty()) {
                     boolean passwordReset = false;
@@ -1439,7 +1500,13 @@ public class ConsoleWebController {
         while (strToken.hasMoreTokens()) {
             String id = (String) strToken.nextElement();
             
-            if (id != null && !id.equals(currentUsername)) {
+            // an administrator account is out of reach for a non-administrator: skipped, like the current user
+            User deleteTarget = (id != null) ? userDao.getUserById(id) : null;
+            // deleteUser removes the account whose username is the token, so that account is checked; the account with
+            // that id is checked too
+            if (id != null && !id.equals(currentUsername)
+                    && !isAdministratorAccountOutOfReach(id)
+                    && !(deleteTarget != null && isAdministratorAccountOutOfReach(deleteTarget.getUsername()))) {
                 userDao.deleteUser(id);
 
                 UserSecurity us = DirectoryUtil.getUserSecurity();
@@ -1458,7 +1525,7 @@ public class ConsoleWebController {
         }
         
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
@@ -1475,7 +1542,7 @@ public class ConsoleWebController {
         }
         
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
@@ -1497,7 +1564,7 @@ public class ConsoleWebController {
             return "error404";
         }
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
@@ -1511,7 +1578,7 @@ public class ConsoleWebController {
             return "error404";
         }
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
@@ -1525,7 +1592,7 @@ public class ConsoleWebController {
             return "error404";
         }
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
@@ -1543,7 +1610,7 @@ public class ConsoleWebController {
             return "error404";
         }
         User user = userDao.getUserById(id);
-        if (user == null || user.getReadonly()) {
+        if (user == null || user.getReadonly() || isAdministratorAccountOutOfReach(user.getUsername())) {
             return "error404";
         }
 
