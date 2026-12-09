@@ -44,6 +44,58 @@ public class TestPluginManagerOsgiWeaving {
     }
 
     @Test
+    public void testNamedLookupRetriesAfterFailedWeave() {
+        String name = SampleApplicationPlugin.class.getName();
+        PluginManager.getCache().getOsgiPluginClassCache().put(name, SampleApplicationPlugin.class);
+        PluginManager refusing = new PluginManager() {
+            private int attempts;
+            @Override
+            protected Plugin weavePluginAspect(Plugin plugin) {
+                return ++attempts == 1 ? null : plugin;
+            }
+        };
+        assertNull(refusing.loadOsgiPlugin(name));
+        assertFalse("an existing class must not be cached as absent after a refused weave",
+                PluginManager.getCache().getNoOsgiPluginClassCache().contains(name));
+        assertTrue("a later caller must be able to retry without clearing the tenant cache",
+                refusing.loadOsgiPlugin(name) instanceof SampleApplicationPlugin);
+    }
+
+    @Test
+    public void testNamedLookupStillCachesMissingClass() throws Exception {
+        java.nio.file.Path storage = java.nio.file.Files.createTempDirectory("plugin-base-felix");
+        Map<String, String> config = new java.util.HashMap<>();
+        config.put("org.osgi.framework.storage", storage.toString());
+        config.put("org.osgi.framework.storage.clean", "onFirstInit");
+        config.put("felix.cache.locking", "false");
+        config.put("felix.log.level", "0");
+        config.put("felix.service.urlhandlers", "false");
+        final org.apache.felix.framework.Felix felix = new org.apache.felix.framework.Felix(config);
+        felix.start();
+        try {
+            PluginManager manager = new PluginManager() {
+                @Override
+                protected void init() {
+                    // no file monitor
+                }
+
+                @Override
+                protected org.apache.felix.framework.Felix getOsgiContainer() {
+                    return felix;
+                }
+            };
+            String name = "missing.osgiplugin.DoesNotExist";
+            assertNull(manager.loadOsgiPlugin(name));
+            assertTrue(PluginManager.getCache().getNoOsgiPluginClassCache().contains(name));
+            assertNull(manager.loadOsgiPlugin(name));
+        } finally {
+            felix.stop();
+            felix.waitForStop(5000);
+            org.apache.commons.io.FileUtils.deleteQuietly(storage.toFile());
+        }
+    }
+
+    @Test
     public void testListByTypeWeavesOnlyThatType() {
         Plugin a1 = service(TypeA.class, "a1");
         Plugin a2 = service(TypeA.class, "a2");
