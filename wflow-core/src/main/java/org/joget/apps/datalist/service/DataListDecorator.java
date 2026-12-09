@@ -30,6 +30,7 @@ import org.joget.apps.datalist.model.DataListColumnFormat;
 import org.joget.commons.util.ResourceBundleUtil;
 import org.joget.commons.util.SecurityUtil;
 import org.joget.commons.util.StringUtil;
+import org.joget.commons.util.TimeLimitedRegex;
 import org.joget.workflow.util.WorkflowUtil;
 import org.mozilla.javascript.Scriptable;
 
@@ -44,6 +45,12 @@ public class DataListDecorator extends CheckboxTableDecorator {
     String id;
     String fieldName;
     Boolean listRenderHtml = true;
+
+    /** Wall-clock time all row action rule regular expressions of one render may take together. */
+    static final long ROW_ACTION_REGEX_BUDGET_MILLIS = 2000L;
+    /** The regex time of this render; a decorator renders one list once. */
+    private final TimeLimitedRegex.Budget regexBudget =
+            new TimeLimitedRegex.Budget(ROW_ACTION_REGEX_BUDGET_MILLIS, DataListDecorator.class.getName());
     
     private int index = 0;
 
@@ -536,11 +543,16 @@ public class DataListDecorator extends CheckboxTableDecorator {
                         } else if ("IS NOT EMPTY".equals(operator)) {
                             result = true;
                         } else if ("REGEX".equals(operator) || "NOT REGEX".equals(operator)) {
-                            if (value.matches(StringEscapeUtils.unescapeJavaScript(compareValue))) {
+                            // the pattern comes from the list's designer and runs on the request thread for every
+                            // row: all regex rules of a render share one time budget, and a runaway or refused
+                            // pattern hides the action instead of holding the thread
+                            Boolean matched = regexBudget.matches(value, StringEscapeUtils.unescapeJavaScript(compareValue));
+                            // refused or stopped (null): neither REGEX nor NOT REGEX is met
+                            if (Boolean.TRUE.equals(matched)) {
                                 if ("REGEX".equals(operator)) {
                                     result = true;
                                 }
-                            } else {
+                            } else if (Boolean.FALSE.equals(matched)) {
                                 if ("NOT REGEX".equals(operator)) {
                                     result = true;
                                 }

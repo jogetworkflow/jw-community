@@ -99,4 +99,127 @@ public class ExpressionHashVariableTest {
         assertNull(ehv.processHashVariable("''.class.classLoader"), "classLoader property access should be blocked");
         assertNull(ehv.processHashVariable("''.getClass().getClassLoader()"), "getClassLoader() method access should be blocked");
     }
+
+    @Test
+    public void testClassAndStaticMethodAccessIsBlockedByEverySpelling() {
+        ExpressionHashVariable ehv = new ExpressionHashVariable();
+        String[] payloads = {
+            "(1).TYPE.forName('java.lang.System').getProperty('java.version')",   // static field TYPE on a boxed primitive
+            "''.getClass.forName('java.lang.System').getProperty('os.name')",       // getClass as a property
+            "(1).TYPE.forName('java.lang.Runtime').getName()",
+            "$max.getDeclaringClass().forName('java.lang.System')",                // Method of a registered function
+            "#max.getDeclaringClass()",
+            "'x'.getClass()",
+            "(1).getInteger('java.version')",                                     // static method called on an instance
+            "true.getBoolean('java.version')",
+            "'x'.format('%s', 1)",
+            "'x'.getBytes()",
+            "{1}.getClass()",
+            "#max",                                                               // a Method as the result
+        };
+        for (String payload : payloads) {
+            assertNull(ehv.processHashVariable(payload), "must be refused: " + payload);
+        }
+    }
+
+    @Test
+    public void testEvaluationIsBounded() {
+        ExpressionHashVariable ehv = new ExpressionHashVariable();
+        long start = System.nanoTime();
+        // selection over a large collection, and a string built past the limit
+        assertNull(ehv.processHashVariable("'x'.repeat(12000000).toCharArray().?[true].length"));
+        assertNull(ehv.processHashVariable("'x'.repeat(20000).toCharArray().?[true].length"));
+        assertNull(ehv.processHashVariable("'xx'.repeat(2000000)"));
+        assertNull(ehv.processHashVariable("'x'.repeat(1000).replace('x', 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy').repeat(100)"));
+        // nesting an iteration in an iteration, and assigning a variable to iterate inside the expression
+        assertNull(ehv.processHashVariable("'abc'.toCharArray().?['abc'.toCharArray().?[true].length > 0]"));
+        assertNull(ehv.processHashVariable("#a = 'abc'.toCharArray()"));
+        // chained projections that double the value each time: 2^40 elements from a one-element list
+        String doubling = "{1}" + ".![{#this,#this}]".repeat(40);
+        assertNull(ehv.processHashVariable(doubling));
+        assertNull(ehv.processHashVariable("{1}.![{#this,#this}].![{#this,#this}].![{#this,#this}].![{#this,#this}].length"));
+        // many large strings kept at once, and an array built by a constructor
+        StringBuilder big = new StringBuilder("{");
+        for (int i = 0; i < 50; i++) {
+            big.append(i == 0 ? "" : ",").append("'x'.repeat(100000)");
+        }
+        assertNull(ehv.processHashVariable(big + "}.size()"));
+        assertNull(ehv.processHashVariable("new long[262143].length"));
+        // expression too long, or nested too deeply
+        assertNull(ehv.processHashVariable("1" + " + 1".repeat(20000)));
+        assertNull(ehv.processHashVariable("(".repeat(5000) + "1" + ")".repeat(5000)));
+        long millis = (System.nanoTime() - start) / 1000000;
+        assertTrue(millis < 5000, "each refusal must be quick, took " + millis + " ms");
+    }
+
+    @Test
+    public void testPowerOnBigNumbersIsRefused() throws Exception {
+        org.springframework.expression.OperatorOverloader overloader = new ExpressionHashVariable.NoBigNumberPower();
+        assertTrue(overloader.overridesOperation(org.springframework.expression.Operation.POWER,
+                java.math.BigInteger.valueOf(7), 20000000));
+        assertFalse(overloader.overridesOperation(org.springframework.expression.Operation.POWER, 7, 2));
+        assertFalse(overloader.overridesOperation(org.springframework.expression.Operation.ADD, java.math.BigInteger.ONE, 1));
+        assertThrows(org.springframework.expression.EvaluationException.class,
+                () -> overloader.operate(org.springframework.expression.Operation.POWER, java.math.BigInteger.valueOf(7), 20000000));
+        assertEquals("49", new ExpressionHashVariable().processHashVariable("(7)^2").replace(".0", ""));
+    }
+
+    @Test
+    public void testOrdinaryExpressionsStillWork() {
+        ExpressionHashVariable ehv = new ExpressionHashVariable();
+        assertEquals("3", ehv.processHashVariable("{1,2,3}.size()"));
+        assertEquals("2", ehv.processHashVariable("{1,2,3}[1]"));
+        assertEquals("3", ehv.processHashVariable("{1,2,3}.size"));
+        assertEquals("a", ehv.processHashVariable("{'k':'a'}['k']"));
+        assertEquals("2", ehv.processHashVariable("{1,2,3}.?[#this > 1].size()"));
+        assertEquals("xxx", ehv.processHashVariable("'x'.repeat(3)"));
+        assertEquals("b-b", ehv.processHashVariable("'a-a'.replace('a', 'b')"));
+        assertEquals("true", ehv.processHashVariable("'Abc'.toLowerCase().equals('abc')"));
+        assertEquals("3", ehv.processHashVariable("'abc'.toCharArray().length"));
+        assertEquals("yes", ehv.processHashVariable("'abc'.length() > 2 ? 'yes' : 'no'"));
+        assertEquals("2", ehv.processHashVariable("(2.7).intValue()"));
+        assertEquals("", ehv.processHashVariable("null"));
+        assertEquals("b", ehv.processHashVariable("'a,b,c'.split(',')[1]"));
+        assertEquals("3", ehv.processHashVariable("'a,b,c'.split(',').length"));
+        assertEquals("a-b", ehv.processHashVariable("'a b'.replaceAll(' ', '-')"));
+        assertEquals("true", ehv.processHashVariable("'abc123'.matches('[a-z]+[0-9]+')"));
+    }
+
+    @Test
+    public void testRegularExpressionsCannotRunAway() {
+        ExpressionHashVariable ehv = new ExpressionHashVariable();
+        long start = System.nanoTime();
+        // a pattern with nested repeats on a short value, through the guarded matcher
+        assertEquals("false", ehv.processHashVariable("'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!'.matches('(a+)+$')"));
+        // split / replace with a real pattern are refused (no time limit on them)
+        assertNull(ehv.processHashVariable("'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!'.split('(a+)+$')"));
+        assertNull(ehv.processHashVariable("'aaaa'.replaceAll('(a+)+$', 'b')"));
+        long millis = (System.nanoTime() - start) / 1000000;
+        assertTrue(millis < 5000, "each refusal must be quick, took " + millis + " ms");
+    }
+
+    @Test
+    public void testQuotedRepeatCountIsCheckedLikeANumber() {
+        ExpressionHashVariable ehv = new ExpressionHashVariable();
+        assertNull(ehv.processHashVariable("'x'.repeat('100000000')"));
+        assertNull(ehv.processHashVariable("'x'.repeat(' 100000000 ')"));
+        assertNull(ehv.processHashVariable("'x'.repeat('0x7FFFFFFF')"));
+        assertNull(ehv.processHashVariable("'x'.repeat({100000000})"));
+        assertNull(ehv.processHashVariable("''.repeat('99999999999')"));
+        assertEquals("xxx", ehv.processHashVariable("'x'.repeat('3')"));
+        assertEquals("xxx", ehv.processHashVariable("'x'.repeat('0x3')"));
+        assertEquals("xxx", ehv.processHashVariable("'x'.repeat('0003')"));
+        assertEquals("xxx", ehv.processHashVariable("'x'.repeat(' 3 ')"));
+    }
+
+    @Test
+    public void testMatchesOperatorIsRefused() {
+        ExpressionHashVariable ehv = new ExpressionHashVariable();
+        long start = System.nanoTime();
+        assertNull(ehv.processHashVariable("'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!' matches '(a+)+$'"));
+        assertNull(ehv.processHashVariable("'abc' matches 'a.c'"));
+        assertNull(ehv.processHashVariable("{'a'}.?[#this matches 'a']"));
+        assertTrue((System.nanoTime() - start) / 1000000 < 2000);
+        assertEquals("true", ehv.processHashVariable("'abc'.matches('a.c')"));
+    }
 }
