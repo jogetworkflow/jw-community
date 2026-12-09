@@ -1973,9 +1973,9 @@ public class PluginManager implements ApplicationContextAware {
                         plugin = (Plugin) obj;
                         plugin = weavePluginAspect(plugin);
                         
-                        if (plugin == null) {  //plugin could be null if having error in multitenant 
-                            getCache().getNoOsgiPluginClassCache().add(name);
-                        }
+                        // A null here is a failed weave, not a missing class. The multitenant manager decides
+                        // whether to cache it: it caches a failure no caller can change, and leaves a security
+                        // refusal uncached so that another caller can retry.
                     }
                 } else {
                     getCache().getNoOsgiPluginClassCache().add(name);
