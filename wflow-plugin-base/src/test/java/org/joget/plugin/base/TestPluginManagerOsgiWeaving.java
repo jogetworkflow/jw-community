@@ -44,6 +44,30 @@ public class TestPluginManagerOsgiWeaving {
     }
 
     @Test
+    public void testNamedLookupRetriesAfterFailedWeave() {
+        String name = SampleApplicationPlugin.class.getName();
+        PluginManager.getCache().getOsgiPluginClassCache().put(name, SampleApplicationPlugin.class);
+        PluginManager refusing = new PluginManager() {
+            private int attempts;
+            @Override
+            protected Plugin weavePluginAspect(Plugin plugin) {
+                return ++attempts == 1 ? null : plugin;
+            }
+        };
+        assertNull(refusing.loadOsgiPlugin(name));
+        assertFalse(PluginManager.getCache().getNoOsgiPluginClassCache().contains(name), "an existing class must not be cached as absent after a refused weave");
+        assertTrue(refusing.loadOsgiPlugin(name) instanceof SampleApplicationPlugin, "a later caller must be able to retry without clearing the tenant cache");
+    }
+
+    @Test
+    public void testNamedLookupStillCachesMissingClass() {
+        String name = "missing.osgiplugin.DoesNotExist";
+        assertNull(pluginManager.loadOsgiPlugin(name));
+        assertTrue(PluginManager.getCache().getNoOsgiPluginClassCache().contains(name));
+        assertNull(pluginManager.loadOsgiPlugin(name));
+    }
+
+    @Test
     public void testListByTypeWeavesOnlyThatType() {
         Plugin a1 = service(TypeA.class, "a1");
         Plugin a2 = service(TypeA.class, "a2");
