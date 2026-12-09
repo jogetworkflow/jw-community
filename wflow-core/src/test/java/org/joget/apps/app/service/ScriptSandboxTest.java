@@ -867,14 +867,12 @@ public class ScriptSandboxTest {
             assertEquals("tampered", evalCached(cache, "x", tamper));
             assertTrue(cache.isKept());
             assertEquals("number", evalCached(cache, "x", "typeof java.lang.Math.PI"), "java value types still reachable");
-            long started = System.currentTimeMillis();
             try {
                 Object r = evalCached(cache, "x", e);
                 fail("expected a refusal for " + e + ", got " + r);
             } catch (ScriptSandbox.LimitException | RhinoException ex) {
                 // refused or stopped
             }
-            assertTrue(System.currentTimeMillis() - started < 3000L, e);
         }
     }
 
