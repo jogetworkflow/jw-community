@@ -2,6 +2,37 @@ Joget DX COMMUNITY
 ====================
 For more information, please refer to https://community.joget.org
 
+8.2.15
+======
+f40cad355d Fixed: wflow-commons, wflow-core - Dependencies - Upgraded to jakarta.mail 1.6.8 to stop SMTP command injection through email addresses. #2547 @8.2-SNAPSHOT
+f034eaf614 Fixed: wflow-core, wflow-consoleweb, wflow-plugin-base - Security - Updated org.json to 20260719 so very long numbers no longer tie up request threads. #2548 @8.2-SNAPSHOT
+e7b3f872c1 Fixed: wflow-wfengine, wflow-consoleweb, wflow-install - Deadline Checker - Stopped re-checking fired deadlines, ordered an activity's deadlines by counter, and indexed the per-process lookup. #2485 #2486 @8.2-SNAPSHOT
+7f0effdd73 Fixed: wflow-plugin-base - PluginManager - A plugin whose security weave is refused is no longer cached as missing, so a tenant BeanShell can load OSGi plugins. #2535 @8.2-SNAPSHOT
+419f5c8b40 Fixed: wflow-consoleweb - Property Editor - Kept the Property Assistant icon inside the end of the field at every window width, in LTR and RTL. #2418 @8.2-SNAPSHOT
+28f4f3889d Fixed: wflow-core, wflow-consoleweb - App Tagging - Accepted only App Builder tagging patches within size limits and applied them without json-patch. #2549 @8.2-SNAPSHOT
+7d3f85e9ce Fixed: wflow-install - Security - Upgraded the bundled JRE to 11.0.33.1+1. #2568 @8.2-SNAPSHOT
+076c688cae Fixed: wflow-commons, wflow-core, wflow-consoleweb, wflow-wfengine - Cloud Security Hardening - Bounded Cloud scripts, #exp expressions and REGEX rules, and tightened upload, log viewer and Setup Users checks. #2511 #2516 #2543 @8.2-SNAPSHOT
+ad4adef603 Fixed: wflow-core - AppUtil, HashVariableCheck - Rewrote the hash variable regexes to run in linear time on long values, so emoji values no longer overflow the stack. T8676 #2571 @8.2-SNAPSHOT
+35b2e99ddd Fixed: wflow-consoleweb - Login Page - Rendered /web/login in embed mode when ?embed=true is passed, so an embedded login page passes scrolling to the parent page. #2515 @8.2-SNAPSHOT
+a5a29ab18c Fixed: wflow-core, wflow-commons - Form Options Cache - Loaded options on first read per app version, stopped idle refreshes and told other cluster nodes of saves. #2435 #2436 #2437 #2438 #2439 @8.2-SNAPSHOT
+7ce60bb4dc Fixed: wflow-core - Form Options Cache - Stopped a slow options binder stalling other cached loads and ran one sync per binder. #2280 @8.2-SNAPSHOT
+06c2b8b453 Fixed: wflow-consoleweb - Landing Page - Fell back to /home when the Landing Page redirects to itself, ending the login loop. #2556 T8593 @8.2-SNAPSHOT
+8c022a6288 Fixed: wflow-consoleweb - Presence Indicator - Sent each page's user list only to its own page and tenant, stored hashed session ids and serialized stream writes. #2492 @8.2-SNAPSHOT
+9e94d3e1bc Fixed: wflow-consoleweb - Builders - Fixed the builder getting stuck on the Permission tool after undo by reselecting the live element and guarding null data. #2187 @8.2-SNAPSHOT
+608b584a22 Fixed: wflow-core - App Import/Delete - Released JGit pack files on close, so temporary Git folders are deleted on Windows. #2394 T8474 @8.2-SNAPSHOT
+10a9ed8f4b Modified: wflow-consoleweb - Footer Version - Added the build datetime after the build number when the version ends in -SNAPSHOT. @8.2-RELEASE
+1ac8cb9a86 Fixed: wflow-consoleweb - Help Link Icon - Fixed the help link icon in plugin select boxes in Light and Dark themes. #2281 @8.2-SNAPSHOT
+f2eab11ba4 Fixed: wflow-core - Date Picker - Fixed the phone date picker showing the previous day when the device time zone is behind UTC. #2524 T8651 @8.2-SNAPSHOT
+7b7e732798 Fixed: wflow-wfengine, wflow-core - Force Complete - Removed duplicate assignments before completing, and reported them in the Health Check. #2433 T8522 @8.2-SNAPSHOT
+ddfd101480 Fixed: wflow-consoleweb - Property Editor - Centered the hash variable icon against its input in Plugin Default Properties, panel mode and RTL. #2282 @8.2-SNAPSHOT
+ed4275b1d1 Fixed: wflow-consoleweb - Property Editor - Kept the field label visible when a configuration field is switched to hash variable mode. #2282 @8.2-SNAPSHOT
+eb2f2b21a7 Fixed: wflow-consoleweb - Form Builder - Fixed inconsistent property field widths at smaller viewport widths, including the Export Form Email Tool. #2281 @8.2-SNAPSHOT
+6197bd8db3 Fixed: wflow-commons - StringUtil - Formatted numbers the same on every server locale, fixing broken separators on comma-decimal servers. #2323 T8345 @8.2-SNAPSHOT
+4e6110a18c Fixed: wflow-consoleweb - App Composer - Gave Add New in Quick Navigation a real link, so Ctrl/Cmd and middle-click open it in a new tab. #2428 @8.2-SNAPSHOT
+0594239193 Fixed: wflow-core - Import App - Recreated a missing custom form data table on re-import instead of leaving it missing. #2400 T8474 @8.2-SNAPSHOT
+575ff29968 Fixed: wflow-directory - Directory - Deleted organizations, departments and grades with assigned employees in one attempt, keeping report-to links. #2401 @8.2-SNAPSHOT
+a124d642db Fixed: wflow-core, wflow-consoleweb - API Builder - Stored every file uploaded through the API again, fixing addWithFiles and updateWithFiles. #2354 T8433 @8.2-SNAPSHOT
+
 8.2.14
 ======
 ae40701f5f Fixed: wflow-core, wflow-directory - Security Tests - Restored the shared Spring contexts that five tests replace instead of clearing them, so later test classes in the same JVM keep them. #2476 @8.2-SNAPSHOT
