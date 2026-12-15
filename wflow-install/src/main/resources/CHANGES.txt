@@ -2,6 +2,48 @@ Joget DX COMMUNITY
 ====================
 For more information, please refer to https://community.joget.org
 
+9.1.4
+=====
+8ba9be592 Fixed: wflow-consoleweb - Builder Palette Reload - Used the plugin class name, so seamless marketplace installs no longer save as Missing Plugin. #2550 @9.1-SNAPSHOT
+125c77aef Fixed: wflow-shark, wflow-consoleweb, wflow-install - Deadline Checker - Stopped re-checking fired deadlines, ordered an activity's deadlines by counter, and indexed the per-process lookup. #2485 #2486 @9.1-SNAPSHOT
+46256d1ce Fixed: wflow-commons, wflow-core - Dependencies - Upgraded to jakarta.mail 1.6.8 to stop SMTP command injection through email addresses. #2547 @9.1-SNAPSHOT
+4fed63bac Fixed: wflow-core, wflow-commons, wflow-plugin-base - Security - Updated org.json to 20260719 so very long numbers no longer tie up request threads. #2548 @9.1-SNAPSHOT
+538b3a23d Fixed: wflow-plugin-base - PluginManager - A plugin whose security weave is refused is no longer cached as missing, so a tenant BeanShell can load OSGi plugins. #2535 @9.1-SNAPSHOT
+0b94c3f1a Fixed: wflow-consoleweb - Property Editor - Kept the Property Assistant icon inside the end of the field at every window width, in LTR and RTL. #2418 @9.1-SNAPSHOT
+b73cc866b Fixed: wflow-core, wflow-consoleweb - App Tagging - Accepted only App Builder tagging patches within size limits and applied them without json-patch. #2549 @9.1-SNAPSHOT
+97797b6d2 Fixed: wflow-commons, wflow-core, wflow-consoleweb, wflow-directory, wflow-shark - Cloud Security Hardening - Bounded Cloud scripts, #exp expressions and REGEX rules, and tightened upload, log viewer and Setup Users checks. #2511 #2516 #2543 @9.1-SNAPSHOT
+32d4a68c4 Fixed: wflow-core - AppUtil, HashVariableCheck - Rewrote the hash variable regexes to run in linear time on long values, so emoji values no longer overflow the stack. T8676 #2571 @9.1-SNAPSHOT
+055b0b644 Fixed: wflow-consoleweb - Login Page - Rendered /web/login in embed mode when ?embed=true is passed, so an embedded login page passes scrolling to the parent page. #2515 @9.1-SNAPSHOT
+e7a92dfe8 Modified: wflow-install - Installers - Added the wf_audit_trail timestamp index to the Windows installer database files. #2604 #2488 @9.1-RELEASE
+8a34902f1 Fixed: wflow-core, wflow-commons - Form Options Cache - Loaded options on first read per app version, stopped idle refreshes and told other cluster nodes of saves. #2435 #2436 #2437 #2438 #2439 @9.1-SNAPSHOT
+30b8886ed Fixed: wflow-core - Form Options Cache - Stopped a slow options binder stalling other cached loads and ran one sync per binder. #2280 @9.1-SNAPSHOT
+a27be363a Fixed: wflow-consoleweb - Landing Page - Fell back to /home when the Landing Page redirects to itself, ending the login loop. #2556 T8593 @9.1-SNAPSHOT
+f621c311f Fixed: wflow-consoleweb - CodeMirror 6 - Kept the search panel docked top-right and the current match visible on find next. #2466 @9.1-SNAPSHOT
+d5cd84c51 Modified: wflow-consoleweb - App Composer - Restyled the version warning to match builder dialogs, added Do not remind me again, and placed it above the quick nav bar. #2331 @9.1-SNAPSHOT
+2c9faf2a0 Fixed: wflow-consoleweb - Process Builder - Fixed process builder becoming invalid after copying a block from another process. #2508 T8648 @9.1-SNAPSHOT
+8add7ada6 Fixed: wflow-consoleweb - Presence Indicator - Sent each page's user list only to its own page and tenant, stored hashed session ids and serialized stream writes. #2492 @9.1-SNAPSHOT
+939141c21 Fixed: wflow-consoleweb - Builders - Fixed the builder getting stuck on the Permission tool after undo by reselecting the live element and guarding null data. #2187 @9.1-SNAPSHOT
+50be24daf Fixed: wflow-core - App Import/Delete - Released JGit pack files on close, so temporary Git folders are deleted on Windows. #2394 T8474 @9.1-SNAPSHOT
+e6744e2df Fixed: wflow-core, wflow-plugin-base - Governance Health Check - Stopped reporting installed plugins as missing when they resolve but cannot be instantiated. #2181 T8063 @9.1-SNAPSHOT
+e72c96f94 Fixed: wflow-consoleweb - Footer Version - Merged the build-suffix step into the existing antrun plugin block, so the 9.1 build no longer fails on the duplicate plugin declaration. @9.1-RELEASE
+6a1d794ae Modified: wflow-consoleweb - Footer Version - Added the build datetime after the build number when the version ends in -SNAPSHOT. @9.1-RELEASE
+320d7094e Fixed: wflow-consoleweb - Help Link Icon - Fixed the help link icon in plugin select boxes in Light and Dark themes. #2281 @9.1-SNAPSHOT
+4004f6d15 Fixed: wflow-core - Date Picker - Fixed the phone date picker showing the previous day when the device time zone is behind UTC. #2524 T8651 @9.1-SNAPSHOT
+63201b132 Fixed: wflow-core, wflow-consoleweb, wflow-install - Audit Trail - Indexed wf_audit_trail.timestamp so the Audit Trail page no longer reads and sorts the whole table. #2488 @9.1-SNAPSHOT
+9e47c91bb Fixed: wflow-shark, wflow-core - Force Complete - Removed duplicate assignments before completing, and reported them in the Health Check. #2433 T8522 @9.1-SNAPSHOT
+2aa05247c Fixed: wflow-consoleweb - Property Editor - Centered the hash variable icon against its input in Plugin Default Properties, panel mode and RTL. #2282 @9.1-SNAPSHOT
+e516b1404 Fixed: wflow-consoleweb - Property Editor - Kept the field label visible when a configuration field is switched to hash variable mode. #2282 @9.1-SNAPSHOT
+42f004f8a Fixed: wflow-consoleweb - Form Builder - Fixed inconsistent property field widths at smaller viewport widths, including the Export Form Email Tool. #2281 @9.1-SNAPSHOT
+4aaba98f9 Fixed: wflow-consoleweb - App Composer - Gave Add New in Quick Navigation a real link, so Ctrl/Cmd and middle-click open it in a new tab. #2428 @9.1-SNAPSHOT
+e4e843394 Fixed: wflow-core - Import App - Recreated a missing custom form data table on re-import instead of leaving it missing. #2400 T8474 @9.1-SNAPSHOT
+05f205c96 Fixed: wflow-directory - Directory - Deleted organizations, departments and grades with assigned employees in one attempt, keeping report-to links. #2401 @9.1-SNAPSHOT
+1b28cf803 Fixed: wflow-consoleweb - App Composer - Saved the current Settings page values on every save, not stale ones. #2372 @9.1-SNAPSHOT
+7fb23d81d Fixed: wflow-core, wflow-consoleweb - API Builder - Stored every file uploaded through the API again, fixing addWithFiles and updateWithFiles. #2354 T8433 @9.1-SNAPSHOT
+3908b21d9 Fixed: wflow-core - Form PDF - Removed script and style blocks before escaping, so Section scripts no longer appear as text in PDFs. #2309 T8328 @9.1-SNAPSHOT
+b5810b6bf Fixed: wflow-commons - StringUtil - Formatted numbers the same on every server locale, fixing broken separators on comma-decimal servers. #2323 T8345 @9.1-SNAPSHOT
+7f6de17c3 Fixed: wflow-consoleweb - Run Process - Sent the CSRF token when the process starts from the confirmation popup, fixing the 403 on later runs. #2303 T8313 @9.1-SNAPSHOT
+9d08d059d Fixed: wflow-commons - Setup Cache - Fixed a race where reading or caching a setting right after a background reload could throw a NullPointerException, which also made TestSetupManagerCacheDeferredCheck fail now and then. @9.1-RELEASE
+
 9.1.3.1
 =======
 fa7b2b40b Modified: wflow-core - Userview Permission - Reverted the most permissive matching permission rule change for the Admin page of App Creator plus Admin users. #2243 T8185 @9.1-RELEASE
