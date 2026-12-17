@@ -4,7 +4,7 @@
     <groupId>org.joget</groupId>
     <artifactId>wflow-consoleweb</artifactId>
     <packaging>war</packaging>
-    <version>9.1-SNAPSHOT</version>
+    <version>9.1.4</version>
     <name>wflow-consoleweb</name>
     <url>http://www.joget.org</url>
     <properties>
@@ -17,7 +17,7 @@
         <connection>scm:git:ssh://git@repo.joget.org:2224/joget/jw-community.git</connection>
         <developerConnection>scm:git:ssh://git@repo.joget.org:2224/joget/jw-community.git</developerConnection>
         <url>ssh://git@repo.joget.org:2224/joget/jw-community.git</url>
-        <tag>HEAD</tag>
+        <tag>9.1.4</tag>
     </scm>
     <dependencies>
         <dependency>
@@ -178,10 +178,10 @@
                             <exportAntProperties>true</exportAntProperties>
                             <target>
                                 <tstamp>
-                                    <format property="build.datetime" pattern="yyyy-MM-dd HH:mm 'UTC'" timezone="UTC"/>
+                                    <format property="build.datetime" pattern="yyyy-MM-dd HH:mm 'UTC'" timezone="UTC" />
                                 </tstamp>
                                 <condition property="build.suffix" value=" ${build.datetime}" else="">
-                                    <contains string="${project.version}" substring="-SNAPSHOT"/>
+                                    <contains string="${project.version}" substring="-SNAPSHOT" />
                                 </condition>
                             </target>
                         </configuration>
